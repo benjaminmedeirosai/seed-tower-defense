@@ -1,0 +1,8 @@
+{
+  "runtime": "typescript",
+  "platformVersion": 31,
+  "entry": "client/dist/index.html",
+  "name": "Seed Tower Defense",
+  "slug": "seed-tower-defense-2",
+  "managedCronJobs": []
+}
