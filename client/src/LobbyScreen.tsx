@@ -103,7 +103,7 @@ export default function LobbyScreen({ onHub, onPhone, menuShell }: {
   const isHost = state?.status === "online" && state.self === state.host;
   const content = (
         <div className="lobbyContent">
-          <form className="lobby-room" onSubmit={(event) => {
+          <form className="lobby-room hubStageDetail" onSubmit={(event) => {
             event.preventDefault();
             changeRoom(lobbyRoom(roomInput));
           }}>
@@ -112,9 +112,9 @@ export default function LobbyScreen({ onHub, onPhone, menuShell }: {
                 pattern="[a-z0-9][a-z0-9-]{0,31}" maxLength={32} required autoCapitalize="none" autoCorrect="off" />
             </label>
             <div className="lobby-actions">
-              <button type="button" className="restartBtn" onClick={copyInvite}>{copied ? "Copied" : "Copy invite"}</button>
-              <button type="submit" className="restartBtn" disabled={roomInput === room}>Join</button>
-              <button type="button" className="restartBtn" onClick={() => {
+              <button type="button" className="hubBack" onClick={copyInvite}>{copied ? "Copied" : "Copy invite"}</button>
+              <button type="submit" className="hubBack" disabled={roomInput === room}>Join</button>
+              <button type="button" className="hubBack" onClick={() => {
                 changeRoom(`room-${crypto.getRandomValues(new Uint32Array(2)).join("-")}`);
               }}>New room</button>
             </div>
@@ -144,14 +144,14 @@ export default function LobbyScreen({ onHub, onPhone, menuShell }: {
                   <li key={entry.id}>
                     <span>{entry.name}{entry.id === state.self ? " (you)" : ""}{entry.id === state.host && <small> · Host</small>}</span>
                     {entry.id === state.self ? (
-                      <button type="button" className="restartBtn" aria-pressed={entry.ready} disabled={state.playing}
+                      <button type="button" className="hubBack lobbyReady" aria-pressed={entry.ready} disabled={state.playing}
                         onClick={() => session.current?.setReady(!entry.ready)}>{entry.ready ? "Cancel ready" : "Ready"}</button>
                     ) : <span>{entry.ready ? "Ready" : "Not ready"}</span>}
                   </li>
                 ))}
               </ul>
               {state.canChangeHost && !state.playing && (
-                <button type="button" className="restartBtn" onClick={() => session.current?.changeHost()}>Change host</button>
+                <button type="button" className="hubBack" onClick={() => session.current?.changeHost()}>Change host</button>
               )}
               {isHost && state.devices && (
                 <details className="lobby-devices">
@@ -206,7 +206,7 @@ export default function LobbyScreen({ onHub, onPhone, menuShell }: {
           ) : (
             <>
               <p role="status">{state?.message || "Finding the lobby…"}</p>
-              {state?.status === "error" && <button type="button" className="restartBtn" onClick={() => session.current?.retry()}>Try again</button>}
+              {state?.status === "error" && <button type="button" className="hubBack" onClick={() => session.current?.retry()}>Try again</button>}
             </>
           )}
 
