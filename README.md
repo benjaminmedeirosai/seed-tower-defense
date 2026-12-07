@@ -24,7 +24,9 @@ Plant health, damage, and Coinflower payout intervals use explicit editable tabl
 
 ## GitHub Pages
 
-Set the Pages source in the repository settings to **GitHub Actions**. The Pages workflow builds the static client and publishes `dist/` on pushes to `main`. PeerJS Cloud handles signaling.
+In repository **Settings → Pages**, use **Deploy from a branch**, select **main**, and choose **/(root)** or **/docs**. Both contain an `index.html` that opens the compiled game. The root entry loads assets from `docs/`; publishing `/docs` serves those same assets directly. No custom GitHub Actions deployment workflow is required. PeerJS Cloud handles multiplayer signaling.
+
+Run the build before committing UI or game changes, and commit the generated `index.html`, `.nojekyll`, and `docs/` files along with the source. The build also refreshes ignored `dist/` for the existing local preview server.
 
 For a local build, use Node.js and Bun 1.3.10 from the repository root.
 
