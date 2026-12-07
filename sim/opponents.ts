@@ -314,39 +314,16 @@ console.log("");
       if (e.side === "E" && e.kind === "planted") seedOrders++;
     }
   }
-  // The bar was ≥10, calibrated on the dealt layouts (where it
-  // measured EXACTLY 10 — always a knife-edge). On the canonical
-  // map the same probe measures 9: the Baseline's garden stands at
-  // the fertile band's near edge (Chebyshev 3–5) instead of on
-  // dealt home-zone tiles, so each seed spends longer in the
-  // delivery queue — and queued seeds hold Planting Capacity —
-  // leaving one fewer order slot in 300 ticks. The failure mode
-  // this check guards (the starvation bug) produced ≤2 orders;
-  // the bar is re-pinned at ≥8 with the mechanism recorded, not
-  // the engine retuned. COUNTING (2026-12-05): the probe now
-  // counts PLANTINGS, not orders — enemy orders are hidden
-  // information and no longer log. It still measures 9: at a
-  // pinned 🪙 15 every ordered seed is planted well inside the
-  // 300-tick window, so the two counts coincide here.
-  check("improvisation at seed money keeps planting", seedOrders >= 8,
+  // With the current planting-capacity rules this garden has six
+  // plantings at seed money. The starvation regression produced at
+  // most two. Check the planting signal and the absence of upgrades
+  // that would eat the remaining seed money.
+  check("improvisation at seed money keeps planting and avoids upgrades",
+    seedOrders >= 5 && !gs3.log.some((e) => e.side === "E" && e.kind === "upgrade"),
     "E plantings over 300 ticks pinned at 🪙 15: " + seedOrders);
 
-  // (c) The surplus rule: an upgrade may be bought only when a
-  // seed's price (🪙 10) stays in hand after paying. RE-PINNED
-  // (2026-12-05, the cheap-tank change): the Tank now costs 🪙 15
-  // (overflow insurance, priced under the Pump's 🪙 40), so at a
-  // pinned 🪙 35 purse the Tank IS surplus-legal — Lv 1 (15 → 20
-  // left) and Lv 2 (25 → exactly 10 left) — while everything else
-  // still is not (Speed / Bucket 35 → 0 left, Pump 40 and Barn
-  // Health 50 not payable, Tank Lv 3 at 40 not payable). The check
-  // therefore flips its expectation: the AI must buy the cheap
-  // tank from surplus (at least one, at most the two legal levels,
-  // and every upgrade entry a Tank) and nothing else — while seeds
-  // (🪙 10) and Chickens (🪙 30) stay affordable and the AI keeps
-  // visibly playing. (The reported match's wound was the 🪙 40
-  // Pump bought at a 🪙 45 purse, leaving 🪙 5 and a silent
-  // opponent; that failure mode is what the surplus rule exists
-  // to prevent, and the cheap tank does not reopen it.)
+  // With a 35-coin purse, any purchase up to 25 can leave seed
+  // money. Check the reserve directly against the amounts charged.
   Math.random = mulberry32(777);
   const gs4 = freshGame(OPPONENT_LOADOUT_ID);
   let plays4 = 0;
@@ -361,10 +338,10 @@ console.log("");
   }
   const upgradeEntries = gs4.log.filter((e) => e.side === "E" && e.kind === "upgrade");
   const upgrades = upgradeEntries.length;
-  const allTank = upgradeEntries.every((e) => e.text.includes("Tank"));
-  check("improvisation buys the cheap tank from surplus — and nothing else",
-    upgrades >= 1 && upgrades <= 2 && allTank && plays4 >= 10,
-    "E upgrades at a pinned 🪙 35 purse: " + upgrades + " (all Tank: " + allTank + ") · E seed/animal actions: " + plays4);
+  const costs = upgradeEntries.map(({ text }) => Number(/🪙 (\d+)/.exec(text)?.[1]));
+  check("improvisation buys upgrades from surplus and keeps acting",
+    upgrades >= 1 && costs.every((cost) => cost > 0 && cost <= 35 - PLANTS.coin.cost) && plays4 >= 10,
+    "E upgrade costs at a pinned 🪙 35 purse: " + costs.join(", ") + " · E seed/animal actions: " + plays4);
   Math.random = realRandom;
 }
 

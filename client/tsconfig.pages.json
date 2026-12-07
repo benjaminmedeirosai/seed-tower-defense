@@ -1,0 +1,10 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2022", "DOM"],
+    "jsx": "react-jsx",
+    "types": ["react", "react-dom"],
+    "incremental": false
+  },
+  "files": ["src/pages.tsx", "src/globals.d.ts"]
+}

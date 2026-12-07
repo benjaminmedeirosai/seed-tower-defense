@@ -27,7 +27,7 @@
 
 import {
   PLANTS, currentIntent, describeOrder, enqueueAnimalOrder, enqueueSeedOrder, enqueueUpgradeOrder, freshGame, gameTick,
-  key, moveQueuedOrder, orderBlockReason, parseGame, removeQueuedOrder, seedAttackProgress, serializeGame, setBarnRules,
+  key, moveQueuedOrder, orderBlockReason, parseGame, pendingUpgradeCount, queueRepairUnit, removeQueuedOrder, seedAttackProgress, serializeGame, setBarnRules,
   type GameState, type Plant, type PlantId,
 } from "../client/src/game";
 
@@ -214,89 +214,34 @@ function addPlant(gs: GameState, side: "P" | "E", species: PlantId, r: number, c
       ", autoQueue enabled: " + gs.sides.P.rules.autoQueue.enabled);
 }
 
-/* ---------- 6. queued upgrades: a purchase is an order — and a savings target ---------- */
+/* ---------- 6. upgrades obey purchase FIFO and apply immediately when paid ---------- */
 {
-  // The player's exact scenario: [seed, Pump upgrade, chicken] with
-  // insufficient coins. The seed executes; the upgrade waits at the
-  // head pooling coins while the chicken behind it does NOT execute;
-  // the upgrade fires the tick the coins suffice.
   const gs = setup(0);
   enqueueSeedOrder(gs, "P", "snapper", 8, 3);
   enqueueUpgradeOrder(gs, "P", "pump");
   enqueueAnimalOrder(gs, "P", "chicken", {});
-  check("upgrade queues like any order: [seed, Pump Lv+1, chicken] all wait at 0 coins",
-    gs.sides.P.orderQueue.length === 3 && gs.sides.P.orderQueue[1]!.kind === "upgrade" &&
-      describeOrder(gs.sides.P.orderQueue[1]!, gs.sides.P).includes("Pump Lv+1"),
-    "queue: " + gs.sides.P.orderQueue.map((o) => describeOrder(o, gs.sides.P)).join(" | "));
-
-  gs.sides.P.coins = 10; // the seed's price exactly
-  tick(gs);
-  check("10 coins: the seed executes; the Pump upgrade becomes the head and waits",
-    executions(gs).length === 1 && gs.sides.P.orderQueue.length === 2 &&
-      gs.sides.P.orderQueue[0]!.kind === "upgrade" && gs.sides.P.upg.pump === 0,
-    "executions: [" + executions(gs).join(" | ") + "], pump Lv " + gs.sides.P.upg.pump);
-
-  gs.sides.P.coins = 39; // one short of the Pump (🪙 40)
-  tick(gs);
-  check("39 coins: the upgrade still waits at the head — and the chicken behind it does NOT execute",
-    executions(gs).length === 1 && gs.sides.P.animals.length === 0 && gs.sides.P.upg.pump === 0 &&
-      gs.sides.P.orderQueue.length === 2,
-    "executions " + executions(gs).length + ", animals " + gs.sides.P.animals.length + ", pump Lv " + gs.sides.P.upg.pump);
-
-  gs.sides.P.coins = 40; // the Pump's price, exactly
-  tick(gs);
-  check("40 coins: the upgrade fires the tick the coins suffice (Pump Lv 1 bought, 🪙 40 charged)",
-    gs.sides.P.upg.pump === 1 && executions(gs).some((t) => t.includes("Pump")) &&
-      gs.sides.P.orderQueue.length === 1 && gs.sides.P.animals.length === 0,
-    "pump Lv " + gs.sides.P.upg.pump + ", executions: [" + executions(gs).join(" | ") + "]");
-
-  gs.sides.P.coins = 30;
-  tick(gs);
-  check("30 more: the chicken behind the upgrade finally executes — FIFO held end to end",
-    gs.sides.P.animals.length === 1 && gs.sides.P.orderQueue.length === 0,
-    "animals " + gs.sides.P.animals.length + ", queue " + gs.sides.P.orderQueue.length);
+  gs.sides.P.coins = 10; tick(gs);
+  check("seed executes before the upgrade and animal", gs.sides.P.orderQueue.length === 2 && gs.sides.P.upg.pump === 0, "FIFO holds");
+  gs.sides.P.coins = 9; tick(gs);
+  check("unaffordable upgrade blocks following animal", gs.sides.P.upg.pump === 0 && gs.sides.P.animals.length === 0, "Pump needs 10 coins");
+  gs.sides.P.coins = 10; tick(gs);
+  check("paid Pump takes effect immediately, with no farmer work", gs.sides.P.upg.pump === 1 && pendingUpgradeCount(gs.sides.P, "pump") === 0 && gs.sides.P.coinSpending?.upgrades === 10, "instant level 1");
+  gs.sides.P.coins = 30; tick(gs);
+  check("following animal executes after the upgrade", gs.sides.P.animals.length === 1 && gs.sides.P.orderQueue.length === 0, "FIFO holds end to end");
 }
 {
-  // Execution-time pricing: two queued Pumps buy Lv+1 at 🪙 40 and
-  // then Lv+2 at its own (higher) price — never the queue-time one.
-  const gs = setup(0);
-  enqueueUpgradeOrder(gs, "P", "pump");
-  enqueueUpgradeOrder(gs, "P", "pump");
-  gs.sides.P.coins = 40;
-  tick(gs);
-  const afterFirst = gs.sides.P.upg.pump === 1 && gs.sides.P.orderQueue.length === 1;
-  gs.sides.P.coins = 65; // Lv+2 costs 🪙 65 (40 × 1.67, rounded) — 40 would NOT cover it
-  tick(gs);
-  check("execution-time pricing: the second queued Pump buys Lv+1→2 at 🪙 65, not the queue-time 🪙 40",
-    afterFirst && gs.sides.P.upg.pump === 2 && gs.sides.P.orderQueue.length === 0,
-    "pump Lv " + gs.sides.P.upg.pump + ", queue " + gs.sides.P.orderQueue.length);
+  const gs = setup(0); enqueueUpgradeOrder(gs,"P","pump");enqueueUpgradeOrder(gs,"P","pump");
+  gs.sides.P.coins=10;tick(gs);const first=gs.sides.P.upg.pump===1&&gs.sides.P.orderQueue.length===1;
+  gs.sides.P.coins=19;tick(gs);const waits=gs.sides.P.upg.pump===1&&gs.sides.P.orderQueue.length===1;
+  gs.sides.P.coins=20;tick(gs);
+  check("successive upgrades use execution-time level prices", first&&waits&&gs.sides.P.upg.pump===2&&gs.sides.P.coinSpending?.upgrades===30, "10 then 20 coins");
 }
 {
-  // THE SAVINGS TARGET: with a Pump upgrade queued and unaffordable,
-  // the intent strip pools for the Pump — and that is ALL that
-  // happens automatically. Under the retired automation this check
-  // also proved Seed Attack held its spends for the target; now
-  // there are no auto-spends to hold, and the check pins the
-  // stronger permanent form: 12 ticks under the target, zero
-  // animals, zero tactic log lines, the upgrade still queued.
-  const gs = setup(0);
-  enqueueUpgradeOrder(gs, "P", "pump");
-  setBarnRules(gs, "P", { seedHunter: { enabled: true } }, false);
-  for (let i = 0; i < 12; i++) {
-    gs.sides.P.coins = 25; // drip: the pool hovers below the 🪙 40 target
-    tick(gs);
-  }
-  const intent = currentIntent(gs);
-  check("savings target: 12 ticks under the target — the intent pools for the Pump and nothing auto-spends, ever",
-    gs.sides.P.animals.length === 0 && gs.sides.P.upg.pump === 0 &&
-      !gs.log.some((e) => e.text.includes("Seed Attack")) &&
-      intent?.label === "Pump upgrade (queued)" && intent?.target === 40,
-    "animals " + gs.sides.P.animals.length + ", intent: " + JSON.stringify(intent));
-  gs.sides.P.coins = 40;
-  tick(gs);
-  check("target covered: the Pump buys the tick the coins suffice — and the pool's freedom changes nothing (no tactic spends)",
-    gs.sides.P.upg.pump === 1 && gs.sides.P.animals.length === 0 && gs.sides.P.orderQueue.length === 0,
-    "pump Lv " + gs.sides.P.upg.pump + ", animals: " + gs.sides.P.animals.length);
+  const gs=setup(0);enqueueUpgradeOrder(gs,"P","pump");
+  for(let i=0;i<12;i++){gs.sides.P.coins=5;tick(gs);}
+  check("queued upgrade remains a savings target while unaffordable",currentIntent(gs)?.target===10&&gs.sides.P.upg.pump===0,"10-coin Pump target");
+  gs.sides.P.coins=10;tick(gs);
+  check("savings target applies when affordable",gs.sides.P.upg.pump===1&&gs.sides.P.orderQueue.length===0,"instant purchase");
 }
 /* ---------- 7. AUTOPLAY RETIRED: the permanent form of the old toggle checks ---------- */
 {
@@ -352,6 +297,34 @@ function addPlant(gs: GameState, side: "P" | "E", species: PlantId, r: number, c
   check("retired: a legacy save with autoplay ON in its blob loads — and auto-spends nothing",
     ok,
     loaded ? "animals " + loaded.sides.P.animals.length + ", queue " + loaded.sides.P.orderQueue.length : "parse failed");
+}
+
+/* ---------- farmer dispatch keeps same-tick seed and repair order ---------- */
+for (const expected of [
+  ["seed", "seed", "repair", "repair"],
+  ["repair", "seed", "repair", "seed"],
+]) {
+  const gs = setup(100);
+  gs.sides.P.autoRepair = false;
+  gs.sides.P.barnHP -= 30;
+  gs.sides.E.farmers = [];
+  const plots = [3, 5];
+  for (const job of expected) {
+    if (job === "seed") enqueueSeedOrder(gs, "P", "snapper", 8, plots.shift()!);
+    else queueRepairUnit(gs, "P");
+  }
+  const resumed = parseGame(serializeGame(gs));
+  const completed: string[] = [];
+  if (resumed) {
+    for (let i = 0; i < 50; i++) tick(resumed);
+    for (const event of resumed.log) {
+      if (event.side !== "P") continue;
+      if (event.kind === "planted") completed.push("seed");
+      if (event.kind === "barn" && event.text.includes("finished a repair unit")) completed.push("repair");
+    }
+  }
+  check("farmer: " + expected.join(" → ") + " survives save and resume",
+    completed.join() === expected.join(), "completed " + completed.join(" → "));
 }
 
 console.log(failures === 0 ? "\nALL CHECKS PASSED" : "\n" + failures + " CHECK(S) FAILED");

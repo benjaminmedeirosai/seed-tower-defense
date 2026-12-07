@@ -173,13 +173,13 @@ function report(slam: SlamResult | null): string {
   // Frontal row facing north from (2,4): (1,3) barn, (1,4) barn,
   // (1,5) plant — one slam must damage the plant AND the barn.
   addPlant(gs, "E", "coin", 1, 5);
-  addPlant(gs, "E", "coin", 3, 4); // behind the Pig — control
+  addPlant(gs, "E", "coin", 3, 5); // diagonal control, outside direct bite reach
   const slam = firstSlam(gs);
   check("B: one frontal slam damages the plant and the barn together",
     !!slam && slam!.hit.has("E plant 1,5 (coin)") && slam!.hit.has("E barn"),
     report(slam));
   check("B: the plant behind the Pig takes nothing",
-    !!slam && !slam!.hit.has("E plant 3,4 (coin)"),
+    !!slam && !slam!.hit.has("E plant 3,5 (coin)"),
     report(slam));
   check("B: the slam's board highlight shows a barn tile among the hits",
     pig.fxTiles.some((k) => k === "1,3" || k === "1,4"),
@@ -251,6 +251,7 @@ function report(slam: SlamResult | null): string {
 {
   const gs = setup();
   const pig = addPig(gs, 4, 0, { face: { dr: -1, dc: 0 } });
+  addPlant(gs, "E", "coin", 3, 0); // direct primary, required before the side splash
   addPlant(gs, "E", "coin", 3, 1);
   const slam = firstSlam(gs);
   check("E: at the board's edge the flash row clips to the in-board tiles — (3,0) and (3,1), nothing invented off-board",

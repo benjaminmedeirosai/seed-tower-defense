@@ -7,13 +7,12 @@
 // pass; farmers path around it and never attack it; plants never
 // attack it (exactly as plants never attack the barn). A destroyed
 // section's tile becomes ordinary plantable fertile ground.
-// Section HP is 100 (raised from 36 at the player's call — nine
-// Pig slams or Chicken bites, seven Goat bites).
+// Section HP is 500.
 //
 // Run with: bun sim/gate.ts   (exit code 1 if any check fails)
 
 import {
-  GATE_MAX_HP, PLANTS, coordLabel, enqueueSeedOrder, freshGame, gameTick,
+  GATE_MAX_HP, parseGame, serializeGame, PLANTS, coordLabel, enqueueSeedOrder, freshGame, gameTick,
   gateHpAt, gateStandingAt, key, orderSeed, plotCandidates, spawnAnimal,
   type GameState, type Plant, type PlantId, type SideId,
 } from "../client/src/game";
@@ -126,7 +125,7 @@ function neutralizeE(gs: GameState): void {
     path: [key(3, 3), key(4, 3), key(5, 3), key(6, 3), key(7, 3)],
   });
   let maxR = 0;
-  for (let t = 0; t < 300; t++) {
+  for (let t = 0; t < 700; t++) {
     gameTick(gs);
     neutralizeE(gs);
     const a = gs.sides.P.animals[0];
@@ -136,7 +135,7 @@ function neutralizeE(gs: GameState): void {
   const sectionDown = gateHpAt(gs, 5, 3) === 0;
   const gateLog = gs.log.some((e) => e.kind === "gate");
   const plantableNow = orderSeed(gs, "P", "pod", 5, 3, true);
-  check("animal: a Chicken routed through D6 chews the section down (100 HP), crosses, and the tile opens for planting",
+  check("animal: a Chicken routed through D6 chews the section down (500 HP), crosses, and the tile opens for planting",
     sectionDown && maxR >= 6 && gateLog && plantableNow,
     "section destroyed: " + sectionDown + " · deepest row reached: " + maxR + " · destruction logged: " + gateLog + " · plantable afterward: " + plantableNow);
 }
@@ -149,7 +148,7 @@ function neutralizeE(gs: GameState): void {
   spawnAnimal(gs, "P", "pig", true, undefined, {
     path: [key(4, 3), key(5, 3), key(6, 3)],
   });
-  for (let t = 0; t < 120; t++) {
+  for (let t = 0; t < 700; t++) {
     gameTick(gs);
     neutralizeE(gs);
     if (gs.gateHp[0] === 0 && gs.gateHp[1] === 0 && gs.gateHp[2] === 0) break;
@@ -189,6 +188,20 @@ function neutralizeE(gs: GameState): void {
   check("pig: a slam aimed at a plant beside the fence still damages the section inside its frontal row",
     inRow <= GATE_MAX_HP - 24 && outOfRow === GATE_MAX_HP,
     "section in the slam row (5,4): " + inRow + "/" + GATE_MAX_HP + " · section outside the row (5,2): " + outOfRow + "/" + GATE_MAX_HP);
+}
+
+{
+  const legacy = freshGame();
+  delete legacy.gateMaxHp;
+  legacy.gateHp = [100, 88, 0, 100];
+  const migrated = parseGame(serializeGame(legacy));
+  check("legacy intact gates gain 500 HP while damage and destruction remain",
+    migrated?.gateHp.join() === "500,88,0,500", migrated?.gateHp.join("/") ?? "invalid save");
+  const current = freshGame();
+  current.gateHp = [100, 88, 0, 500];
+  const restored = parseGame(serializeGame(current));
+  check("current damaged gates are not mistaken for old intact gates",
+    restored?.gateHp.join() === "100,88,0,500", restored?.gateHp.join("/") ?? "invalid save");
 }
 
 console.log(failures === 0 ? "\nALL GATE CHECKS PASSED" : "\n" + failures + " GATE CHECK(S) FAILED");

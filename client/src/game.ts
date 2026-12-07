@@ -1,3 +1,4 @@
+import type { TutorialScenario } from "./tutorial-scenarios";
 // Seed Tower Defense — game engine.
 //
 // A faithful TypeScript port of the static Space's simulation, with the
@@ -10,7 +11,7 @@
 //    see the board-size block there.)
 //    Barn tiles are not plantable; farmers depart from / return to them,
 //    animals spawn in front of their own barn and damage the enemy barn by
-//    reaching its tiles, and tapping a barn block selects it.
+//    reaching its tiles.
 //  - The whole state is plain JSON-serializable data so the client can save
 //    it to the server on every tick and restore it verbatim on open. Game
 //    time is a tick count only — nothing here reads a wall clock.
@@ -41,46 +42,14 @@ export const COLS = 8;
  *  its effects are species-blind, so the mystery rule is untouched:
  *  a growing plant on rich soil is exactly as anonymous as one on
  *  plain grass.
- *   - FERTILE ("f"): the plant that matures there is 30% stronger —
- *     ×1.3 applied PER PLANT to the attributes that constitute its
- *     power (see below). That is fertile's ONLY advantage: growth
- *     is uniform (a seed matures in 75 ticks on every soil).
- *     (The stat offset was ±50% until 2026-12-05, when the player
- *     softened it to ±30% — 0.7 / 1.0 / 1.3 — as less drastic; a
- *     ×1.5 growth-speed bonus rode along until the same day, when
- *     he removed it outright: it made fertile plantings outrun
- *     the hunt window, a race he wanted gone.)
- *   - ARID ("a"): the plant that matures there is 70% strength —
- *     ×0.7 on the same per-plant attributes; only the result is
- *     weaker, the growth is the same 75 ticks as everywhere.
- *  PER-PLANT SCALING (the player's rule, 2026-12-05): the multiplier
- *  scales each plant's EFFECTIVE POWER by ~×1.3 / ×0.7, so it lands
- *  on the attributes that ARE that plant's power — never on every
- *  attribute uniformly, which double-counts some plants and dilutes
- *  others. Bramble: HP ONLY (thorns per bite are soil-blind — HP is
- *  the Bramble's output currency, since its lifetime thorn output is
- *  thorns × bites survived; scaling both compounded it to a measured
- *  ×1.56 / ×0.49). Coinflower: coin production AND HP. Shooters (Snapper,
- *  Pod Shooter): damage, and HP with it (minor for them — they
- *  rarely take hits). Realized effective power per plant per soil
- *  is measured, not asserted, in sim/terrain.ts §8.
- *   - NORMAL ("n"): plain grass — the rows between each barn's dry
- *     back row and the fertile middle band.
- *  Thirst is NOT a soil effect: drain rates are identical on every
- *  soil, so the watering model (and the Planting Capacity doctrine
- *  built on it) is unchanged. While a plant is still growing it uses
- *  the shared immature profile on every soil (30 HP, no attack) —
- *  soil speaks only through the mature result.
- *  The bands are mirror-symmetric by construction (tile (r, c)
- *  always matches tile (ROWS-1-r, c)), so neither side's ground is
- *  better than the other's: 24 Fertile tiles (the middle band),
- *  12 Arid (the two back rows), 44 Normal plantable tiles in
- *  between. Barn tiles carry no soil (they are not plantable).
- *  (The layout was a per-match random deal in fixed per-row quotas,
- *  then bands with two arid home rows and a four-row fertile band,
- *  until 2026-12-05, when the player cut it to ONE arid row at each
- *  end and a three-row fertile band on the 11-row board.) */
+ *  Mature health, attack damage, thorns, and coin intervals come
+ *  from the explicit balance tables below. Fertile generally helps
+ *  and arid generally weakens a plant, but there is no universal
+ *  multiplier. Growth and thirst remain identical on every soil.
+ *  The layout is mirror-symmetric: 24 fertile, 12 arid, and 44
+ *  plantable grass tiles, plus 8 unplantable barn tiles. */
 export type TerrainKind = "normal" | "fertile" | "arid";
+/** Legacy numeric soil identifiers for older callers; never multiply plant stats by these. */
 export const TERRAIN_MULT: Record<TerrainKind, number> = { normal: 1, fertile: 1.3, arid: 0.7 };
 /** Growth speed by soil — UNIFORM, deliberately: fertile used to
  *  grow plants ~1.5× faster (maturing in ~50 ticks instead of 75),
@@ -167,7 +136,7 @@ export function terrainGrowthAt(gs: GameState, r: number, c: number): number {
    section at 0 is destroyed. */
 export const GATE_ROW = (ROWS - 1) / 2; // row 5 — coord row 6, the midline
 export const GATE_COLS: readonly number[] = [2, 3, 4, 5]; // C6 D6 E6 F6
-export const GATE_MAX_HP = 100;
+export const GATE_MAX_HP = 500;
 
 /** A gate layout: which row the fence stands on, which columns it
  *  covers, and each section's HP. The STANDARD layout is the one
@@ -185,7 +154,7 @@ export const STANDARD_GATE: GateLayout = { row: GATE_ROW, cols: [...GATE_COLS], 
 /** The gate layout THIS match plays under (its world's, or the
  *  standard fence). Null when the world has no gate. */
 export function gateLayout(gs: GameState): GateLayout | null {
-  const w = gs.worldId ? WORLDS_BY_ID[gs.worldId] : undefined;
+  const w = WORLDS_BY_ID[gs.worldId || gs.freePlayTerrainId || ""];
   if (w) return w.gate;
   return STANDARD_GATE;
 }
@@ -252,7 +221,8 @@ function damageGate(gs: GameState, side: SideId, r: number, c: number, dmg: numb
  *  old 1× feel is what 2× gives. A full 1200-tick match is ~40 real
  *  minutes at 1×, ~20 at 2×. The sim itself is unchanged in tick space,
  *  so all balance numbers (measured in ticks) still hold. */
-export const TICK_MS = 2000;
+export const TICK_MS = 1000;
+export const BARN_COINS_PER_TICK = 0.25;
 
 export type SideId = "P" | "E";
 export type Family = "attack" | "defense" | "economy";
@@ -314,28 +284,44 @@ export function plantRangeText(def: PlantDef): string {
     : size + "×" + size + " block (" + tiles + " tiles)";
 }
 
+/** Editable balance values. Array indices are water drops: 0, 1, 2, 3. */
+export const PLANT_HEALTH: Record<PlantId, Record<TerrainKind, number>> = {
+  snapper: { fertile: 50, normal: 40, arid: 30 },
+  pod: { fertile: 25, normal: 20, arid: 15 },
+  bramble: { fertile: 75, normal: 60, arid: 45 },
+  coin: { fertile: 40, normal: 30, arid: 20 },
+};
+export const PLANT_ATTACK: Record<"snapper" | "pod", Record<TerrainKind, readonly number[]>> = {
+  snapper: { fertile: [0, 7, 12, 15], normal: [0, 6, 10, 12], arid: [0, 5, 8, 9] },
+  pod: { fertile: [0, 4, 5, 6], normal: [0, 3, 4, 5], arid: [0, 2, 3, 4] },
+};
+export const BRAMBLE_THORNS = [0, 9, 12, 15] as const;
+export const COINFLOWER_SECONDS: Record<TerrainKind, readonly number[]> = {
+  fertile: [Infinity, 20, 15, 10], normal: [Infinity, 25, 20, 15], arid: [Infinity, 30, 25, 20],
+};
+
 export const PLANTS: Record<PlantId, PlantDef> = {
   snapper: {
-    name: "Snapper", icon: "🌺", family: "attack", cost: 10, hp: 40, dmg: 12, rangeR: 1, cutCorners: false, drain: 160, thorns: 0,
-    desc: "Short range, huge bite. Snaps the nearest enemy animal inside its 3×3 block — the 8 tiles around it. Up close it out-damages the Pod Shooter — beyond one tile it can't reach at all.",
+    name: "Snapper", icon: "🌺", family: "attack", cost: 10, hp: PLANT_HEALTH.snapper.normal, dmg: PLANT_ATTACK.snapper.normal[3]!, rangeR: 1, cutCorners: false, drain: 120, thorns: 0,
+    desc: "Bites the nearest animal in reach.",
   },
   pod: {
-    name: "Pod Shooter", icon: "🫛", family: "attack", cost: 10, hp: 30, dmg: 6, rangeR: 2, cutCorners: true, drain: 160, thorns: 0,
-    desc: "Lobs peas at anything inside its 5×5 block with the four corners snipped — 21 tiles, no line of sight needed. A glass cannon: 30 HP, exactly as frail as a Coinflower — it wins by sniping from range, never by standing up to a fight. Its peas were softened by a point (7 → 6, the player's call) once it could snipe other plants with no return fire.",
+    name: "Pod Shooter", icon: "🫛", family: "attack", cost: 10, hp: PLANT_HEALTH.pod.normal, dmg: PLANT_ATTACK.pod.normal[3]!, rangeR: 2, cutCorners: true, drain: 90, thorns: 0,
+    desc: "Fires peas that can lure animals off their routes.",
   },
   bramble: {
-    name: "Bramble", icon: "🌵", family: "defense", cost: 10, hp: 60, dmg: 0, rangeR: 1, cutCorners: false, drain: 320, thorns: 15,
-    desc: "A spiky bush. It never attacks — but anything that bites it takes heavy thorn damage back. Medium health, and the strongest plant at point-blank range; useless beyond it. Hardy — it drinks half as often as the fighters, a drop every 320 ticks.",
+    name: "Bramble", icon: "🌵", family: "defense", cost: 10, hp: PLANT_HEALTH.bramble.normal, dmg: 0, rangeR: 1, cutCorners: false, drain: 240, thorns: BRAMBLE_THORNS[3],
+    desc: "Returns thorn damage when bitten within its thorn zone.",
   },
   coin: {
-    name: "Coinflower", icon: "🌻", family: "economy", cost: 10, hp: 30, dmg: 0, rangeR: 0, cutCorners: false, drain: 80, thorns: 0,
-    desc: "No attack. Blooms coins over time — but it's the thirstiest plant in the garden: it drinks twice as often as the fighters, a drop every 80 ticks.",
+    name: "Coinflower", icon: "🌻", family: "economy", cost: 10, hp: PLANT_HEALTH.coin.normal, dmg: 0, rangeR: 0, cutCorners: false, drain: 60, thorns: 0,
+    desc: "Produces coins while mature and watered.",
   },
 };
 export const PLANT_IDS = Object.keys(PLANTS) as PlantId[];
 
-/** Coinflower: +efficiency coins every COIN_TICKS ticks while mature. */
-export const COIN_TICKS = 14;
+/** Baseline seconds to earn one Coinflower coin at full water on grass. */
+export const COIN_TICKS = 15;
 export function coinRatePerTick(eff: number): number {
   return eff / COIN_TICKS;
 }
@@ -351,9 +337,8 @@ export interface AnimalDef {
   moveEvery: number;
   plantDmg: number;
   /** How many tiles of route this species can be GIVEN when a route
-   *  is drawn for it — its memory for directions. The Chicken is the
-   *  dumbest (8 tiles), the Goat holds 12, the Pig 16. Enforced in
-   *  the drawing UI (the route bar counts down what's left); when
+   *  is drawn for it. The drawing UI counts down the remaining
+   *  tiles. When
    *  the drawn tiles run out the animal goes LOOSE in the final
    *  arrow's direction (see Animal.looseDir / animalTick). */
   pathCap: number;
@@ -370,16 +355,16 @@ export interface AnimalDef {
 
 export const ANIMALS: Record<AnimalId, AnimalDef> = {
   chicken: {
-    name: "Chicken", icon: "🐔", cost: 30, hp: 110, moveEvery: 4, plantDmg: 12, pathCap: 6, aoe: 0,
-    desc: "Heads for the enemy barn down the exact route you draw, pecking any plant that blocks it. The dumbest animal: it can only be given 8 tiles of route — after that it goes loose in the last arrow's direction and homes on the barn. Even the cheapest animal beats any single plant one-on-one — it takes two plants focusing one animal to bring it down.",
+    name: "Chicken", icon: "🐓", cost: 30, hp: 110, moveEvery: 4, plantDmg: 12, pathCap: 6, aoe: 0,
+    desc: "Pecks one target at a time.",
   },
   goat: {
     name: "Goat", icon: "🐐", cost: 40, hp: 150, moveEvery: 3, plantDmg: 16, pathCap: 9, aoe: 0,
-    desc: "The fastest animal on the field — a step every 3 ticks, where a Chicken takes 4 and a Pig 6. Speed is its defense: it crosses firing ranges so quickly it takes fewer hits on the way through. Tough (150 HP, between the Chicken and the Pig) with the heaviest bite of any animal — 16, against the Chicken's 12. It can be given 12 tiles of drawn route. It hunts nothing in particular — it just gets there first, which makes it the Seed Attack chooser's pick for far or nearly-grown plantings a Chicken would reach too late.",
+    desc: "Delivers the strongest single-target bite.",
   },
   pig: {
     name: "Pig", icon: "🐖", cost: 50, hp: 200, moveEvery: 6, plantDmg: 12, pathCap: 12, aoe: 1,
-    desc: "Slow, very tough, and the most expensive animal — and now that it walks its drawn route exactly (16 tiles of it, the longest memory of any animal), a trample line you draw is a trample line that happens. Its SLAM hits the THREE TILES IN FRONT of it — front-left, front-center, front-right of the way it is facing — every plant on those tiles at once, and the barn too when the row overlaps it: a plant beside the barn is no shelter when the Pig faces them both. The barn takes the slam once for EACH of its tiles the row covers — the barn is two tiles wide, so a slam across its face lands twice. Plants beside or behind it take nothing, so its facing is a real decision: it slams where it looks. Spaced-out plants in a shared firing line are its weakness. Tramples seeds and sprouts it steps on.",
+    desc: "Attacks a target directly ahead and splashes the three frontal tiles, hitting each covered barn tile.",
   },
 };
 export const ANIMAL_IDS = Object.keys(ANIMALS) as AnimalId[];
@@ -429,9 +414,9 @@ export function policyDef(id: string): PolicyDef {
                     the closest enemy animal (a wilting plant is the one
                     exception), and hurries home when an enemy comes
                     within 2 tiles of the barn
-   - autoRepairPct: 0 = repairs happen only when the player queues them;
-                    otherwise, when the barn drops below this % of its
-                    health, the farmer queues repair units on his own
+   - autoRepairPct: when auto-repair is on, this % of barn health gives
+                    repairs priority over seed deliveries. At 0,
+                    repairs wait for the farmer's queued work to finish
    - autoQueue:     LEGACY — the retired Chicken Spam standing order
                     (see AutoQueueRule). Nothing reads it any more:
                     sanitizeRules folds a still-enabled one into
@@ -551,30 +536,19 @@ export function sanitizeRules(r: unknown): BarnRules {
 
 /** The posted Barn Rules, generated from the settings data — one plain
  *  sentence per rule, always in sync with what the engine will do. */
-export function rulesSummary(rules: BarnRules): string[] {
-  const w = policyDef(rules.watering);
-  const lines = [
-    "💧 Watering runs on " + w.name + " — " + w.blurb + ".",
-    rules.autoRepairPct > 0
-      ? "🔨 When the barn drops below " + rules.autoRepairPct + "% health, your farmer queues repair units on his own — each unit restores 10 HP for 1 coin, charged as the work is finished. You can queue repair units yourself any time, too."
-      : "🔨 Repair discipline — if the barn is hurt and no plant is wilting, the farmer repairs the barn: that is the AI farmer's standing default. Your farmer follows it only as you post it — with no threshold posted, he repairs only when you queue a unit yourself (each unit restores 10 HP for 1 coin, charged as the work is finished).",
-    rules.partialBucket
-      ? "🪣 Your farmer may head out with a part-full bucket rather than wait for a full one."
-      : "🪣 Your farmer only leaves with a FULL bucket — no part-full trips.",
-    rules.stayHome
-      ? "🏠 Your farmer stays home by the barn — he is already there to defend it, but he never heads out to plant or water."
-      : "🏠 Your farmer works the fields — he isn't held back at the barn.",
-    rules.bell === "drop"
-      ? "🔔 When the barn bell rings, your farmer drops his work and runs home to stand guard."
-      : "🔔 When the barn bell rings, your farmer finishes the job in hand first, then comes home to stand guard.",
-    "🔱 Your farmer comes home when trouble approaches, but he only fights an animal that has hit the barn. An animal that hasn't bitten the barn yet is never his target, however close it stands — he positions beside it and waits. Once an animal HAS hit the barn it is marked: he keeps it as his target until it is dead, and follows it if it moves off to chew plants nearby. Out in the field he stays peaceful toward everything else: he never picks a fight away from the barn.",
+export function rulesSummary(rules: BarnRules, autoRepair: boolean): string[] {
+  const watering = policyDef(rules.watering);
+  const repair = rules.autoRepairPct > 0
+    ? `🔨 Repairs after queued work, or before seed deliveries below ${rules.autoRepairPct}% barn HP.`
+    : "🔨 Repairs the barn when queued work is done.";
+  return [
+    `💧 ${watering.name} · ${watering.blurb}.`,
+    autoRepair ? repair : "🔨 Automatic repairs are off.",
+    rules.partialBucket ? "🪣 Partial buckets allowed." : "🪣 Waits for a full bucket.",
+    rules.stayHome ? "🏠 Stays at the barn." : "🏠 Leaves the barn for field work.",
+    rules.bell === "drop" ? "🔔 Drops the current job when the barn is threatened." : "🔔 Finishes the current job before answering a threat.",
+    ...(rules.leash ? ["🦮 Stays closer to the barn than the nearest enemy animal, except to water a wilting plant."] : []),
   ];
-  if (rules.leash) {
-    lines.push(
-      "🦮 Leash: your farmer never works farther from the barn than the closest enemy animal — a wilting plant, down to its last drop, is the only exception — and when an enemy comes within 2 tiles of the barn he comes home, positioned and ready: he strikes only an animal that has hit the barn.",
-    );
-  }
-  return lines;
 }
 
 /** The player's own automation is a TACTIC from the shared library
@@ -630,25 +604,41 @@ export interface UpgradeDef {
   icon: string;
   name: string;
   base: number;
-  ratio: number;
   desc: string;
 }
 
+export const MAX_UPGRADE_LEVEL = 5;
+export const UPGRADE_TICKS_PER_LEVEL = 0; // Compatibility for legacy paid jobs; new purchases apply immediately.
+const BARN_BASE_HP = 200;
+const BARN_HP_PER_LEVEL = 25;
+const PITCHFORK_DAMAGE_PER_LEVEL = 5;
+export const FARMER_BASE_TILES_PER_SECOND = 0.7;
+const FARMER_SPEED_PER_LEVEL = 0.10;
+const BASE_PUMP_DROPS_PER_MINUTE = 5;
+const PUMP_UPGRADE_DROPS_PER_MINUTE = 1;
+
 export const UPGRADES: UpgradeDef[] = [
-  { id: "pitchfork", icon: "🔱", name: "+Pitchfork", base: 40, ratio: 1.67, desc: "+5 damage on every pitchfork hit when your farmer defends the barn. There is only one farmer now — his fork is the whole home guard, so it can grow." },
-  { id: "speed", icon: "👢", name: "+Farmer Speed", base: 35, ratio: 1.67, desc: "+25% farmer movement speed every level — shorter trips out, faster watering rounds, quicker seed runs." },
-  { id: "pump", icon: "🚰", name: "+Pump", base: 40, ratio: 1.67, desc: "+0.015 water/tick every level — raises how many plants can exist at all." },
-  { id: "tank", icon: "🛢️", name: "+Tank", base: 15, ratio: 1.67, desc: "+1 water storage every level. Capacity is overflow insurance — it only pays when the pump would otherwise spill — so it's priced like insurance: cheap, and clearly better value than the Pump. Production stays the premium upgrade." },
-  { id: "bucket", icon: "🪣", name: "+Bucket Size", base: 35, ratio: 1.67, desc: "+1 drop capacity every level — longer water routes per trip home. Buckets are just buckets: they can't be attacked and never need replacing, so capacity is all this upgrades." },
-  { id: "barnhealth", icon: "🧱", name: "+Barn Health", base: 50, ratio: 1.67, desc: "+50 max barn HP every level. Raises the roof only — the barn's current HP is unchanged by buying; your farmer still has to repair existing damage (his time, plus 1 coin per 10 HP)." },
+  { id: "pitchfork", icon: "🔱", name: "+Pitchfork", base: 10, desc: `+${PITCHFORK_DAMAGE_PER_LEVEL} damage per pitchfork hit.` },
+  { id: "speed", icon: "👢", name: "+Farmer Speed", base: 10, desc: `+${FARMER_SPEED_PER_LEVEL.toFixed(1)} tiles/second per level.` },
+  { id: "pump", icon: "🚰", name: "+Pump", base: 10, desc: `+${PUMP_UPGRADE_DROPS_PER_MINUTE} drop per 60 seconds per level.` },
+  { id: "tank", icon: "🛢️", name: "+Tank", base: 10, desc: "+1 drop of water storage per level." },
+  { id: "bucket", icon: "🪣", name: "+Bucket Size", base: 10, desc: "+1 drop carried per trip." },
+  { id: "barnhealth", icon: "🧱", name: "+Barn Health", base: 10, desc: `+${BARN_HP_PER_LEVEL} max barn HP per level. Restoring HP takes a repair.` },
 ];
 export const WATER_UPGRADE_IDS = ["pump", "tank"];
+export const FARMER_UPGRADE_IDS = ["pitchfork", "speed", "bucket"];
+export const BARN_UPGRADE_IDS = [...WATER_UPGRADE_IDS, "barnhealth"];
 
 export function upgDef(id: string): UpgradeDef {
   return UPGRADES.find((u) => u.id === id) ?? UPGRADES[0]!;
 }
+/** Price of buying the next level from the current level. */
 export function upgCost(def: UpgradeDef, lvl: number): number {
-  return Math.round((def.base * Math.pow(def.ratio, lvl)) / 5) * 5; // geometric: ×~1.67 per level, rounded to 5
+  return def.base * (lvl + 1);
+}
+
+export function upgCostFormula(def: UpgradeDef): string {
+  return `${upgCost(def, 0)} × (n + 1)`;
 }
 export function fmtRate(r: number): string {
   return (Math.round(r * 100) / 100).toString();
@@ -664,10 +654,12 @@ export interface Plant {
   hp: number;
   maxHp: number;
   drops: number;
+  wateringOff?: boolean;
   age: number;
   drainT: number;
   atkCd: number;
   kills: number;
+  /** Weighted progress toward the next one-coin payout, out of COIN_TICKS. */
   coinT: number;
   /** Ticks of full-reservoir healing banked toward the next +2 HP
    *  (healing pays out every 5). A counter, not an age check: age
@@ -794,6 +786,8 @@ export interface SeedJob {
   r: number;
   c: number;
   species: PlantId;
+  workOrder?: number;
+  queueId?: string;
 }
 
 /* ============================== ORDER QUEUE ==============================
@@ -846,7 +840,7 @@ export type QueuedOrder =
 export function orderCost(o: QueuedOrder, side?: Side): number {
   if (o.kind === "seed") return PLANTS[o.species].cost;
   if (o.kind === "upgrade") {
-    const lvl = side ? (side.upg[o.upgrade as keyof Side["upg"]] ?? 0) : 0;
+    const lvl = side ? queuedUpgradeLevel(side, o) : 0;
     return upgCost(upgDef(o.upgrade), lvl);
   }
   return ANIMALS[o.species].cost;
@@ -862,7 +856,7 @@ export function describeOrder(o: QueuedOrder, side?: Side): string {
     const def = upgDef(o.upgrade);
     const name = def.name.replace(/^\+/, "");
     if (side) {
-      const lvl = side.upg[o.upgrade as keyof Side["upg"]] ?? 0;
+      const lvl = queuedUpgradeLevel(side, o);
       return def.icon + " " + name + " Lv+1 → Lv " + (lvl + 1);
     }
     return def.icon + " " + name + " Lv+1";
@@ -884,6 +878,9 @@ export function describeOrder(o: QueuedOrder, side?: Side): string {
  *  whole queue) and by the UI (to say what the head is waiting on). */
 export function orderBlockReason(gs: GameState, sideId: SideId, o: QueuedOrder): string | null {
   const side = gs.sides[sideId];
+  if (o.kind === "upgrade" && plannedUpgradeLevel(side, o.upgrade) >= MAX_UPGRADE_LEVEL) {
+    return "Upgrade is at maximum level";
+  }
   const cost = orderCost(o, side);
   if (side.coins < cost) return "needs " + (cost - Math.floor(side.coins)) + " more coins";
   if (o.kind === "seed") {
@@ -893,10 +890,13 @@ export function orderBlockReason(gs: GameState, sideId: SideId, o: QueuedOrder):
     if (side.seedQueue.some((q) => q.r === o.r && q.c === o.c))
       return "a seed is already on its way to " + coordLabel(o.r, o.c);
   }
+  if (o.kind === "animal" && !animalLaunchPath(gs, sideId, o.species, o.path)) {
+    return "waiting for a clear launch tile";
+  }
   return null;
 }
 
-export type FarmerState = "idle" | "seed" | "water" | "home" | "defend" | "repair";
+export type FarmerState = "idle" | "seed" | "water" | "home" | "defend" | "repair" | "upgrade" | "fill" | "fence-repair";
 
 /** One entry in a farmer's IMMEDIATE QUEUE — work the player put on his
  *  plate directly, which he serves before any policy job:
@@ -905,16 +905,20 @@ export type FarmerState = "idle" | "seed" | "water" | "home" | "defend" | "repai
  *              level (pre-positioning); the task completes when the
  *              plant is back to full.
  *  - "repair": one repair unit at the barn — REPAIR_HP_PER_UNIT HP for
- *              1 coin, charged when the unit's work is finished.
- *  Repair NEVER enters any other way: it is not one of the farmer's
- *  automatic jobs. Units reach this queue from the Repair buttons, or
- *  are auto-queued by the autoRepairPct posted rule. */
-export type FarmerTask = { kind: "plant"; key: string } | { kind: "repair" };
+ *              1 coin, charged when work begins.
+ *  - "upgrade": a paid level, installed at the barn over ten ticks.
+ *  The farmer queues automatic repairs here too, one unit at a time. */
+export type FarmerTask = { queueId?: string } & (
+  | { kind: "plant"; key: string; workOrder?: number }
+  | { kind: "fence-repair"; key: string; workOrder?: number }
+  | { kind: "repair"; workOrder?: number; started?: boolean }
+  | { kind: "upgrade"; upgrade: string; progress: number; workOrder: number; paidCost?: number }
+);
 /** One repair unit: this much barn HP restored… */
 export const REPAIR_HP_PER_UNIT = 10;
 /** …for this many ticks of the farmer's work at the barn… */
 export const REPAIR_TICKS_PER_UNIT = 10;
-/** …at 1 coin per unit, charged when the work is done. */
+/** …at 1 coin per unit, charged when the work starts. */
 export const REPAIR_HP_PER_COIN = REPAIR_HP_PER_UNIT;
 
 export interface Farmer {
@@ -928,6 +932,9 @@ export interface Farmer {
    *  indestructible and never need buying or replacing — this count and
    *  the bucket's capacity are all that exist of the bucket system. */
   bucketDrops: number;
+  /** Drops still to load, one per simulation second. */
+  fillRemaining?: number;
+  fillResume?: Exclude<FarmerState, "fill" | "defend">;
   seedJob: SeedJob | null;
   route: string[];
   routeIdx: number;
@@ -941,15 +948,10 @@ export interface Farmer {
   policyUsed: string;
   /** Cooldown between defense hits while in the "defend" state. */
   defCd: number;
-  /** Work ticks put into the repair unit currently in hand. At
-   *  REPAIR_TICKS_PER_UNIT the unit is finished: the HP lands and the
-   *  coin is charged. If no coin is available he holds the finished
-   *  unit (hammer down, still on the job) until one lands. */
+  /** Work ticks completed on the current paid repair unit. */
   repairT: number;
   /** Fractional movement credit for the Speed upgrade: the farmer banks
-   *  (1 + 0.25 × speed level) / FARMER_TICKS_PER_TILE tiles per tick and
-   *  steps whenever a whole tile is banked — at base speed that's the
-   *  familiar 1 tile every 2 ticks. */
+   *  tiles at farmerTilesPerTick and steps whenever a whole tile is banked. */
   moveAcc: number;
   /** GATE DETOUR in progress: when the greedy step toward his job
    *  target lands on a standing gate section, farmerStepOnce routes
@@ -972,9 +974,34 @@ export interface Farmer {
   fxT: number;
 }
 
+export interface CoinSpending {
+  since: number;
+  seeds: number;
+  animals: number;
+  upgrades: number;
+  water: number;
+  repairs: number;
+  refunds: number;
+}
+
+function freshCoinSpending(since: number): CoinSpending {
+  return { since, seeds: 0, animals: 0, upgrades: 0, water: 0, repairs: 0, refunds: 0 };
+}
+
+function spendCoins(gs: GameState, side: Side, category: keyof Omit<CoinSpending, "since" | "refunds">, amount: number) {
+  side.coins -= amount;
+  (side.coinSpending ??= freshCoinSpending(gs.tick))[category] += amount;
+}
+
+function refundPurchase(gs: GameState, side: Side, amount: number) {
+  side.coins += amount;
+  (side.coinSpending ??= freshCoinSpending(gs.tick)).refunds += amount;
+}
+
 export interface Side {
   coins: number;
   coinFrac: number;
+  coinSpending?: CoinSpending;
   water: number;
   tankCap: number;
   /** BUY WATER auto-buy toggle (the player's switch, default OFF):
@@ -984,6 +1011,8 @@ export interface Side {
    *  on his side — no AI path reads or sets it, so no loadout can
    *  buy water. parseGame defaults it OFF for older saves. */
   autoBuyWater: boolean;
+  /** Whether a player-controlled farmer starts automatic repairs. */
+  autoRepair: boolean;
   barnHP: number;
   barnMax: number;
   /** The side's Barn Rules — plain data the engine reads (see the
@@ -996,6 +1025,7 @@ export interface Side {
   animals: Animal[];
   farmers: Farmer[];
   seedQueue: SeedJob[];
+  farmerWorkSequence?: number;
   /** The player's standing order queue (strict FIFO — see QueuedOrder).
    *  Only the player side ever holds entries; the AI plays immediately. */
   orderQueue: QueuedOrder[];
@@ -1018,7 +1048,12 @@ export type PlayerAction =
   | { type: "rules" };
 
 export interface GameState {
+  /** Isolated practice session: no opponent decisions or match records. */
+  tutorial?: true;
+  tutorialScenario?: TutorialScenario;
   v: 7;
+  /** Both seats are human in a live multiplayer match. */
+  versus?: true;
   /** Board height this state was written for. parseGame wipes (by
    *  returning null) any save whose height differs from the current
    *  board — the player's standing rule for breaking changes. */
@@ -1044,11 +1079,15 @@ export interface GameState {
    *  terrain, starting assets, defending loadout) lives in the
    *  WORLDS table; the id is all the state carries. */
   worldId: string;
+  plantBalanceVersion?: number;
+  freePlayTerrainId?: string;
   /** The white picket gate's sections (see the GATE section): HP
    *  per section, aligned with the match's gate layout columns;
    *  0 = destroyed. Kept in the state so a reload mid-chew resumes
    *  the fence exactly. Empty when the world has no gate. */
   gateHp: number[];
+  /** Saved maximum distinguishes old intact fences from damaged current fences. */
+  gateMaxHp?: number;
   /** This match's number — matches are numbered in the order they
    *  are started (the player's call, 2026-12-05: "we need to make
    *  sure we start naming these games with numbers"). The counter
@@ -1358,7 +1397,7 @@ export function plotCandidates(gs: GameState, sideId: SideId): PlotCandidate[] {
       if (plantAt(gs, r, c) || queued.has(key(r, c))) continue;
       const d = barnCheb(sideId, r, c);
       if (d > 5) continue; // the Watering Range doctrine
-      out.push({ r, c, dist: d, mult: terrainMultAt(gs, r, c), kind: terrainAt(gs, r, c) });
+      out.push({ r, c, dist: d, mult: plantCoinInterval({drops:3}, "normal") / plantCoinInterval({drops:3}, terrainAt(gs,r,c)), kind: terrainAt(gs, r, c) });
     }
   }
   return out;
@@ -1410,12 +1449,12 @@ export function pickEconomyTile(
 }
 
 export function pumpRate(side: Side): number {
-  return 0.075 + side.upg.pump * 0.015;
+  return (BASE_PUMP_DROPS_PER_MINUTE + side.upg.pump * PUMP_UPGRADE_DROPS_PER_MINUTE) / 60;
 }
 export function bucketCap(side: Side): number {
-  return 3 + side.upg.bucket * 1;
+  return 2 + side.upg.bucket;
 }
-/** Tank capacity MIRRORS the bucket (the player's rule): 3 drops at
+/** Tank capacity: 3 drops at
  *  base, +1 per Tank level. Starting water (3) is therefore a full
  *  tank. Nothing couples the two capacities: a bucket may outgrow
  *  the tank — the farmer simply can't carry home more than the tank
@@ -1424,39 +1463,9 @@ export function tankCapacity(tankLvl: number): number {
   return 3 + tankLvl * 1;
 }
 
-/** BUY WATER — the price of one bought drop, in coins.
- *
- *  THE PRICING MATH (the player's two constraints, solved against
- *  the real Pump numbers): a Pump level costs 🪙 40 (Lv 1) and adds
- *  +0.015 drops/tick, forever. His yardstick — a Pump level pays
- *  for itself within ~50 ticks when its extra production is valued
- *  at the buy price — needs 0.015 × 50 × price ≥ 40, i.e. a price
- *  of 🪙 53+ per drop. At that price filling the 3-drop tank costs
- *  🪙 160, which is not "cheap per use" by any reading: the two
- *  constraints CANNOT both hold at the current Pump numbers, and
- *  the conflict is recorded rather than silently resolved. The
- *  shipped price honors the constraint the feature exists for —
- *  cheap per use (a full tank from empty is 🪙 15) — and the Pump's
- *  superiority holds in the aggregate, measured in sim/buy-water
- *  §8: each purchase is capped at one bucket load by the tank,
- *  but left ON with a deep purse, auto-buy funds a standing
- *  deficit at ~🪙 0.29/tick (🪙 350 over 1200 ticks at a garden
- *  33% over supply), while the Pump levels that erase that same
- *  deficit cost 🪙 105 ONCE — buying breaks even against them at
- *  ~360 ticks and loses money every tick after, and a Pump level
- *  still pays for itself in ~533 ticks at buy-price valuation.
- *  A substitute that out-costs production within a fifth of a
- *  match is an emergency line, not an economy line. The rejected
- *  candidate, for the record: 🪙 53/drop meets the 50-tick
- *  yardstick exactly and makes the button unusable.
- *  PRICE HISTORY: shipped at 🪙 3/drop; raised to 🪙 5 at the
- *  player's word (2026-12-05) — still cheap per use, but dear
- *  enough that Pump Lv 1–3 (payback ~533 ticks at this price)
- *  clearly beat repeated buying, while Lv 4+ stays a judgment
- *  call. The manual button originally FILLED the tank in one
- *  press (charged per drop for the whole fill); the player
- *  replaced it the same day with one drop per press — he taps
- *  through exactly as many drops as he wants. */
+/** Price of one bought drop. At this price, the first Pump
+ *  upgrade pays back after 240 game seconds of extra production
+ *  if every extra drop replaces a purchase. */
 export const WATER_BUY_PRICE = 5;
 
 /** Can this side's tank take one more whole bought drop right
@@ -1487,51 +1496,27 @@ export function buyWaterDrop(
     if (byPlayer) notify("Not enough coins — a drop costs 🪙 " + WATER_BUY_PRICE);
     return false;
   }
-  side.coins -= WATER_BUY_PRICE;
+  spendCoins(gs, side, "water", WATER_BUY_PRICE);
   side.water = Math.min(side.tankCap, side.water + 1);
   logEvent(gs, sideId, "water", "💧 Bought water: +1 drop for 🪙 " + WATER_BUY_PRICE);
   return true;
 }
 
-/** The auto-buy toggle's setter (the water overlay's switch). */
-export function setAutoBuyWater(gs: GameState, sideId: SideId, on: boolean): void {
-  gs.sides[sideId].autoBuyWater = on;
+/** Retained for old action payloads; water purchases are manual only. */
+export function setAutoBuyWater(gs: GameState, sideId: SideId, _on: boolean): void {
+  gs.sides[sideId].autoBuyWater = false;
+}
+export function farmerSpeedAt(level: number): number {
+  return Math.round((FARMER_BASE_TILES_PER_SECOND + FARMER_SPEED_PER_LEVEL * level) * 10) / 10;
+}
+/** Relative speed retained for callers comparing upgrade effects. */
+export function farmerSpeedMultiplier(level: number): number {
+  return farmerSpeedAt(level) / FARMER_BASE_TILES_PER_SECOND;
 }
 
-/** AUTO-BUY (only ever called for a side whose toggle is ON — and
- *  only the player's UI can turn it on): the farmer has come to
- *  fill his bucket and the tank cannot cover a full bucket, so the
- *  shortfall is bought at WATER_BUY_PRICE — whole drops, bounded
- *  by the tank's room and by the purse. Logged like every purchase.
- *  With the toggle OFF this is never called and no purchase can
- *  happen: farmerDepart and the bell top-up are the only callers. */
-function maybeAutoBuyWater(gs: GameState, sideId: SideId, side: Side): void {
-  if (!side.autoBuyWater) return;
-  const want = bucketCap(side);
-  const have = Math.floor(side.water);
-  if (have >= want) return;
-  const room = Math.floor(side.tankCap - side.water + 1e-9);
-  let drops = Math.min(want - have, room);
-  if (drops <= 0) return;
-  let cost = drops * WATER_BUY_PRICE;
-  if (side.coins < cost) {
-    drops = Math.floor(side.coins / WATER_BUY_PRICE);
-    cost = drops * WATER_BUY_PRICE;
-  }
-  if (drops <= 0) return;
-  side.coins -= cost;
-  side.water += drops;
-  logEvent(
-    gs, sideId, "water",
-    "💧 Auto-bought water: +" + drops + " drop" + (drops === 1 ? "" : "s") + " for 🪙 " + cost +
-      " — the tank couldn't cover the farmer's bucket",
-  );
-}
-/** Farmer movement: base FARMER_TICKS_PER_TILE ticks per tile, sped up
- *  +25% per Speed level. Expressed as tiles banked per tick so the
- *  farmerStep accumulator can spend fractional speed smoothly. */
+/** Movement credit banked per tick, in tiles. */
 export function farmerTilesPerTick(side: Side): number {
-  return (1 + 0.25 * side.upg.speed) / FARMER_TICKS_PER_TILE;
+  return farmerSpeedAt(side.upg.speed);
 }
 export function farmerTicksPerTile(side: Side): number {
   return 1 / farmerTilesPerTick(side);
@@ -1539,12 +1524,41 @@ export function farmerTicksPerTile(side: Side): number {
 /** Damage one pitchfork hit from this side's farmer deals while
  *  defending the barn: the retuned base (one farmer now holds the barn
  *  alone — see the siege checks in sim/balance.ts) plus the Pitchfork
- *  upgrade's +5 per level. */
+ *  upgrade's per-level damage. */
 export function farmerDefenseDmg(side: Side): number {
-  return FARMER_DEFENSE_DMG + 5 * side.upg.pitchfork;
+  return FARMER_DEFENSE_DMG + PITCHFORK_DAMAGE_PER_LEVEL * side.upg.pitchfork;
 }
-export function effOf(plant: Plant): number {
-  return plant.drops >= 3 ? 1 : plant.drops === 2 ? 0.8 : plant.drops === 1 ? 0.5 : 0;
+/** Approximate water efficiency for summaries and legacy estimates, never plant mechanics. */
+export function effOf(plant: Pick<Plant, "drops">): number {
+  return plant.drops >= 3 ? 1 : plant.drops === 2 ? 0.8 : plant.drops === 1 ? 0.6 : 0;
+}
+function waterRow(plant: Pick<Plant, "drops">): number {
+  return Math.max(0, Math.min(3, Math.floor(plant.drops)));
+}
+/** Numeric soil identifiers remain accepted by older simulation callers. */
+function balanceSoil(soil: TerrainKind | number): TerrainKind {
+  return typeof soil === "string" ? soil : soil === TERRAIN_MULT.fertile ? "fertile" : soil === TERRAIN_MULT.arid ? "arid" : "normal";
+}
+export function plantAttackDamage(plant: Pick<Plant, "species" | "drops">, soil: TerrainKind | number): number {
+  return plant.species === "snapper" || plant.species === "pod" ? PLANT_ATTACK[plant.species][balanceSoil(soil)][waterRow(plant)]! : 0;
+}
+export function plantThornDamage(plant: Pick<Plant, "drops">): number {
+  return BRAMBLE_THORNS[waterRow(plant)]!;
+}
+export function plantCoinInterval(plant: Pick<Plant, "drops">, soil: TerrainKind | number): number {
+  return COINFLOWER_SECONDS[balanceSoil(soil)][waterRow(plant)]!;
+}
+export function plantMatureHp(species: PlantId, soil: TerrainKind | number): number {
+  return PLANT_HEALTH[species][balanceSoil(soil)];
+}
+/** Rounded mean of soil-dependent health, damage, and coin-production ratios to grass. */
+export function soilPowerApprox(soil: TerrainKind): number {
+  const ratios = PLANT_IDS.map(species => plantMatureHp(species, soil) / plantMatureHp(species, "normal"));
+  for (const species of ["snapper", "pod"] as const) for (const drops of [1, 2, 3]) {
+    ratios.push(plantAttackDamage({ species, drops }, soil) / plantAttackDamage({ species, drops }, "normal"));
+  }
+  for (const drops of [1, 2, 3]) ratios.push(plantCoinInterval({ drops }, "normal") / plantCoinInterval({ drops }, soil));
+  return Math.round(ratios.reduce((sum, value) => sum + value, 0) / ratios.length * 10) / 10;
 }
 export type Stage = "seed" | "sprout" | "bud" | "mature";
 /** The age at which a plant matures and its species stats begin. */
@@ -1558,14 +1572,14 @@ export function stageOf(plant: Plant): Stage {
  *  drain rate, no attack, no thorns. Species stats (HP, damage, thorns,
  *  species thirst) apply only from maturity. The profile is the
  *  weakest species' own growing numbers — the Coinflower's 30 HP and
- *  a drop every 80 ticks — because seeds are fragile: the seed-hunter's
+ *  a drop every 60 seconds — because seeds are fragile: the seed-hunter's
  *  ROI math assumes easy kills. At maturity the plant takes its
  *  species HP with the damage it took while growing preserved (a
  *  full-health seed matures at full species HP). This is also what
  *  makes the mystery honest: an immature plant is indistinguishable
  *  in stats, not just in looks — nothing about it leaks its species. */
 export const IMMATURE_HP = 30;
-export const IMMATURE_DRAIN = 80;
+export const IMMATURE_DRAIN = 60;
 
 /** The drain rate a plant actually drinks at right now: the shared
  *  growing rate while immature, its species rate once mature. */
@@ -1591,12 +1605,10 @@ export function plantLogName(p: Plant): string {
 
 /** PLANTING CAPACITY — the Planting Capacity doctrine (library.ts),
  *  derived from the watering capacity model (sim/watering.ts). A
- *  garden's size is measured in ATTACK-PLANT UNITS: a plant's steady
- *  drink relative to a Snapper (a drop every 160 ticks = 1 unit;
- *  a Coinflower drinks 2, a Bramble ½). A side can keep watered, at
- *  a given distance from its barn, the SMALLER of:
- *   - SUPPLY: pumpRate × 160 — what the pump produces (12 units at
- *     base), wherever the plants stand;
+ *  garden's size uses the delivery model's reference unit, one
+ *  drop every 160 seconds. A side can keep watered, at a given
+ *  distance from its barn, the SMALLER of:
+ *   - SUPPLY: pumpRate × 160, wherever the plants stand;
  *   - DELIVERY: what the one farmer can actually service that far
  *     out, measured in sim/watering.ts at 12 / 11 / 10 units for
  *     gardens ~3 / ~5 / ~7 tiles out (base farmer, with a quarter of
@@ -1652,6 +1664,18 @@ export function consumptionPer60Ticks(side: Side): number {
   return total;
 }
 
+export function queuedSeedWaterDemand(side: Side): { count: number; perMinute: number } {
+  const tiles = new Set<string>();
+  const add = (seed: { r: number; c: number }) => {
+    const tile = key(seed.r, seed.c);
+    if (!side.plants[tile]) tiles.add(tile);
+  };
+  for (const order of side.orderQueue) if (order.kind === "seed") add(order);
+  for (const seed of side.seedQueue) add(seed);
+  for (const farmer of side.farmers) if (farmer.seedJob) add(farmer.seedJob);
+  return { count: tiles.size, perMinute: tiles.size * 60 / IMMATURE_DRAIN };
+}
+
 /** The next genuinely-unique unit id, from the ONE counter shared by
  *  both sides and both unit kinds (animals and farmers). The counter is
  *  the source, but this also skips any id a living unit already holds —
@@ -1702,11 +1726,13 @@ function makeSide(): Side {
   return {
     coins: 45,
     coinFrac: 0,
+    coinSpending: freshCoinSpending(0),
     water: 3,
     tankCap: tankCapacity(0),
     autoBuyWater: false,
-    barnHP: 200,
-    barnMax: 200,
+    autoRepair: true,
+    barnHP: BARN_BASE_HP,
+    barnMax: BARN_BASE_HP,
     rules: { ...DEFAULT_RULES },
     upg: { pitchfork: 0, speed: 0, pump: 0, tank: 0, bucket: 0, barnhealth: 0 },
     plants: {},
@@ -1734,7 +1760,9 @@ export function freshGame(oppLoadoutId: string = OPPONENT_LOADOUT_ID, gameNumber
     terrain: canonicalTerrain(),
     baseTerrain: canonicalTerrain(),
     worldId: "",
+    plantBalanceVersion: 1,
     gateHp: freshGate(),
+    gateMaxHp: GATE_MAX_HP,
     gameNumber,
     tick: 0,
     paused: false,
@@ -1789,6 +1817,7 @@ export function parseGame(json: string): GameState | null {
     // parses as a standard match — additive field, no wipe.
     data.worldId =
       typeof data.worldId === "string" && WORLDS_BY_ID[data.worldId] ? data.worldId : "";
+    data.freePlayTerrainId = typeof data.freePlayTerrainId === "string" && WORLDS_BY_ID[data.freePlayTerrainId] ? data.freePlayTerrainId : undefined;
     // The terrain the match STARTED on (the scar baseline): a
     // valid stored string is kept; anything else falls back to the
     // canonical bands (a pre-hub save's baseline is the bands).
@@ -1803,26 +1832,20 @@ export function parseGame(json: string): GameState | null {
     // match's own gate layout, clamped to [0, layout HP]; anything
     // malformed restarts the fence at full strength rather than
     // failing the match.
-    const pLayout = data.worldId ? (WORLDS_BY_ID[data.worldId]?.gate ?? null) : STANDARD_GATE;
+    const pLayout = gateLayout(data as GameState);
     data.gateHp =
       Array.isArray(data.gateHp) && pLayout !== null && data.gateHp.length === pLayout.cols.length
         ? data.gateHp.map((hp) =>
             typeof hp === "number" && Number.isFinite(hp) ? Math.max(0, Math.min(pLayout.hp, Math.floor(hp))) : pLayout.hp,
           )
         : freshGate(pLayout);
-    // The 36 → 100 section-HP raise: a save written under the old
-    // fence can hold no section above 36, so when EVERY stored
-    // section is ≤ 36 and at least one stands at exactly 36 (an
-    // untouched section under the old model), the untouched
-    // sections are lifted to the new full strength. Damaged
-    // sections keep their absolute HP — the match is not rewound,
-    // only the fence's undamaged wood is what the new fence is.
-    if (
-      pLayout !== null && pLayout.hp > 36 &&
-      data.gateHp.every((hp) => hp <= 36) && data.gateHp.some((hp) => hp === 36)
-    ) {
-      data.gateHp = data.gateHp.map((hp) => (hp === 36 ? pLayout.hp : hp));
+    // Upgrade intact legacy sections; preserve damage and destroyed sections.
+    const oldGateMax = typeof data.gateMaxHp === "number" ? data.gateMaxHp
+      : data.gateHp.every(hp => hp <= 36) && data.gateHp.some(hp => hp === 36) ? 36 : 100;
+    if (pLayout && oldGateMax < pLayout.hp) {
+      data.gateHp = data.gateHp.map(hp => hp === oldGateMax ? pLayout.hp : hp);
     }
+    data.gateMaxHp = pLayout?.hp ?? 0;
     if (typeof data.gameNumber !== "number" || !Number.isFinite(data.gameNumber) || data.gameNumber < 0) {
       data.gameNumber = 0;
     }
@@ -1861,6 +1884,7 @@ export function parseGame(json: string): GameState | null {
     // new fields so old animals behave exactly as they used to (no route,
     // barn-bound, attacks en route) and old farmers can defend.
     for (const sideId of ["P", "E"] as SideId[]) {
+      data.sides[sideId].coinSpending ??= freshCoinSpending(data.tick);
       const plants = data.sides[sideId].plants;
       for (const k of Object.keys(plants)) {
         const p = plants[k];
@@ -1871,11 +1895,24 @@ export function parseGame(json: string): GameState | null {
         // Saves from before the shared growing profile: a plant still
         // growing that carries species HP is converted into the
         // profile, damage taken preserved — the same rule maturity
-        // applies in reverse. Mature plants are untouched.
+        // applies in reverse.
         if (p && typeof p.age === "number" && p.age < MATURE_AGE && p.maxHp !== IMMATURE_HP) {
           const dmgTaken = Math.max(0, (p.maxHp || IMMATURE_HP) - p.hp);
           p.maxHp = IMMATURE_HP;
           p.hp = Math.max(1, IMMATURE_HP - dmgTaken);
+        }
+        if (data.plantBalanceVersion !== 1 && p && p.age >= MATURE_AGE && p.hp > 0) {
+          const oldHp: Record<PlantId, Record<TerrainKind, number>> = {
+            snapper: { fertile: 52, normal: 40, arid: 28 }, pod: { fertile: 33, normal: 25, arid: 18 },
+            bramble: { fertile: 78, normal: 60, arid: 42 }, coin: { fertile: 39, normal: 30, arid: 21 },
+          };
+          const oldSoil = (Object.keys(oldHp[p.species]) as TerrainKind[]).find(soil => oldHp[p.species][soil] === p.maxHp)
+            ?? (p.species === "pod" ? ({39:"fertile",30:"normal",21:"arid"} as Record<number,TerrainKind>)[p.maxHp] : undefined)
+            ?? terrainAt(data, p.r, p.c);
+          const damage = Math.max(0, p.maxHp - p.hp);
+          p.maxHp = plantMatureHp(p.species, oldSoil);
+          p.hp = Math.max(1, p.maxHp - damage);
+          if (p.species === "coin") p.coinT = Math.max(0, Math.min(14 - 1e-9, p.coinT || 0)) * COIN_TICKS / 14;
         }
       }
       for (const a of data.sides[sideId].animals) {
@@ -1920,8 +1957,16 @@ export function parseGame(json: string): GameState | null {
           (t) =>
             t !== null && typeof t === "object" &&
             ((t as FarmerTask).kind === "repair" ||
-              ((t as FarmerTask).kind === "plant" && typeof (t as { key?: unknown }).key === "string")),
+              (((t as FarmerTask).kind === "plant" || (t as FarmerTask).kind === "fence-repair") && typeof (t as { key?: unknown }).key === "string" && !!parseTileKeyStrict((t as { key: string }).key)) ||
+              (t.kind === "upgrade" && UPGRADES.some((def) => def.id === t.upgrade))),
         );
+        for (const task of f.tasks) {
+          if (task.kind === "upgrade") {
+            task.progress = Number.isFinite(task.progress)
+              ? Math.max(0, Math.min(0, Math.floor(task.progress))) : 0;
+          }
+        }
+        if (f.state === "upgrade" && f.tasks[0]?.kind !== "upgrade") f.state = "home";
         if (typeof f.bellHome !== "boolean") f.bellHome = false;
         if (typeof f.moveAcc !== "number") f.moveAcc = 0;
         if (!Array.isArray(f.fxTiles)) f.fxTiles = [];
@@ -1946,7 +1991,7 @@ export function parseGame(json: string): GameState | null {
       {
         const rawUpg = (data.sides[sideId].upg ?? {}) as unknown as Record<string, unknown>;
         const lvl = (k: string): number =>
-          typeof rawUpg[k] === "number" && Number.isFinite(rawUpg[k]) ? Math.max(0, Math.floor(rawUpg[k] as number)) : 0;
+          typeof rawUpg[k] === "number" && Number.isFinite(rawUpg[k]) ? Math.max(0, Math.min(MAX_UPGRADE_LEVEL, Math.floor(rawUpg[k] as number))) : 0;
         data.sides[sideId].upg = {
           pitchfork: lvl("pitchfork"),
           speed: lvl("speed"),
@@ -1960,14 +2005,18 @@ export function parseGame(json: string): GameState | null {
       // mirroring the bucket): a save written under the old 5 + 3/level
       // model keeps its level and its match — only the cap is
       // recomputed from the level, and stored water clamps to it.
+      const side = data.sides[sideId];
+      side.barnMax = BARN_BASE_HP + BARN_HP_PER_LEVEL * side.upg.barnhealth;
+      side.barnHP = Math.min(side.barnHP, side.barnMax);
+      for (const farmer of side.farmers) farmer.bucketDrops = Math.min(farmer.bucketDrops, bucketCap(side));
       data.sides[sideId].tankCap = tankCapacity(data.sides[sideId].upg.tank);
       if (typeof data.sides[sideId].water === "number" && data.sides[sideId].water > data.sides[sideId].tankCap) {
         data.sides[sideId].water = data.sides[sideId].tankCap;
       }
-      // Saves from before Buy Water: the auto-buy toggle starts OFF.
-      if (typeof (data.sides[sideId] as unknown as Record<string, unknown>).autoBuyWater !== "boolean") {
-        data.sides[sideId].autoBuyWater = false;
-      }
+      for (const plant of Object.values(side.plants)) plant.wateringOff = plant.wateringOff === true;
+      side.autoBuyWater = false;
+      // Existing barns keep repairing when they run out of farm work.
+      if (typeof side.autoRepair !== "boolean") side.autoRepair = true;
       // Saves from before Barn Rules: a side's old watering policy
       // carries over into the rules; everything else takes the defaults.
       const raw = data.sides[sideId] as unknown as Record<string, unknown>;
@@ -1977,7 +2026,15 @@ export function parseGame(json: string): GameState | null {
       // Saves from before the order queue: start with an empty one.
       // Entries are shape-checked — a malformed entry is dropped, never
       // trusted, so a corrupt queue can't wedge the processor.
-      data.sides[sideId].orderQueue = sanitizeOrderQueue(raw.orderQueue);
+      side.orderQueue = sanitizeOrderQueue(raw.orderQueue);
+      for (const farmer of side.farmers) {
+        for (const task of farmer.tasks) if (task.kind === "upgrade") installUpgrade(data, sideId, task.upgrade);
+        farmer.tasks = farmer.tasks.filter(task => task.kind !== "upgrade");
+        if (farmer.state === "upgrade") farmer.state = "home";
+        farmer.fillRemaining = Math.max(0, Math.min(bucketCap(side), Math.floor(farmer.fillRemaining ?? 0)));
+        if (farmer.state === "fill" && !farmer.fillRemaining) farmer.state = "idle";
+      }
+      trimUpgradeQueue(side);
       // Saves from before the fire-loss memory: start empty. Entries
       // are shape-checked like the queue's — a malformed memory is
       // dropped, never trusted.
@@ -2024,6 +2081,8 @@ export function parseGame(json: string): GameState | null {
       }
       if (data.uid < fresh) data.uid = fresh;
     }
+    separateStackedAnimals(data, data.sides.P.animals);
+    separateStackedAnimals(data, data.sides.E.animals);
     // Saves from before the match log: start an empty one.
     if (!Array.isArray(data.log)) data.log = [];
     // Saves from before the opponent picker: the match was fielding
@@ -2074,6 +2133,7 @@ export function parseGame(json: string): GameState | null {
         if (a.hitBarn !== true) a.hitBarn = a.barnTold === true;
       }
     }
+    data.plantBalanceVersion = 1;
     return data;
   } catch {
     return null;
@@ -2095,7 +2155,7 @@ export function sortedPlantsForPolicy(
 ): Plant[] {
   const list = Object.keys(side.plants)
     .map((k) => side.plants[k])
-    .filter((p): p is Plant => !!p && p.drops < 3 && !(exclude && exclude.has(key(p.r, p.c))));
+    .filter((p): p is Plant => !!p && !p.wateringOff && p.drops < 3 && !(exclude && exclude.has(key(p.r, p.c))));
   const door = barnDoor(side === gs.sides.P ? "P" : "E");
   const pos = fromPos ?? door;
   const d = (p: Plant) => dist(pos, p);
@@ -2160,10 +2220,10 @@ function stepToward(ent: { r: number; c: number }, target: { r: number; c: numbe
 
 /** Farmers move one tile every 2 ticks at base speed — half the old
  *  pace, so the previous 1x movement speed is now what 2x feels like.
- *  The Speed upgrade raises the rate +25% per level (farmerTilesPerTick);
+ *  The Speed upgrade adds +0.1 tiles/second per level;
  *  farmerStep banks fractional tiles and steps when a whole one lands,
  *  so upgraded speed is smooth rather than a new integer cadence. */
-export const FARMER_TICKS_PER_TILE = 1.35;
+export const FARMER_TICKS_PER_TILE = 1 / FARMER_BASE_TILES_PER_SECOND;
 
 /** One farmer tile-step toward `target`: the ordinary greedy
  *  step (row first), EXCEPT onto a standing gate tile — farmers
@@ -2259,6 +2319,7 @@ const silent: Notify = () => {};
  *  Mirror Opponent tactic — against any other loadout nothing is
  *  noted (and no copy-chance roll is spent). */
 function recordPlayer(gs: GameState, action: PlayerAction): void {
+  if (gs.versus) return;
   const loadout = LOADOUTS_BY_ID[gs.oppLoadout] ?? LOADOUTS_BY_ID[OPPONENT_LOADOUT_ID];
   if (!loadout?.tactics.some((r) => r.tactic === "mirror-opponent")) return;
   const p = TACTICS_BY_ID["mirror-opponent"]!.params;
@@ -2399,7 +2460,7 @@ export function plantingRefusedByContestedGround(
     // the attacker's current HP over the bites it takes to kill).
     if (contact < ticksToMature) return true;
     const aDef = ANIMALS[contactAnimal.species];
-    const brambleHp = Math.round(PLANTS.bramble.hp * terrainMultAt(gs, r, c));
+    const brambleHp = plantMatureHp("bramble", terrainAt(gs, r, c));
     const bites = Math.ceil(brambleHp / aDef.plantDmg);
     const thornTotal = bites * PLANTS.bramble.thorns;
     return thornTotal < 0.25 * contactAnimal.hp;
@@ -2610,7 +2671,7 @@ export function plantingRefusedByFire(
   const ticksToMature = Math.ceil(MATURE_AGE / terrainGrowthAt(gs, r, c));
   let fullFireDamage = 0;
   for (const q of covering) {
-    const perShot = Math.max(1, Math.round(PLANTS[q.species].dmg * effOf(q) * terrainMultAt(gs, q.r, q.c)));
+    const perShot = plantAttackDamage(q, terrainAt(gs, q.r, q.c));
     const exposure = stageOf(q) === "mature" ? ticksToMature : Math.min(ticksToMature, q.age);
     fullFireDamage += perShot * (exposure / ATTACK_PERIOD);
   }
@@ -2664,7 +2725,7 @@ export function ejectContestedTile(gs: GameState, r: number, c: number, planter?
       const q = s.seedQueue[i]!;
       if (q.r === r && q.c === c) {
         s.seedQueue.splice(i, 1);
-        s.coins += PLANTS[q.species].cost;
+        refundPurchase(gs, s, PLANTS[q.species].cost);
         logEvent(
           gs, sideId, "queue",
           "🚫 Contested tile " + coordLabel(r, c) + " was planted first by the other side — seed order ejected (🪙 " + PLANTS[q.species].cost + " refunded)",
@@ -2674,7 +2735,7 @@ export function ejectContestedTile(gs: GameState, r: number, c: number, planter?
     for (const f of s.farmers) {
       if (f === planter) continue; // the farmer who just planted it keeps his (completed) job
       if (f.seedJob && f.seedJob.r === r && f.seedJob.c === c) {
-        s.coins += PLANTS[f.seedJob.species].cost;
+        refundPurchase(gs, s, PLANTS[f.seedJob.species].cost);
         logEvent(
           gs, sideId, "queue",
           "🚫 Contested tile " + coordLabel(r, c) + " was planted first by the other side — the carried seed order cancels (🪙 " + PLANTS[f.seedJob.species].cost + " refunded)",
@@ -2735,8 +2796,8 @@ export function orderSeed(
   // for one (4,0) Coinflower, the second order placed while the
   // first seed was mid-field in its farmer's hands).
   if (side.farmers.some((f) => f.seedJob && f.seedJob.r === r && f.seedJob.c === c)) return false;
-  side.coins -= def.cost;
-  side.seedQueue.push({ r, c, species });
+  spendCoins(gs, side, "seeds", def.cost);
+  side.seedQueue.push({ r, c, species, workOrder: nextFarmerWorkOrder(side) });
   // HIDDEN INFORMATION (the player's report, 2026-12-05): an enemy
   // seed order is secret until the seed is IN THE GROUND. The old
   // line logged the order WITH its target tile the moment it was
@@ -2749,7 +2810,7 @@ export function orderSeed(
   // his own information and still log in full — and the Mirror's
   // ear notes his PLANTINGS at planting time, never his orders, so
   // the symmetry holds both ways (see recordPlayer).
-  if (sideId === "P") {
+  if (gs.versus || sideId === "P") {
     logEvent(
       gs, sideId, "seed",
       def.icon + " " + def.name + " seed ordered → " + coordLabel(r, c) + " (🪙 " + def.cost + ")",
@@ -2786,9 +2847,6 @@ export function orderSeed(
  *  leaves the barn, so there is no exit to police). */
 function frontDoorPath(sideId: SideId, drawn: string[]): string[] {
   const front = barnFrontTiles(sideId).map((t) => key(t.r, t.c));
-  if (drawn.length === 0) {
-    return [front[Math.floor(Math.random() * front.length)]!];
-  }
   if (front.includes(drawn[0]!)) return drawn;
   let rest = drawn;
   const first = parseTileKey(drawn[0]!);
@@ -2813,6 +2871,50 @@ function frontDoorPath(sideId: SideId, drawn: string[]): string[] {
   return [...connector, ...rest.slice(1)];
 }
 
+function animalAt(side: Side, r: number, c: number): boolean {
+  return side.animals.some((animal) => animal.r === r && animal.c === c);
+}
+
+function animalLaunchPath(gs: GameState, side: SideId, species: AnimalId, drawn: string[], choose = false): string[] | null {
+  if (!drawn.length) {
+    const clear = barnFrontTiles(side).filter(({ r, c }) => !animalAt(gs.sides[side], r, c));
+    if (!clear.length) return null;
+    const tile = clear[choose && clear.length > 1 ? Math.floor(Math.random() * clear.length) : 0]!;
+    return [key(tile.r, tile.c)];
+  }
+  const path = frontDoorPath(side, drawn.slice(0, ANIMALS[species].pathCap));
+  const start = parseTileKey(path[0]!);
+  return animalAt(gs.sides[side], start.r, start.c) ? null : path;
+}
+
+/** Move extra teammates from legacy stacks to nearby free ground,
+ *  leaving any opposing animals that share a tile in place. */
+function separateStackedAnimals(gs: GameState, animals: Animal[]): void {
+  const occupied = new Set<string>();
+  const stacked: Animal[] = [];
+  for (const animal of animals) {
+    const tile = key(animal.r, animal.c);
+    if (occupied.has(tile)) stacked.push(animal);
+    else occupied.add(tile);
+  }
+  if (!stacked.length) return;
+
+  const free = Array.from({ length: ROWS * COLS }, (_, i) => ({ r: Math.floor(i / COLS), c: i % COLS }))
+    .filter(({ r, c }) => !occupied.has(key(r, c)) && !isBarnTile(r, c) && !gateStandingAt(gs, r, c));
+  for (const animal of stacked) {
+    free.sort((a, b) => dist(animal, a) - dist(animal, b));
+    const tile = free.shift();
+    if (!tile) {
+      animals.splice(animals.indexOf(animal), 1);
+      continue;
+    }
+    const old = key(animal.r, animal.c);
+    if (animal.path[0] === old) animal.path.shift();
+    animal.r = tile.r;
+    animal.c = tile.c;
+  }
+}
+
 export function spawnAnimal(
   gs: GameState,
   sideId: SideId,
@@ -2827,21 +2929,13 @@ export function spawnAnimal(
     if (byPlayer) notify("Not enough coins");
     return false;
   }
-  side.coins -= def.cost;
-  // THE ROUTE CAP (the player's numbers, 2026-12-05: Chicken 6,
-  // Goat 9, Pig 12 tiles — AnimalDef.pathCap): no animal follows
-  // more drawn tiles than its species' cap, whoever drew them —
-  // the player's drawing UI enforces the same cap, and every AI
-  // route (hunts, pressure lanes, punish stances) is cut here, at
-  // the one gate every launch passes through. Past the cap the
-  // animal goes LOOSE in the route's final direction, as always.
-  const drawn = opts.path ? opts.path.slice(0, def.pathCap) : [];
-  // FRONT DOORS ONLY: the capped route is re-based so the animal
-  // exits through a front door tile (see frontDoorPath) — the
-  // connector it prepends is engine routing and does not count
-  // against the drawn-tile cap above.
-  const path = frontDoorPath(sideId, drawn);
-  const start = path.length ? parseTileKey(path[0]!) : null;
+  const path = animalLaunchPath(gs, sideId, species, opts.path ?? [], true);
+  if (!path) {
+    if (byPlayer) notify("Waiting for a clear launch tile");
+    return false;
+  }
+  const start = parseTileKey(path[0]!);
+  spendCoins(gs, side, "animals", def.cost);
   // The route's final step becomes the animal's LOOSE direction —
   // where it keeps heading, unguided, once the drawn tiles run out.
   // Orthogonalized row-first, the way the animal itself steps, so a
@@ -2873,8 +2967,8 @@ export function spawnAnimal(
     species,
     hp: def.hp,
     maxHp: def.hp,
-    r: start ? start.r : spawnRow(sideId),
-    c: start ? start.c : 3,
+    r: start.r,
+    c: start.c,
     moveCd: 0,
     atkCd: 0,
     flash: 0,
@@ -2900,6 +2994,43 @@ export function spawnAnimal(
   return true;
 }
 
+/** Keep only upgrade orders for levels that can still be bought.
+ *  Seed and animal orders retain their relative order. */
+function trimUpgradeQueue(side: Side): void {
+  const planned = { ...side.upg };
+  for (const farmer of side.farmers) {
+    for (const task of farmer.tasks) {
+      if (task.kind === "upgrade") planned[task.upgrade as keyof Side["upg"]]++;
+    }
+  }
+  side.orderQueue = side.orderQueue.filter((order) => {
+    if (order.kind !== "upgrade") return true;
+    const key = order.upgrade as keyof Side["upg"];
+    if (planned[key] >= MAX_UPGRADE_LEVEL) return false;
+    planned[key]++;
+    return true;
+  });
+}
+
+export function pendingUpgradeCount(side: Side, id: string): number {
+  return side.farmers.reduce((count, farmer) =>
+    count + farmer.tasks.filter((task) => task.kind === "upgrade" && task.upgrade === id).length, 0);
+}
+
+export function plannedUpgradeLevel(side: Side, id: string): number {
+  return (side.upg[id as keyof Side["upg"]] ?? 0) + pendingUpgradeCount(side, id);
+}
+
+function queuedUpgradeLevel(side: Side, order: Extract<QueuedOrder, { kind: "upgrade" }>): number {
+  let level = plannedUpgradeLevel(side, order.upgrade);
+  for (const earlier of side.orderQueue) {
+    if (earlier === order) break;
+    if (earlier.kind === "upgrade" && earlier.upgrade === order.upgrade) level++;
+  }
+  return level;
+}
+
+/** Apply the next upgrade level immediately when its purchase is paid. */
 export function buyUpgrade(
   gs: GameState,
   sideId: SideId,
@@ -2908,37 +3039,47 @@ export function buyUpgrade(
   notify: Notify = silent,
 ): boolean {
   const side = gs.sides[sideId];
-  const def = upgDef(upgId);
-  const lvl = side.upg[upgId as keyof Side["upg"]] ?? 0;
+  const def = UPGRADES.find(({ id }) => id === upgId);
+  if (!def) return false;
+  const lvl = plannedUpgradeLevel(side, upgId);
+  if (lvl >= MAX_UPGRADE_LEVEL) {
+    if (byPlayer) notify("Upgrade is at maximum level");
+    return false;
+  }
   const cost = upgCost(def, lvl);
   if (side.coins < cost) {
     if (byPlayer) notify("Not enough coins");
     return false;
   }
-  side.coins -= cost;
-  if (upgId === "pitchfork") {
-    side.upg.pitchfork++;
-    logEvent(gs, sideId, "upgrade", def.icon + " " + def.name + " → Lv " + side.upg.pitchfork + ", " + farmerDefenseDmg(side) + " damage a hit (🪙 " + cost + ")");
-  } else if (upgId === "speed") {
-    side.upg.speed++;
-    logEvent(gs, sideId, "upgrade", def.icon + " " + def.name + " → Lv " + side.upg.speed + ", ×" + fmtRate(1 + 0.25 * side.upg.speed) + " farmer speed (🪙 " + cost + ")");
-  } else if (upgId === "pump") {
-    side.upg.pump++;
-    logEvent(gs, sideId, "upgrade", def.icon + " " + def.name + " → Lv " + side.upg.pump + " (🪙 " + cost + ")");
-  } else if (upgId === "tank") {
-    side.upg.tank++;
-    side.tankCap = tankCapacity(side.upg.tank);
-    logEvent(gs, sideId, "upgrade", def.icon + " " + def.name + " → Lv " + side.upg.tank + " (🪙 " + cost + ")");
-  } else if (upgId === "bucket") {
-    side.upg.bucket++;
-    logEvent(gs, sideId, "upgrade", def.icon + " " + def.name + " → Lv " + side.upg.bucket + ", " + bucketCap(side) + " drops/trip (🪙 " + cost + ")");
-  } else if (upgId === "barnhealth") {
-    side.upg.barnhealth++;
-    side.barnMax += 50;
-    logEvent(gs, sideId, "upgrade", def.icon + " " + def.name + " → Lv " + side.upg.barnhealth + ", barn max " + side.barnMax + " HP (🪙 " + cost + ")");
-  }
-  if (byPlayer) recordPlayer(gs, { type: "upgrade", id: upgId });
+  spendCoins(gs, side, "upgrades", cost);
+  installUpgrade(gs, sideId, upgId);
+  trimUpgradeQueue(side);
   return true;
+}
+
+function installUpgrade(gs: GameState, sideId: SideId, upgId: string): void {
+  const side = gs.sides[sideId];
+  const def = upgDef(upgId);
+  const id = upgId as keyof Side["upg"];
+  const prev = side.upg[id];
+  if (prev >= MAX_UPGRADE_LEVEL) return;
+  const cost = upgCost(def, prev);
+  side.upg[id]++;
+  let detail = "";
+  if (upgId === "pitchfork") {
+    detail = ", " + farmerDefenseDmg(side) + " damage a hit";
+  } else if (upgId === "speed") {
+    detail = ", " + fmtRate(farmerSpeedAt(side.upg.speed)) + " tiles/second farmer speed";
+  } else if (upgId === "tank") {
+    side.tankCap = tankCapacity(side.upg.tank);
+  } else if (upgId === "bucket") {
+    detail = ", " + bucketCap(side) + " drops/trip";
+  } else if (upgId === "barnhealth") {
+    side.barnMax += BARN_HP_PER_LEVEL;
+    detail = ", barn max " + side.barnMax + " HP";
+  }
+  logEvent(gs, sideId, "upgrade", def.icon + " " + def.name + " upgraded → Lv " + side.upg[id] + detail + " (🪙 " + cost + " coins)");
+  if (sideId === "P") recordPlayer(gs, { type: "upgrade", id: upgId });
 }
 
 /** The baseline watering behavior is one of the Barn Rules now; this
@@ -3042,7 +3183,7 @@ export function enqueueSeedOrder(
   // An enemy order (no AI path uses this queue today) would log
   // nothing — queued intentions are hidden information (see
   // orderSeed), and the planting is the reveal.
-  if (sideId === "P") {
+  if (gs.versus || sideId === "P") {
     logEvent(
       gs, sideId, "queue",
       "📋 Queued #" + side.orderQueue.length + ": " + describeOrder(order) + " (🪙 " + orderCost(order) + ")",
@@ -3069,7 +3210,7 @@ export function enqueueAnimalOrder(
     attackMode: opts.attackMode ?? "enroute",
   };
   side.orderQueue.push(order);
-  if (sideId === "P") {
+  if (gs.versus || sideId === "P") {
     logEvent(
       gs, sideId, "queue",
       "📋 Queued #" + side.orderQueue.length + ": " + describeOrder(order) + " (🪙 " + orderCost(order) + ")",
@@ -3086,27 +3227,36 @@ export function processOrderQueue(gs: GameState, sideId: SideId, notify: Notify 
   if (gs.gameOver) return;
   const side = gs.sides[sideId];
   if (!Array.isArray(side.orderQueue)) side.orderQueue = [];
+  const byPlayer = gs.versus || sideId === "P";
   let guard = 0;
   while (side.orderQueue.length > 0 && guard++ < 60) {
     const head = side.orderQueue[0]!;
+    if (head.kind === "upgrade" && plannedUpgradeLevel(side, head.upgrade) >= MAX_UPGRADE_LEVEL) {
+      side.orderQueue.shift();
+      continue;
+    }
     if (orderBlockReason(gs, sideId, head) !== null) break;
+    const description = byPlayer ? describeOrder(head, side) + " (🪙 " + orderCost(head, side) + ")" : "";
+    side.orderQueue.shift();
     const ok =
       head.kind === "seed"
-        ? orderSeed(gs, sideId, head.species, head.r, head.c, sideId === "P", notify)
+        ? orderSeed(gs, sideId, head.species, head.r, head.c, byPlayer, notify)
         : head.kind === "upgrade"
-          ? buyUpgrade(gs, sideId, head.upgrade, sideId === "P", notify)
-          : spawnAnimal(gs, sideId, head.species, sideId === "P", notify, {
+          ? buyUpgrade(gs, sideId, head.upgrade, byPlayer, notify)
+          : spawnAnimal(gs, sideId, head.species, byPlayer, notify, {
               path: head.path,
               attackMode: head.attackMode,
               hunterTargets: head.hunterTargets,
             });
-    if (!ok) break; // defensive: never spin on an order the executor refuses
-    side.orderQueue.shift();
+    if (!ok) {
+      side.orderQueue.unshift(head);
+      break;
+    }
     // The executed-order line describes the order (a seed order's
     // species and tile included) — the player's surface only, for
     // the same hidden-information reason as the queue lines above.
-    if (sideId === "P") {
-      logEvent(gs, sideId, "queue", "▶ Queue order executed: " + describeOrder(head, side) + " (🪙 " + orderCost(head, side) + ")");
+    if (byPlayer) {
+      logEvent(gs, sideId, "queue", "▶ Queue order executed: " + description);
     }
   }
 }
@@ -3125,9 +3275,16 @@ export function enqueueUpgradeOrder(
 ): boolean {
   const side = gs.sides[sideId];
   if (!UPGRADES.some((u) => u.id === upgId)) return false;
+  const level = plannedUpgradeLevel(side, upgId);
+  const queued = side.orderQueue.filter((order) => order.kind === "upgrade" && order.upgrade === upgId).length;
+  if (level + queued >= MAX_UPGRADE_LEVEL) {
+    notify(side.upg[upgId as keyof Side["upg"]] >= MAX_UPGRADE_LEVEL
+      ? "Upgrade is at max level" : "All remaining upgrade levels are paid for or queued");
+    return false;
+  }
   const order: QueuedOrder = { kind: "upgrade", upgrade: upgId };
   side.orderQueue.push(order);
-  if (sideId === "P") {
+  if (gs.versus || sideId === "P") {
     logEvent(
       gs, sideId, "queue",
       "📋 Queued #" + side.orderQueue.length + ": " + describeOrder(order, side) + " (🪙 " + orderCost(order, side) + ")",
@@ -3141,12 +3298,12 @@ export function enqueueUpgradeOrder(
  *  sitting in his queue, priced at the level it will buy. While the
  *  pool is short of it, the intent strip reports the pooling — the
  *  queued upgrade IS the savings goal, not a parallel mechanism. */
-export function queuedUpgradeTarget(gs: GameState): { def: UpgradeDef; cost: number; level: number } | null {
-  const side = gs.sides.P;
+export function queuedUpgradeTarget(gs: GameState, sideId: SideId = "P"): { def: UpgradeDef; cost: number; level: number } | null {
+  const side = gs.sides[sideId];
   for (const o of side.orderQueue) {
     if (o.kind !== "upgrade") continue;
     const def = upgDef(o.upgrade);
-    const level = side.upg[o.upgrade as keyof Side["upg"]] ?? 0;
+    const level = queuedUpgradeLevel(side, o);
     return { def, cost: upgCost(def, level), level };
   }
   return null;
@@ -3580,7 +3737,7 @@ export function evaluateSeedAttack(
         // Candidate primaries: targets close enough for the Pig
         // standing here to engage (its ring, Chebyshev ≤ 1).
         for (const primary of targets) {
-          if (Math.max(Math.abs(primary.r - r), Math.abs(primary.c - c)) > 1) continue;
+          if (Math.abs(primary.r - r) + Math.abs(primary.c - c) !== 1) continue;
           const facing = faceToward({ r, c }, primary);
           if (!facing) continue;
           const row = slamTilesFrom(r, c, facing);
@@ -3657,7 +3814,7 @@ export function evaluateSeedAttack(
 /** Why the chooser picked the species it picked, in one phrase —
  *  shared by the activation log line and the progress line. */
 function seedAttackSituationText(ev: SeedAttackEval): string {
-  if (ev.situation === "clustered") return "clustered — one Pig trample covers them together";
+  if (ev.situation === "clustered") return "clustered — one Pig frontal slam covers them together";
   if (ev.situation === "far") return "far off — only the Goat gets there in time";
   return "spread out — the Chicken is the right tool";
 }
@@ -3709,10 +3866,10 @@ export interface IntentInfo {
   /** Optional suffix for the strip. */
   note?: string;
 }
-export function currentIntent(gs: GameState): IntentInfo | null {
+export function currentIntent(gs: GameState, sideId: SideId = "P"): IntentInfo | null {
   if (gs.gameOver) return null;
-  const side = gs.sides.P;
-  const target = queuedUpgradeTarget(gs);
+  const side = gs.sides[sideId];
+  const target = queuedUpgradeTarget(gs, sideId);
   if (target && side.coins < target.cost) {
     return {
       label: target.def.name.replace(/^\+/, "") + " upgrade (queued)",
@@ -3737,10 +3894,14 @@ export function moveQueuedOrder(gs: GameState, sideId: SideId, index: number, di
 }
 
 export function removeQueuedOrder(gs: GameState, sideId: SideId, index: number): void {
-  const q = gs.sides[sideId].orderQueue;
+  const side = gs.sides[sideId];
+  const q = side.orderQueue;
   if (index < 0 || index >= q.length) return;
   const [gone] = q.splice(index, 1);
-  if (gone) logEvent(gs, sideId, "queue", "📋 Queue: removed " + describeOrder(gone, gs.sides[sideId]));
+  if (gone) logEvent(gs, sideId, "queue", "📋 Queue: removed " + describeOrder(gone, side));
+  if (gone?.kind === "upgrade") {
+    side.orderQueue = q.filter((order, position) => position < index || order.kind !== "upgrade" || order.upgrade !== gone.upgrade);
+  }
 }
 
 export function clearOrderQueue(gs: GameState, sideId: SideId): void {
@@ -3809,23 +3970,20 @@ function leashLimit(gs: GameState, sideId: SideId): number {
  *  partial-bucket rule: with it OFF he only leaves when the tank can
  *  fill his bucket completely; with it ON he takes whatever is there
  *  (at least one drop). 0 = he doesn't leave. */
-function waterLoad(side: Side, rules: BarnRules): number {
+/** Water already in a called-home farmer's bucket counts toward departure. */
+function departureLoad(_gs: GameState, f: Farmer, side: Side, rules: BarnRules): number {
+  const available = Math.floor(side.water) + f.bucketDrops;
   const cap = bucketCap(side);
-  const available = Math.floor(side.water);
   return rules.partialBucket ? Math.min(cap, available) : available >= cap ? cap : 0;
 }
 
-/** The load a departing farmer takes — the one place auto-buy can
- *  fire on a departure: he has come to fill his bucket, so if his
- *  side's auto-buy toggle is on and the tank is short, the
- *  shortfall is bought first and the load is measured after. */
-function departureLoad(gs: GameState, f: Farmer, side: Side, rules: BarnRules): number {
-  maybeAutoBuyWater(gs, f.side, side);
-  return waterLoad(side, rules);
+function beginBucketFill(f: Farmer, load: number, resume: Exclude<FarmerState, "fill" | "defend">): void {
+  f.fillRemaining = Math.max(0, load - f.bucketDrops);
+  f.fillResume = resume;
+  f.state = f.fillRemaining ? "fill" : resume;
 }
 
-/** Send a farmer to a plant NEXT (the plant-list injection): the order
- *  lands in his immediate queue, ahead of every policy job — and it
+/** Queue a directed watering job ahead of automatic watering. It
  *  works even when the plant is FULL: he travels there and waits beside
  *  it, watering the instant it drops a level. Returns false when the
  *  order couldn't be queued (no such farmer/plant, or already queued). */
@@ -3833,35 +3991,220 @@ export function injectPlantTask(gs: GameState, sideId: SideId, farmerId: number,
   const side = gs.sides[sideId];
   const f = side.farmers.find((x) => x.id === farmerId);
   const p = side.plants[key(r, c)];
-  if (!f || !p) return false;
+  if (!f || !p || p.wateringOff) return false;
   if (!Array.isArray(f.tasks)) f.tasks = [];
   const k = key(r, c);
   if (f.tasks.some((t) => t.kind === "plant" && t.key === k)) return false;
-  f.tasks.push({ kind: "plant", key: k });
+  f.tasks.push({ kind: "plant", key: k, workOrder: nextFarmerWorkOrder(side) });
   logEvent(
     gs, sideId, "queue",
-    "📌 You sent your farmer to the " + PLANTS[p.species].name + " at " + coordLabel(r, c) + " next" +
+    "📌 Queued watering for " + PLANTS[p.species].name + " at " + coordLabel(r, c) +
       (p.drops >= 3 ? " — it's full, so he'll wait beside it and water the moment it drops a level" : ""),
   );
   return true;
 }
 
+/** Stop all automatic and directed watering of an owned plant until re-enabled. */
+export function setPlantWatering(gs: GameState, sideId: SideId, r: number, c: number, enabled: boolean): boolean {
+  const side = gs.sides[sideId];
+  const tile = key(r, c);
+  const plant = side.plants[tile];
+  if (!plant) return false;
+  plant.wateringOff = !enabled;
+  if (!enabled) for (const farmer of side.farmers) {
+    farmer.tasks = farmer.tasks.filter(task => task.kind !== "plant" || task.key !== tile);
+    const remaining = farmer.route.slice(farmer.routeIdx).filter(target => target !== tile);
+    farmer.route = remaining; farmer.routeIdx = 0;
+    if (!remaining.length && (farmer.state === "water" || (farmer.state === "fill" && farmer.fillResume === "water"))) {
+      farmer.state = "home"; farmer.fillRemaining = 0;
+    }
+  }
+  logEvent(gs, sideId, "queue", `💧 Watering ${enabled ? "enabled" : "stopped"} for ${PLANTS[plant.species].name} at ${coordLabel(r, c)}`);
+  return true;
+}
+
 /** Queue ONE repair unit into a farmer's immediate queue (the Repair
- *  buttons in his panel and the barn's): 10 HP of barn work for 1 coin,
- *  charged when the unit is finished. Presses stack. */
+ *  button in his panel): 10 HP of barn work for 1 coin,
+ *  charged when the unit starts. Presses stack. */
 export function queueRepairUnit(gs: GameState, sideId: SideId, farmerId?: number): boolean {
   const side = gs.sides[sideId];
+  if (side.barnHP >= side.barnMax) return false;
   const f = farmerId !== undefined ? side.farmers.find((x) => x.id === farmerId) : side.farmers[0];
   if (!f) return false;
   if (!Array.isArray(f.tasks)) f.tasks = [];
-  f.tasks.push({ kind: "repair" });
+  const workOrder = gs.versus || sideId === "P" ? nextFarmerWorkOrder(side) : undefined;
+  f.tasks.push({ kind: "repair", workOrder });
   const n = f.tasks.filter((t) => t.kind === "repair").length;
   logEvent(
     gs, sideId, "queue",
     "🔨 Repair unit queued for your farmer (" + n + " in his queue) — " + REPAIR_HP_PER_UNIT +
-      " HP for 1 coin, charged as each unit is finished at the barn",
+      " HP for 1 coin, charged as each unit starts at the barn",
   );
   return true;
+}
+
+/** Each click adds one manual, shared-fence repair. Either side pays its own coin. */
+export function queueFenceRepair(gs: GameState, sideId: SideId, farmerId: number, r: number, c: number): boolean {
+  const side = gs.sides[sideId];
+  const farmer = side.farmers.find(f => f.id === farmerId);
+  const layout = gateLayout(gs);
+  const hp = gateHpAt(gs, r, c);
+  if (!farmer || !layout || hp <= 0 || hp >= layout.hp) return false;
+  farmer.tasks.push({ kind: "fence-repair", key: key(r, c), workOrder: nextFarmerWorkOrder(side) });
+  logEvent(gs, sideId, "queue", `🔨 Fence repair queued at ${coordLabel(r, c)} — +10 HP for 1 coin, 1s beside the fence`);
+  return true;
+}
+
+export function setAutoRepair(gs: GameState, sideId: SideId, on: boolean): void {
+  gs.sides[sideId].autoRepair = on;
+}
+
+function nextFarmerWorkOrder(side: Side): number {
+  side.farmerWorkSequence = (side.farmerWorkSequence ?? 0) + 1;
+  return side.farmerWorkSequence;
+}
+
+/** Untimed tasks keep priority. Manual repairs and paid upgrades wait
+ *  behind older seeds, including seed jobs from saves before ordering. */
+export function seedPrecedesFarmerTask(seed: SeedJob | undefined, task: FarmerTask | undefined): boolean {
+  return seed !== undefined && task?.workOrder !== undefined &&
+    (seed.workOrder ?? 0) < task.workOrder;
+}
+
+type FarmerWorkEntry = { id: string; active: boolean } & (
+  | { kind: "seed"; seed: SeedJob; farmer?: Farmer }
+  | { kind: "task"; task: FarmerTask; farmer: Farmer }
+);
+
+export function farmerTaskIsActive(farmer: Farmer, index: number, seed?: SeedJob): boolean {
+  if (index !== 0) return false;
+  const head = farmer.tasks[0];
+  return (head?.kind === "plant" && (farmer.state === "water" || farmer.state === "fill") && !seedPrecedesFarmerTask(seed, head)) ||
+    (head?.kind === "repair" && farmer.state === "repair") ||
+    (head?.kind === "fence-repair" && farmer.state === "fence-repair") ||
+    (head?.kind === "upgrade" && farmer.state === "upgrade");
+}
+
+export function seedWorkId(seed: SeedJob): string {
+  return seed.queueId ?? `seed-${seed.r}-${seed.c}-${seed.workOrder ?? "saved"}`;
+}
+
+export function farmerTaskId(farmer: Farmer, task: FarmerTask, index: number): string {
+  const identity = task.kind === "plant" ? task.key : task.workOrder ?? `saved-${index}`;
+  return task.queueId ?? `farmer-${farmer.id}-${task.kind}-${identity}`;
+}
+
+export function farmerWorkEntries(side: Side): FarmerWorkEntry[] {
+  const active: FarmerWorkEntry[] = [];
+  const tasks: Extract<FarmerWorkEntry, { kind: "task" }>[] = [];
+  for (const farmer of side.farmers) {
+    if (farmer.seedJob) active.push({ id: seedWorkId(farmer.seedJob), kind: "seed", seed: farmer.seedJob, farmer, active: true });
+    farmer.tasks.forEach((task, index) => {
+      const entry = { id: farmerTaskId(farmer, task, index), kind: "task" as const, task, farmer, active: farmerTaskIsActive(farmer, index, side.seedQueue[0]) };
+      (entry.active ? active : tasks).push(entry);
+    });
+  }
+  const waiting: FarmerWorkEntry[] = [];
+  let taskIndex = 0;
+  for (const seed of side.seedQueue) {
+    while (taskIndex < tasks.length && !seedPrecedesFarmerTask(seed, tasks[taskIndex]!.task)) {
+      waiting.push(tasks[taskIndex++]!);
+    }
+    waiting.push({ id: seedWorkId(seed), kind: "seed", seed, active: false });
+  }
+  return [...active, ...waiting, ...tasks.slice(taskIndex)];
+}
+
+export function moveFarmerWork(gs: GameState, sideId: SideId, id: string, direction: -1 | 1): boolean {
+  const side = gs.sides[sideId];
+  const waiting = farmerWorkEntries(side).filter((entry) => !entry.active);
+  const index = waiting.findIndex((entry) => entry.id === id);
+  const next = index + direction;
+  if (index < 0 || next < 0 || next >= waiting.length) return false;
+  const entry = waiting[index]!;
+  const neighbor = waiting[next]!;
+  if (!canSwapFarmerWork(entry, neighbor)) return false;
+  waiting[index] = neighbor;
+  waiting[next] = entry;
+  for (const farmer of side.farmers) farmer.tasks = farmerTaskIsActive(farmer, 0, side.seedQueue[0]) ? farmer.tasks.slice(0, 1) : [];
+  side.seedQueue = [];
+  for (const item of waiting) {
+    if (item.kind === "seed") {
+      item.seed.queueId = item.id;
+      item.seed.workOrder = nextFarmerWorkOrder(side);
+      side.seedQueue.push(item.seed);
+    } else {
+      item.task.queueId = item.id;
+      item.task.workOrder = nextFarmerWorkOrder(side);
+      item.farmer.tasks.push(item.task);
+    }
+  }
+  return true;
+}
+
+export function canSwapFarmerWork(entry: FarmerWorkEntry | undefined, neighbor: FarmerWorkEntry | undefined): boolean {
+  if (!entry || !neighbor) return false;
+  if (entry.kind !== "task" || neighbor.kind !== "task") return true;
+  return entry.farmer === neighbor.farmer &&
+    !(entry.task.kind === "upgrade" && neighbor.task.kind === "upgrade" && entry.task.upgrade === neighbor.task.upgrade);
+}
+
+function paidUpgradeEntries(side: Side, upgrade: string) {
+  return side.farmers.flatMap((farmer) => farmer.tasks.flatMap((task) =>
+    task.kind === "upgrade" && task.upgrade === upgrade ? [task] : []));
+}
+
+export function farmerUpgradePayment(side: Side, task: Extract<FarmerTask, { kind: "upgrade" }>): { level: number; cost: number } {
+  const level = side.upg[task.upgrade as keyof Side["upg"]] + paidUpgradeEntries(side, task.upgrade).indexOf(task) + 1;
+  const cost = typeof task.paidCost === "number" && Number.isFinite(task.paidCost) && task.paidCost > 0
+    ? task.paidCost : upgCost(upgDef(task.upgrade), level - 1);
+  return { level, cost };
+}
+
+function cancelFarmerWorkEntry(gs: GameState, sideId: SideId, entry: FarmerWorkEntry): void {
+  const side = gs.sides[sideId];
+  if (entry.kind === "seed") {
+    refundPurchase(gs, side, PLANTS[entry.seed.species].cost);
+    if (entry.farmer) entry.farmer.seedJob = null;
+    else side.seedQueue.splice(side.seedQueue.indexOf(entry.seed), 1);
+  } else {
+    if (entry.task.kind === "upgrade") {
+      refundPurchase(gs, side, farmerUpgradePayment(side, entry.task).cost);
+    }
+    entry.farmer.tasks.splice(entry.farmer.tasks.indexOf(entry.task), 1);
+  }
+  const farmer = entry.farmer;
+  if (entry.active && farmer) {
+    farmer.state = "home";
+    farmer.repairT = 0;
+    farmer.route = [];
+    farmer.routeIdx = 0;
+  }
+}
+
+export function cancelFarmerWork(gs: GameState, sideId: SideId, id: string): boolean {
+  const side = gs.sides[sideId];
+  const entries = farmerWorkEntries(side);
+  const entry = entries.find((item) => item.id === id);
+  if (!entry) return false;
+  if (entry.kind === "task" && entry.task.kind === "upgrade") {
+    const upgrade = entry.task.upgrade;
+    const paid = paidUpgradeEntries(side, upgrade);
+    const dependents = new Set(paid.slice(paid.indexOf(entry.task) + 1));
+    for (const next of entries.reverse()) {
+      if (next.kind === "task" && next.task.kind === "upgrade" && dependents.has(next.task)) cancelFarmerWorkEntry(gs, sideId, next);
+    }
+    side.orderQueue = side.orderQueue.filter((order) => order.kind !== "upgrade" || order.upgrade !== upgrade);
+  }
+  cancelFarmerWorkEntry(gs, sideId, entry);
+  logEvent(gs, sideId, "queue", "Farmer job cancelled");
+  return true;
+}
+
+export function clearFarmerWork(gs: GameState, sideId: SideId): void {
+  const entries = farmerWorkEntries(gs.sides[sideId]);
+  for (const entry of entries.reverse()) cancelFarmerWorkEntry(gs, sideId, entry);
+  if (entries.length > 0) logEvent(gs, sideId, "queue", "Farmer job queue cleared");
 }
 
 /** The 🔔 call-home button: he drops his current job on the spot (a
@@ -3872,6 +4215,7 @@ export function callFarmerHome(gs: GameState, sideId: SideId, farmerId: number):
   const side = gs.sides[sideId];
   const f = side.farmers.find((x) => x.id === farmerId);
   if (!f || f.state === "defend") return false;
+  interruptRepair(gs, f);
   if (f.seedJob) {
     side.seedQueue.unshift(f.seedJob);
     f.seedJob = null;
@@ -3962,7 +4306,7 @@ export function aiThreatEval(gs: GameState, sideId: SideId): { eta: number; dead
  *  bites after each attacker's ETA, at its bite, priced 🪙 1 per
  *  10 HP of repair). */
 function aiJobAllowed(gs: GameState, f: Farmer, durationTicks: number, value: number): boolean {
-  if (f.side !== "E") return true;
+  if (gs.versus || f.side !== "E") return true;
   const side = gs.sides[f.side];
   if (side.barnHP < AI_EMERGENCY_HP) return false;
   const foe = gs.sides[other(f.side)];
@@ -3996,6 +4340,20 @@ function seedRunValue(species: PlantId): number {
   return species === "coin" ? 8 : species === "bramble" ? 6 : 5;
 }
 
+function startFarmerRepair(f: Farmer): void {
+  f.state = "repair";
+  f.repairT = 0;
+  f.bellHome = false;
+}
+
+function interruptRepair(gs: GameState, farmer: Farmer): void {
+  const task = farmer.tasks[0];
+  if (farmer.state !== "repair" || task?.kind !== "repair" || !task.started) return;
+  farmer.tasks.shift();
+  logEvent(gs, farmer.side, "barn", `🔨 Repair interrupted after ${farmer.repairT}s — HP restored so far kept, coin spent`);
+  farmer.repairT = 0;
+}
+
 function farmerDepart(gs: GameState, f: Farmer): void {
   const side = gs.sides[f.side];
   const rules = side.rules;
@@ -4005,12 +4363,14 @@ function farmerDepart(gs: GameState, f: Farmer): void {
   const stayHome = isStayHomeFarmer(side);
   const limit = leashLimit(gs, f.side);
   const breach = limit <= LEASH_BREACH_DIST;
+  const playerControlled = gs.versus === true || f.side === "P";
 
   // The auto-repair posted rule: below its threshold he queues ONE
   // repair unit for himself (it re-queues only after that unit is
   // done, so the queue never floods). During a leash breach he stays
   // ready instead — no fresh repair work.
   if (
+    (!playerControlled || side.autoRepair) &&
     rules.autoRepairPct > 0 &&
     side.barnHP < side.barnMax &&
     side.barnHP < (side.barnMax * rules.autoRepairPct) / 100 &&
@@ -4031,10 +4391,8 @@ function farmerDepart(gs: GameState, f: Farmer): void {
   // repair is the cheapest HP in the game (🪙 1 per 10 HP, plus
   // farmer time). It binds AI sides only — seat E, the opponent,
   // which is also the only seat runOpponentLoadout ever drives:
-  // the player's farmer is NEVER automated, and his side of the
-  // same rule exists only as his posted autoRepairPct rule above
-  // (the library states the default; his posted-rules text states
-  // the symmetry). One unit at a time, like the posted rule, so
+  // the player's farmer takes queued work first unless the posted rule
+  // above gives repair priority over seed deliveries. One unit at a time, so
   // the queue never floods; while damage remains, a later
   // departure queues the next unit.
   // The wilting exception, evaluated through the TRADE (see
@@ -4047,40 +4405,53 @@ function farmerDepart(gs: GameState, f: Farmer): void {
   // either: repairing is the best use of a wait he cannot spend
   // in the field.
   let wiltingBlocksRepair = false;
-  if (f.side === "E" && side.barnHP >= AI_EMERGENCY_HP) {
+  if (!playerControlled && side.barnHP >= AI_EMERGENCY_HP) {
     const tpt = farmerTicksPerTile(side);
     wiltingBlocksRepair = Object.values(side.plants).some((p) => {
-      if (p.drops > 1) return false;
+      if (p.wateringOff || p.drops > 1) return false;
       const trip = 2 * Math.max(0, barnDist(f.side, p.r, p.c) - 1) * tpt + 2;
       return aiJobAllowed(gs, f, trip, waterVisitValue(p));
     });
   }
-  if (
-    f.side === "E" &&
-    side.barnHP < side.barnMax &&
-    !breach &&
-    !f.tasks.some((t) => t.kind === "repair") &&
-    !wiltingBlocksRepair
-  ) {
-    f.tasks.push({ kind: "repair" });
+  if (!playerControlled && side.barnHP < side.barnMax && !breach && !wiltingBlocksRepair) {
+    const repairIndex = f.tasks.findIndex((task) => task.kind === "repair");
+    if (side.barnHP < AI_EMERGENCY_HP) {
+      if (repairIndex === -1) f.tasks.unshift({ kind: "repair" });
+      else if (repairIndex > 0) f.tasks.unshift(f.tasks.splice(repairIndex, 1)[0]!);
+    } else if (repairIndex === -1) {
+      f.tasks.push({ kind: "repair" });
+    }
   }
 
-  // 1) His immediate queue first — your injected plant orders and
-  //    repair units, in the order they were queued.
+  // 1) Serve directed work in order, including paid seed deliveries.
   while (f.tasks.length) {
     const head = f.tasks[0]!;
+    if (seedPrecedesFarmerTask(side.seedQueue[0], head)) break;
+    if (head.kind === "upgrade") {
+      f.state = "upgrade";
+      f.bellHome = false;
+      return;
+    }
+    if (head.kind === "fence-repair") {
+      const tile = parseTileKeyStrict(head.key);
+      const layout = gateLayout(gs);
+      if (!tile || !layout || !gateStandingAt(gs, tile.r, tile.c) || gateHpAt(gs, tile.r, tile.c) >= layout.hp) {
+        f.tasks.shift(); continue;
+      }
+      f.state = "fence-repair";
+      f.bellHome = false;
+      return;
+    }
     if (head.kind === "repair") {
       if (side.barnHP >= side.barnMax) {
         f.tasks.shift(); // nothing to fix — the unit is moot, no charge
         continue;
       }
-      f.state = "repair";
-      f.repairT = 0;
-      f.bellHome = false;
+      startFarmerRepair(f);
       return;
     }
     const tp = side.plants[head.key];
-    if (!tp) {
+    if (!tp || tp.wateringOff) {
       f.tasks.shift(); // the plant is gone — the order is moot
       continue;
     }
@@ -4088,17 +4459,14 @@ function farmerDepart(gs: GameState, f: Farmer): void {
     const load = departureLoad(gs, f, side, rules);
     if (load <= 0) break; // no water to carry yet — the task waits; policy jobs below may still run
     const route = [head.key, ...buildRoute(gs, side, rules.watering, load, claimed).filter((k) => k !== head.key)];
-    side.water -= load;
-    f.bucketDrops = load;
     f.route = route;
     f.routeIdx = 0;
-    f.state = "water";
+    beginBucketFill(f, load, "water");
     f.bellHome = false;
     return;
   }
 
-  // 2) Policy jobs: seeds, then watering. (Repair is NEVER a policy
-  //    job — it only ever enters through his queue, above.)
+  // 2) Policy jobs: seed deliveries, repair, then watering.
   //    Every AI departure passes the Barn Threat Evaluation's TRADE
   //    (aiJobAllowed): the round trip must fit inside the return
   //    deadline and the job's value must beat the damage the
@@ -4117,6 +4485,13 @@ function farmerDepart(gs: GameState, f: Farmer): void {
       }
     }
   }
+
+  if (playerControlled && side.autoRepair && !breach && f.tasks.length === 0 && side.barnHP < side.barnMax) {
+    f.tasks.push({ kind: "repair" });
+    startFarmerRepair(f);
+    return;
+  }
+
   if (!stayHome) {
     const load = departureLoad(gs, f, side, rules);
     if (load > 0) {
@@ -4146,11 +4521,9 @@ function farmerDepart(gs: GameState, f: Farmer): void {
         tiles += Math.max(0, barnDist(f.side, prev.r, prev.c) - 1);
         const duration = tiles * tpt + 2 * route.length;
         if (aiJobAllowed(gs, f, duration, value)) {
-          side.water -= load;
-          f.bucketDrops = load;
           f.route = route;
           f.routeIdx = 0;
-          f.state = "water";
+          beginBucketFill(f, load, "water");
           f.bellHome = false;
           return;
         }
@@ -4274,6 +4647,7 @@ function farmerTick(gs: GameState, f: Farmer, notify: Notify): void {
   const mustDefend = threats.length > 0 && (f.state === "defend" || side.rules.bell === "drop" || !busyOnJob);
   if (mustDefend) {
     if (f.state !== "defend") {
+      interruptRepair(gs, f);
       if (f.seedJob) {
         side.seedQueue.unshift(f.seedJob);
         f.seedJob = null;
@@ -4334,7 +4708,7 @@ function farmerTick(gs: GameState, f: Farmer, notify: Notify): void {
     const limit = leashLimit(gs, f.side);
     if (limit < Infinity && (f.state === "seed" || f.state === "water")) {
       const breach = limit <= LEASH_BREACH_DIST;
-      const servingTask = f.state === "water" && f.tasks[0]?.kind === "plant";
+      const servingTask = f.state === "water" && farmerTaskIsActive(f, 0, side.seedQueue[0]);
       if (!servingTask) {
         let abandon = false;
         // ARRIVAL BEATS RECALL: a farmer already standing beside
@@ -4404,10 +4778,10 @@ function farmerTick(gs: GameState, f: Farmer, notify: Notify): void {
   //    and is already home when the attackers arrive.
   // Abandoning works like the bell and the leash: a carried seed
   // goes back on the seed queue, the route is dropped.
-  if (f.side === "E" && (f.state === "seed" || f.state === "water")) {
+  if (!gs.versus && f.side === "E" && (f.state === "seed" || f.state === "water" || f.state === "upgrade")) {
     const emergency = side.barnHP < AI_EMERGENCY_HP;
     let missedDeadline = false;
-    if (!emergency) {
+    if (!emergency && f.state !== "upgrade") {
       const { deadline } = aiThreatEval(gs, f.side);
       if (deadline < Infinity) {
         const travelHome = Math.max(0, barnDist(f.side, f.r, f.c) - 1) * farmerTicksPerTile(side);
@@ -4425,23 +4799,53 @@ function farmerTick(gs: GameState, f: Farmer, notify: Notify): void {
     }
   }
 
-  // Barn repair: units from his immediate queue ONLY — repair is never
-  // an automatic job. He works one unit at the barn
-  // (REPAIR_TICKS_PER_UNIT ticks); when the work is done the HP lands
-  // and the 1-coin charge is taken. If no coin is available he holds
-  // the finished unit, hammer down, until one lands. A unit reached
-  // with the barn already whole is dropped, uncharged.
+  if (isOwnBarn(f.side, f.r, f.c) && f.state !== "fill" &&
+      f.bucketDrops < bucketCap(side) && side.water >= 1) {
+    beginBucketFill(f, Math.min(bucketCap(side), f.bucketDrops + Math.floor(side.water)), f.state);
+    return;
+  }
+
+  if (f.state === "fence-repair") {
+    const task = f.tasks[0];
+    const target = task?.kind === "fence-repair" ? parseTileKeyStrict(task.key) : null;
+    const layout = gateLayout(gs);
+    if (!target || !layout || !gateStandingAt(gs, target.r, target.c) || gateHpAt(gs, target.r, target.c) >= layout.hp) {
+      if (task?.kind === "fence-repair") f.tasks.shift();
+      f.state = f.tasks[0]?.kind === "fence-repair" ? "fence-repair" : "home";
+      return;
+    }
+    if (dist(f, target) > 1) {
+      const blocked = new Set(gateBlockedTiles(gs));
+      for (const tile of barnTiles(other(f.side))) blocked.add(key(tile.r, tile.c));
+      const approaches = [{ r: target.r - 1, c: target.c }, { r: target.r + 1, c: target.c },
+        { r: target.r, c: target.c - 1 }, { r: target.r, c: target.c + 1 }]
+        .filter(tile => tile.r >= 0 && tile.r < ROWS && tile.c >= 0 && tile.c < COLS && !blocked.has(key(tile.r, tile.c)))
+        .map(tile => ({ tile, route: bfsRoute([key(f.r, f.c)], key(tile.r, tile.c), blocked) }))
+        .filter(item => item.route).sort((a, b) => a.route!.length - b.route!.length);
+      if (approaches[0]) farmerStep(gs, f, approaches[0].tile);
+      return;
+    }
+    if (side.coins < 1) return;
+    const index = layout.cols.indexOf(target.c);
+    const restored = Math.min(10, layout.hp - gs.gateHp[index]!);
+    spendCoins(gs, side, "repairs", 1);
+    gs.gateHp[index]! += restored;
+    f.tasks.shift();
+    logEvent(gs, f.side, "gate", `🔨 Fence ${coordLabel(target.r, target.c)} repaired +${restored} HP for 1 coin (${gs.gateHp[index]}/${layout.hp})`);
+    if (f.tasks[0]?.kind !== "fence-repair" || seedPrecedesFarmerTask(side.seedQueue[0], f.tasks[0])) f.state = "home";
+    return;
+  }
+
+  // Pay on the first work tick, then restore HP as each tick completes.
   if (f.state === "repair") {
-    // Repair is barn work, done from the barn's edge like every
-    // other farmer service: standing ON a barn tile or ADJACENT to
-    // one both count — he does not have to stand on the barn itself.
     const atBarnEdge =
-      isOwnBarn(f.side, f.r, f.c) || barnTiles(f.side).some((t) => dist(f, t) <= 1);
+      isOwnBarn(f.side, f.r, f.c) || barnTiles(f.side).some((tile) => dist(f, tile) <= 1);
     if (!atBarnEdge) {
       farmerStep(gs, f, barnDoor(f.side));
       return;
     }
-    if (f.tasks[0]?.kind !== "repair") {
+    const task = f.tasks[0];
+    if (task?.kind !== "repair") {
       f.state = "idle";
       return;
     }
@@ -4451,56 +4855,69 @@ function farmerTick(gs: GameState, f: Farmer, notify: Notify): void {
       f.state = "idle";
       return;
     }
-    f.repairT = Math.min(f.repairT + 1, REPAIR_TICKS_PER_UNIT);
-    if (f.repairT >= REPAIR_TICKS_PER_UNIT) {
-      if (side.coins >= 1) {
-        side.coins -= 1;
-        side.barnHP = Math.min(side.barnMax, side.barnHP + REPAIR_HP_PER_UNIT);
-        f.tasks.shift();
-        f.repairT = 0;
-        logEvent(
-          gs, f.side, "barn",
-          "🔨 A farmer finished a repair unit — barn +" + REPAIR_HP_PER_UNIT + " HP for 1 coin (" +
-            side.barnHP + "/" + side.barnMax + ")",
-        );
-        if (f.tasks[0]?.kind !== "repair" || side.barnHP >= side.barnMax) f.state = "idle";
+    if (!task.started) {
+      if (side.coins < 1) return;
+      spendCoins(gs, side, "repairs", 1);
+      task.started = true;
+      f.repairT = 0; // Older saves may have progress from an unpaid unit.
+    }
+    const rate = REPAIR_HP_PER_UNIT / REPAIR_TICKS_PER_UNIT;
+    const healed = Math.min(rate, side.barnMax - side.barnHP);
+    side.barnHP += healed;
+    f.repairT++;
+    if (f.repairT >= REPAIR_TICKS_PER_UNIT || side.barnHP >= side.barnMax) {
+      const restored = (f.repairT - 1) * rate + healed;
+      f.tasks.shift();
+      f.repairT = 0;
+      logEvent(gs, f.side, "barn", `🔨 A farmer finished a repair unit — barn +${restored} HP for 1 coin (${side.barnHP}/${side.barnMax})`);
+      if (f.tasks[0]?.kind !== "repair" || side.barnHP >= side.barnMax ||
+          seedPrecedesFarmerTask(side.seedQueue[0], f.tasks[0])) {
+        f.state = "idle";
       }
-      // else: the work is done but there's no coin to pay for it — he
-      // holds the finished unit until one lands.
+    }
+    return;
+  }
+
+  if (f.state === "fill") {
+    if (!isOwnBarn(f.side, f.r, f.c)) { f.state = "home"; return; }
+    if ((f.fillRemaining ?? 0) > 0 && side.water >= 1 && f.bucketDrops < bucketCap(side)) {
+      side.water -= 1;
+      f.bucketDrops++;
+      f.fillRemaining!--;
+    }
+    if (!f.fillRemaining || f.bucketDrops >= bucketCap(side)) {
+      f.fillRemaining = 0;
+      f.state = f.fillResume ?? "idle";
     }
     return;
   }
 
   const atBarn = isOwnBarn(f.side, f.r, f.c);
   if (atBarn && f.state !== "seed" && f.state !== "water") {
-    // Turnaround at the barn: leftover water goes back in the tank and
-    // he takes his next job. (Buckets are never lost or damaged, so
-    // there is nothing to re-equip — a farmer just has his bucket.)
+    // Keep carried drops and top up before taking the next job.
     if (f.state === "home" || f.state === "idle") {
-      if (f.bucketDrops > 0) {
-        side.water = Math.min(side.tankCap, side.water + f.bucketDrops);
-        f.bucketDrops = 0;
-      }
       f.state = "idle";
       farmerDepart(gs, f);
-      if (f.state === "idle") {
-        // Called home by the 🔔 bell and nothing else is calling: he
-        // tops his bucket up from the tank so he stands ready. (The
-        // dump-and-refill round-trips inside this one tick — the board
-        // only ever sees the end state: farmer home, bucket full.)
-        if (f.bellHome) {
-          // Standing ready is a bucket fill too: auto-buy covers
-          // its shortfall the same way (toggle on only).
-          maybeAutoBuyWater(gs, f.side, side);
-          const load = Math.min(bucketCap(side), Math.floor(side.water));
-          if (load > 0) {
-            side.water -= load;
-            f.bucketDrops = load;
-          }
-        }
-        return;
-      }
+      if (f.state === "idle") return;
     }
+  }
+  if (f.state === "upgrade") {
+    const task = f.tasks[0];
+    if (task?.kind !== "upgrade") {
+      f.state = "home";
+      return;
+    }
+    if (!atBarn) {
+      farmerStep(gs, f, barnDoor(f.side));
+      return;
+    }
+    task.progress++;
+    if (task.progress >= UPGRADE_TICKS_PER_LEVEL) {
+      f.tasks.shift();
+      installUpgrade(gs, f.side, task.upgrade);
+      f.state = "idle";
+    }
+    return;
   }
   if (f.state === "idle") return;
 
@@ -4556,16 +4973,16 @@ function farmerTick(gs: GameState, f: Farmer, notify: Notify): void {
     // task completes when the plant is back to full; if his bucket
     // runs dry mid-task he goes home, refills, and comes back to it.
     const head = f.tasks[0];
-    if (head?.kind === "plant") {
+    if (head?.kind === "plant" && !seedPrecedesFarmerTask(side.seedQueue[0], head)) {
       const tp = side.plants[head.key];
-      if (!tp) {
+      if (!tp || tp.wateringOff) {
         f.tasks.shift(); // the plant is gone — fall through to the route
       } else if (f.bucketDrops <= 0) {
         f.state = "home";
         return;
       } else if (dist(f, tp) <= 1) {
         if (tp.drops >= 3) return; // WAITING beside the full plant — literally beside it: watering is an adjacency service
-        const give = Math.min(3 - tp.drops, f.bucketDrops);
+        const give = Math.min(1, 3 - tp.drops, f.bucketDrops);
         tp.drops += give;
         f.bucketDrops -= give;
         if (tp.drops >= 3) {
@@ -4585,7 +5002,7 @@ function farmerTick(gs: GameState, f: Farmer, notify: Notify): void {
     while (f.routeIdx < f.route.length) {
       const k = f.route[f.routeIdx]!;
       const pl = side.plants[k];
-      if (pl && pl.drops < 3 && f.bucketDrops > 0) {
+      if (pl && !pl.wateringOff && pl.drops < 3 && f.bucketDrops > 0) {
         targetKey = k;
         break;
       }
@@ -4599,10 +5016,10 @@ function farmerTick(gs: GameState, f: Farmer, notify: Notify): void {
     if (dist(f, tp) <= 1) {
       // Watering from the adjacent square — he pours standing
       // beside the plant, never on it (see the seed job's note).
-      const give = Math.min(3 - tp.drops, f.bucketDrops);
+      const give = Math.min(1, 3 - tp.drops, f.bucketDrops);
       tp.drops += give;
       f.bucketDrops -= give;
-      f.routeIdx++;
+      if (tp.drops >= 3) f.routeIdx++;
       if (f.bucketDrops <= 0) f.state = "home";
       return;
     }
@@ -4635,6 +5052,10 @@ export function farmerRouteTiles(gs: GameState, f: Farmer): string[] {
     cur = { r: to.r, c: to.c };
   };
   if (f.state === "seed" && f.seedJob) leg(f.seedJob);
+  if (f.state === "fence-repair" && f.tasks[0]?.kind === "fence-repair") {
+    const target = parseTileKeyStrict(f.tasks[0].key);
+    if (target) leg(target);
+  }
   if (f.state === "water") {
     const side = gs.sides[f.side];
     const head = f.tasks[0];
@@ -4668,7 +5089,7 @@ function damagePlant(gs: GameState, plant: Plant, dmg: number, attacker?: Animal
         gs, plant.side, "water",
         "💧 " + plantLogName(plant) + " at " + coordLabel(plant.r, plant.c) +
           " DIED OF THIRST — its drops hit 0 (it drinks a drop every " + plantDrain(plant) +
-          " ticks). No farmer got water to it in time.",
+          " seconds). No farmer got water to it in time.",
       );
     } else {
       logEvent(
@@ -4687,7 +5108,7 @@ function damagePlant(gs: GameState, plant: Plant, dmg: number, attacker?: Animal
   // sim/terrain.ts §8's harness: fertile lifetime output ×1.56, arid
   // ×0.49, against the ×1.30 / ×0.70 targets).
   if (attacker && plant.species === "bramble" && stageOf(plant) === "mature") {
-    const thorns = Math.round(PLANTS.bramble.thorns * effOf(plant));
+    const thorns = plantThornDamage(plant);
     if (thorns > 0) damageAnimal(gs, attacker, thorns, plant);
   }
 }
@@ -4731,7 +5152,7 @@ function damagePlantByPlant(gs: GameState, plant: Plant, dmg: number, shooter: P
     );
   }
   if (plant.species === "bramble" && stageOf(plant) === "mature" && dist(plant, shooter) <= 1) {
-    const thorns = Math.round(PLANTS.bramble.thorns * effOf(plant));
+    const thorns = plantThornDamage(plant);
     if (thorns > 0) {
       shooter.hp -= thorns;
       shooter.flash = 1;
@@ -4750,7 +5171,9 @@ function damagePlantByPlant(gs: GameState, plant: Plant, dmg: number, shooter: P
 }
 
 function damageAnimal(gs: GameState, a: Animal, dmg: number, byPlant: Plant | null, cause?: string): void {
+  const wasAlive = a.hp > 0;
   a.hp -= dmg;
+  if (!wasAlive) return; // A lethal multi-Bramble slam records only one death and kill.
   // RETALIATION bookkeeping: a plant with a real attack (dmg > 0 —
   // Snappers and Pod Shooters) marks itself as this animal's latest
   // attacker; animalTick's adoption check decides whether the animal
@@ -4841,12 +5264,16 @@ export function faceToward(
  *  as its FACING. Every animal position change in animalTick goes
  *  through here, so a Pig's facing is always its last step (or its
  *  fight target, which animalBitePlants sets when it turns to
- *  fight). A zero-length "step" leaves the facing alone. */
-function stepAnimalTo(a: Animal, r: number, c: number): void {
+ *  fight). Teammates block the step and leave its movement
+ *  cooldown where they are. */
+function stepAnimalTo(gs: GameState, a: Animal, r: number, c: number): boolean {
+  if (animalAt(gs.sides[a.side], r, c)) return false;
+  a.moveCd = ANIMALS[a.species].moveEvery - 1;
   const f = faceToward(a, { r, c });
   if (f) a.face = f;
   a.r = r;
   a.c = c;
+  return true;
 }
 
 /** The three tiles a slam from (r, c) facing `face` hits:
@@ -4955,12 +5382,14 @@ function animalBitePlants(gs: GameState, a: Animal, primary: Plant | null, notif
   const def = ANIMALS[a.species];
   if (def.aoe > 0) {
     // Turn to face the target: the primary plant when there is
-    // one; on a pure barn slam, the nearest barn tile. A target on
-    // the Pig's own tile (a plant it is trampling) leaves the
-    // facing where it was.
+    // one; on a pure barn slam, the nearest barn tile. The primary
+    // must occupy the adjacent tile directly ahead.
     const aim = primary ?? nearestBarnTile(a, foeId);
     const turn = faceToward(a, aim);
     if (turn) a.face = turn;
+    const center = { r: a.r + (a.face?.dr ?? 0), c: a.c + (a.face?.dc ?? 0) };
+    if (primary && (primary.r !== center.r || primary.c !== center.c)) return;
+    if (!primary && !isOwnBarn(foeId, center.r, center.c) && !gateStandingAt(gs, center.r, center.c)) return;
     const tiles = slamTilesFor(a);
     // The audit footprint: the WHOLE frontal row flashes, hit or
     // not (see the slamTiles field note) — fxTiles below stays
@@ -5098,12 +5527,12 @@ const RETALIATE_FRESH_TICKS = 12;
 /** Shortest 4-directional path (the way animals actually step) from
  *  `from` to any tile in `goals`, as tile keys EXCLUDING the start
  *  and INCLUDING the goal — stepping only on tiles free of the foe's
- *  plants and of barn tiles. Null when no goal is reachable within
- *  maxSteps. */
+ *  plants, fences, barns, and allied animals. Null when no goal is
+ *  reachable within maxSteps. */
 function bfsSteps(
   gs: GameState,
   foe: Side,
-  from: { r: number; c: number },
+  from: Animal,
   goals: Set<string>,
   maxSteps: number,
 ): string[] | null {
@@ -5123,7 +5552,7 @@ function bfsSteps(
         if (seen.has(k)) continue;
         if (isBarnTile(nr, nc)) continue;
         if (gateStandingAt(gs, nr, nc)) continue; // a retaliation detour goes around the fence, never through it
-        if (foe.plants[k]) continue;
+        if (foe.plants[k] || animalAt(gs.sides[from.side], nr, nc)) continue;
         seen.add(k);
         prev.set(k, key(t.r, t.c));
         if (goals.has(k)) {
@@ -5146,23 +5575,17 @@ function bfsSteps(
 
 /** Could animal `a`, standing where it stands, bite plant `t`? */
 function inBiteReach(a: Animal, t: { r: number; c: number }): boolean {
-  const def = ANIMALS[a.species];
-  return def.aoe > 0
-    ? Math.max(Math.abs(a.r - t.r), Math.abs(a.c - t.c)) <= def.aoe
-    : dist(a, t) <= 1;
+  return a.species === "pig" ? dist(a, t) === 1 : dist(a, t) <= 1;
 }
 
 /** The tiles from which animal `a` could bite plant `t`. */
-function biteTilesFor(a: Animal, t: { r: number; c: number }): Set<string> {
-  const def = ANIMALS[a.species];
+function biteTilesFor(_a: Animal, t: { r: number; c: number }): Set<string> {
   const out = new Set<string>();
   for (let r = Math.max(0, t.r - 1); r <= Math.min(ROWS - 1, t.r + 1); r++) {
     for (let c = Math.max(0, t.c - 1); c <= Math.min(COLS - 1, t.c + 1); c++) {
       if (r === t.r && c === t.c) continue;
       const ok =
-        def.aoe > 0
-          ? Math.max(Math.abs(r - t.r), Math.abs(c - t.c)) <= def.aoe
-          : Math.abs(r - t.r) + Math.abs(c - t.c) <= 1;
+        Math.abs(r - t.r) + Math.abs(c - t.c) <= 1;
       if (ok) out.add(key(r, c));
     }
   }
@@ -5172,7 +5595,6 @@ function biteTilesFor(a: Animal, t: { r: number; c: number }): Set<string> {
 function animalTick(gs: GameState, a: Animal, notify: Notify): void {
   const foeId = other(a.side);
   const foe = gs.sides[foeId];
-  const def = ANIMALS[a.species];
 
   if (a.atkCd > 0) a.atkCd--;
   if (!Array.isArray(a.path)) a.path = []; // very old saves; parseGame also defaults this
@@ -5184,20 +5606,6 @@ function animalTick(gs: GameState, a: Animal, notify: Notify): void {
     else break;
   }
   const onPath = a.path.length > 0;
-
-  // pig tramples a non-mature enemy plant underfoot — on the shared
-  // beat like every other attack (it used to grind every tick, a hidden
-  // per-unit attack speed). Between beats the pig stays put, trampling.
-  const underPlant = foe.plants[key(a.r, a.c)] ?? null;
-  if (a.species === "pig" && underPlant && stageOf(underPlant) !== "mature") {
-    if (a.atkCd <= 0) {
-      a.fxTiles = [key(a.r, a.c)];
-      a.fxT = 2;
-      damagePlant(gs, underPlant, 8, a);
-      a.atkCd = ATTACK_PERIOD;
-    }
-    if (foe.plants[key(a.r, a.c)]) return; // still trampling
-  }
 
   /* RETALIATION — the one behavior model (the spawn-time attack-mode
    * toggle is retired; this is simply how animals behave):
@@ -5239,9 +5647,8 @@ function animalTick(gs: GameState, a: Animal, notify: Notify): void {
           a.moveCd--;
           return;
         }
-        a.moveCd = def.moveEvery - 1;
         const step = parseTileKey(path[0]!);
-        stepAnimalTo(a, step.r, step.c);
+        stepAnimalTo(gs, a, step.r, step.c);
         return;
       }
     }
@@ -5272,9 +5679,8 @@ function animalTick(gs: GameState, a: Animal, notify: Notify): void {
             a.moveCd--;
             return;
           }
-          a.moveCd = def.moveEvery - 1;
           const step = parseTileKey(path[0]!);
-          stepAnimalTo(a, step.r, step.c);
+          stepAnimalTo(gs, a, step.r, step.c);
           return;
         }
       }
@@ -5289,17 +5695,12 @@ function animalTick(gs: GameState, a: Animal, notify: Notify): void {
   // enough; the route never has to cross it. Reach is ADJACENCY for
   // the biters (Manhattan ≤ 1 — fights happen from an adjacent
   // tile, never from on the plant: there is no mounting). The Pig's
-  // reach is the whole ring around it (Chebyshev ≤ 1): it TURNS to
-  // face the plant it engages, and the turn puts the plant in its
-  // frontal slam row (animalBitePlants) — a plant diagonally beside
-  // its route is a slam target, not a walk-past.
+  // reach is cardinal adjacency: it turns toward a real target
+  // directly ahead, and its frontal row receives the slam.
   {
     // Focus within the rule: a plant the animal is already fighting
     // (and can still reach) keeps its teeth; otherwise the nearest.
-    const reach = (p: Plant): number =>
-      def.aoe > 0
-        ? Math.max(Math.abs(a.r - p.r), Math.abs(a.c - p.c))
-        : dist(a, p);
+    const reach = (p: Plant): number => a.species === "pig" && dist(a, p) === 0 ? Infinity : dist(a, p);
     const fighting = a.fightingKey ? (foe.plants[a.fightingKey] ?? null) : null;
     let adj: Plant | null = fighting && reach(fighting) <= 1 ? fighting : null;
     if (!adj) {
@@ -5407,8 +5808,7 @@ function animalTick(gs: GameState, a: Animal, notify: Notify): void {
         a.moveCd--;
         return;
       }
-      a.moveCd = def.moveEvery - 1;
-      stepAnimalTo(a, alt.r, alt.c);
+      stepAnimalTo(gs, a, alt.r, alt.c);
     }
     return;
   }
@@ -5429,9 +5829,7 @@ function animalTick(gs: GameState, a: Animal, notify: Notify): void {
     a.moveCd--;
     return;
   }
-  a.moveCd = def.moveEvery - 1;
-  const dest = next;
-  stepAnimalTo(a, dest.r, dest.c);
+  if (!stepAnimalTo(gs, a, next.r, next.c)) return;
   const stepped = foe.plants[key(a.r, a.c)];
   if (a.species === "pig" && stepped && stageOf(stepped) !== "mature" && a.atkCd <= 0) {
     a.fxTiles = [key(a.r, a.c)];
@@ -5459,16 +5857,15 @@ function animalTick(gs: GameState, a: Animal, notify: Notify): void {
  *  Bramble is still a wasted plant; it just stands there holding
  *  fire instead of dying for free. */
 function plantWinsExchange(gs: GameState, p: Plant, q: Plant): boolean {
-  const def = PLANTS[p.species];
-  const myHit = Math.max(1, Math.round(def.dmg * effOf(p) * terrainMultAt(gs, p.r, p.c)));
+  const myHit = plantAttackDamage(p, terrainAt(gs, p.r, p.c));
   const beatsToKill = Math.ceil(q.hp / myHit);
   let retaliation = 0;
   if (q.species === "bramble" && stageOf(q) === "mature" && dist(p, q) <= 1) {
-    retaliation += Math.round(PLANTS.bramble.thorns * effOf(q));
+    retaliation += plantThornDamage(q);
   }
   const qDef = PLANTS[q.species];
   if (stageOf(q) === "mature" && qDef.dmg > 0 && plantRangeContains(qDef, p.r - q.r, p.c - q.c)) {
-    retaliation += Math.max(1, Math.round(qDef.dmg * effOf(q) * terrainMultAt(gs, q.r, q.c)));
+    retaliation += plantAttackDamage(q, terrainAt(gs, q.r, q.c));
   }
   if (retaliation <= 0) return true;
   const beatsToDie = Math.ceil(p.hp / retaliation);
@@ -5486,7 +5883,7 @@ function plantTick(gs: GameState, p: Plant): void {
   // growth bonus was removed), so a plant ages one tick per tick
   // wherever it stands, and soil speaks only at maturity. Drain
   // below is deliberately NOT soil-scaled either.
-  const mult = terrainMultAt(gs, p.r, p.c);
+  const mult = terrainAt(gs, p.r, p.c);
   const wasGrowing = p.age < MATURE_AGE;
   p.age += terrainGrowthAt(gs, p.r, p.c);
   // MATURITY: the species stats begin. The plant takes its species HP
@@ -5495,7 +5892,7 @@ function plantTick(gs: GameState, p: Plant): void {
   // (soil-scaled) species HP, not full.
   if (wasGrowing && p.age >= MATURE_AGE) {
     const dmgTaken = Math.max(0, IMMATURE_HP - p.hp);
-    p.maxHp = Math.max(1, Math.round(def.hp * mult));
+    p.maxHp = plantMatureHp(p.species, mult);
     p.hp = Math.max(1, p.maxHp - dmgTaken);
   }
   // Healing burns the third drop: a hurt plant heals ONLY at a full 3-drop
@@ -5528,15 +5925,13 @@ function plantTick(gs: GameState, p: Plant): void {
     }
   }
   if (stageOf(p) !== "mature") return;
-  const eff = effOf(p);
   if (p.species === "coin") {
-    p.coinT++;
-    if (p.coinT >= COIN_TICKS) {
-      p.coinT = 0;
-      // Coin output is a production stat: the soil scales it like
-      // any other (fertile pays 1.3 a bloom, arid 0.7).
-      side.coinFrac += eff * mult;
-      p.coinsGen = (p.coinsGen ?? 0) + eff * mult;
+    p.coinT += COIN_TICKS / plantCoinInterval(p, mult);
+    if (p.coinT >= COIN_TICKS - 1e-9) {
+      const coins = Math.floor((p.coinT + 1e-9) / COIN_TICKS);
+      p.coinT = Math.max(0, p.coinT - coins * COIN_TICKS);
+      side.coinFrac += coins;
+      p.coinsGen = (p.coinsGen ?? 0) + coins;
     }
     return;
   }
@@ -5583,14 +5978,14 @@ function plantTick(gs: GameState, p: Plant): void {
     }
   }
   if (targetPlant && (!target || bestPD < bestD)) {
-    damagePlantByPlant(gs, targetPlant, Math.max(1, Math.round(def.dmg * eff * mult)), p);
+    damagePlantByPlant(gs, targetPlant, plantAttackDamage(p, mult), p);
     p.fxTiles = [key(targetPlant.r, targetPlant.c)];
     p.fxT = 2;
     p.atkCd = ATTACK_PERIOD - 1;
     return;
   }
   if (target) {
-    damageAnimal(gs, target, Math.max(1, Math.round(def.dmg * eff * mult)), p);
+    damageAnimal(gs, target, plantAttackDamage(p, mult), p);
     p.fxTiles = [key(target.r, target.c)];
     p.fxT = 2;
     // The shared beat: plantTick decrements-then-returns, so setting
@@ -5691,7 +6086,7 @@ function mirrorCopyPrice(gs: GameState, action: PlayerAction): number {
   if (action.type === "plant") return PLANTS[action.species].cost;
   if (action.type === "animal") return ANIMALS[action.species].cost;
   if (action.type === "upgrade") {
-    const lvl = gs.sides.E.upg[action.id as keyof Side["upg"]] ?? 0;
+    const lvl = plannedUpgradeLevel(gs.sides.E, action.id);
     return upgCost(upgDef(action.id), lvl);
   }
   return 0;
@@ -5712,6 +6107,10 @@ function mirrorOpponentTick(gs: GameState): void {
   for (let i = gs.aiMirror.length - 1; i >= 0; i--) {
     const note = gs.aiMirror[i]!;
     if (gs.tick < note.at) continue;
+    if (note.action.type === "upgrade" && plannedUpgradeLevel(gs.sides.E, note.action.id) >= MAX_UPGRADE_LEVEL) {
+      gs.aiMirror.splice(i, 1);
+      continue;
+    }
     if (mirrorCopyPrice(gs, note.action) > gs.sides.E.coins) {
       if (gs.tick - note.at > hold) gs.aiMirror.splice(i, 1);
       continue;
@@ -5733,8 +6132,8 @@ const IMPROV_UPGRADE_IDS = ["pump", "tank", "bucket", "pitchfork", "speed", "bar
 function improvAffordableUpgrades(gs: GameState): string[] {
   const me = gs.sides.E;
   return IMPROV_UPGRADE_IDS.filter((id) => {
-    const lvl = me.upg[id as keyof Side["upg"]] ?? 0;
-    return me.coins - upgCost(upgDef(id), lvl) >= PLANTS.coin.cost;
+    const lvl = plannedUpgradeLevel(me, id);
+    return lvl < MAX_UPGRADE_LEVEL && me.coins - upgCost(upgDef(id), lvl) >= PLANTS.coin.cost;
   });
 }
 
@@ -6005,6 +6404,7 @@ function drivePunishPig(gs: GameState, side: SideId, clumpSize: number): boolean
         if (sr < 0 || sr >= ROWS || sc < 0 || sc >= COLS) continue;
         const sk = key(sr, sc);
         if (blocked.has(sk)) continue;
+        if (Math.abs(primary.r - sr) + Math.abs(primary.c - sc) !== 1) continue;
         if (plantAt(gs, sr, sc)) continue; // the stance must be a tile the Pig can stand on
         const facing = faceToward({ r: sr, c: sc }, primary);
         if (!facing) continue;
@@ -6933,7 +7333,7 @@ export const WORLDS: WorldDef[] = [
     difficulty: "Easy",
     difficultyBasis: "field deficit 🪙 0 — nothing stands against you yet",
     oppLoadout: "baseline-ai",
-    gate: { row: 5, cols: [2, 3, 4, 5], hp: 100 },
+    gate: { row: 5, cols: [2, 3, 4, 5], hp: GATE_MAX_HP },
     terrainRows: null,
     enemyPlants: [],
     playerPlants: [],
@@ -6969,7 +7369,7 @@ export const WORLDS: WorldDef[] = [
     difficulty: "Moderate",
     difficultyBasis: "field deficit 🪙 20 — 2 mature Brambles already standing mid-field",
     oppLoadout: "bramble-screen",
-    gate: { row: 5, cols: [1, 2, 3, 4, 5, 6], hp: 100 },
+    gate: { row: 5, cols: [1, 2, 3, 4, 5, 6], hp: GATE_MAX_HP },
     terrainRows: [{ rows: [4, 6], kind: "n" }],
     enemyPlants: [
       { species: "bramble", r: 3, c: 3 },
@@ -6990,7 +7390,7 @@ export const WORLDS: WorldDef[] = [
     difficulty: "Hard",
     difficultyBasis: "field deficit 🪙 60 — 6 mature plants standing, 4 of them shooters on fertile",
     oppLoadout: "baseline-ai",
-    gate: { row: 5, cols: [2, 3, 4, 5], hp: 100 },
+    gate: { row: 5, cols: [2, 3, 4, 5], hp: GATE_MAX_HP },
     terrainRows: null,
     enemyPlants: [
       { species: "pod", r: 4, c: 2 },
@@ -7015,7 +7415,7 @@ export const WORLDS: WorldDef[] = [
     difficulty: "Hard",
     difficultyBasis: "field deficit 🪙 70 — an economy already running, a Pod pair forward, a Chicken already through",
     oppLoadout: "pressure-offense",
-    gate: { row: 5, cols: [2, 3, 4, 5], hp: 100 },
+    gate: { row: 5, cols: [2, 3, 4, 5], hp: GATE_MAX_HP },
     terrainRows: null,
     enemyPlants: [
       { species: "coin", r: 2, c: 3 },
@@ -7027,7 +7427,7 @@ export const WORLDS: WorldDef[] = [
     enemyAnimals: [{ species: "chicken", r: 6, c: 4 }],
     deficit: "2 Coinflowers already producing, 2 mature Pods on the fertile band, and a Chicken already past the midline, marching on your barn",
     line: "Nothing here is a purse: the enemy's garden is already growing, its Pods already stand on the band, and its first Chicken is already past the midline. Pressure Offense just keeps the wave coming.",
-    chips: ["🚧 Gate ×4", "🌻 Enemy: 2 Coinflowers producing", "🫛 Enemy: 2 mature Pods forward", "🐔 Enemy: a Chicken already through", "🤖 Pressure Offense"],
+    chips: ["🚧 Gate ×4", "🌻 Enemy: 2 Coinflowers producing", "🫛 Enemy: 2 mature Pods forward", "🐓 Enemy: a Chicken already through", "🤖 Pressure Offense"],
   },
   {
     id: "fortress",
@@ -7038,7 +7438,7 @@ export const WORLDS: WorldDef[] = [
     difficulty: "Brutal",
     difficultyBasis: "field deficit 🪙 120 — a defended barn, a held band, and a Pig already through",
     oppLoadout: "long-garden",
-    gate: { row: 5, cols: [2, 3, 4, 5], hp: 100 },
+    gate: { row: 5, cols: [2, 3, 4, 5], hp: GATE_MAX_HP },
     terrainRows: null,
     enemyPlants: [
       { species: "bramble", r: 2, c: 3 },
@@ -7073,6 +7473,19 @@ export function worldGrantValue(w: WorldDef, sideId: SideId): number {
   );
 }
 
+/** Build the starting soil layout used by the match and the stage preview. */
+export function worldTerrain(terrainRows: WorldDef["terrainRows"]): string {
+  const cells = canonicalTerrain().split("");
+  for (const { rows, kind } of terrainRows ?? []) {
+    for (const r of rows) {
+      cells.fill(kind, r * COLS, (r + 1) * COLS);
+      const mirror = ROWS - 1 - r;
+      cells.fill(kind, mirror * COLS, (mirror + 1) * COLS);
+    }
+  }
+  return cells.join("");
+}
+
 /** Apply a world to a FRESH match: its gate, its dealt terrain
  *  (which becomes the match's scar baseline), its granted plants
  *  (mature, full water, at their soil-scaled HP), and its granted
@@ -7082,27 +7495,37 @@ export function worldGrantValue(w: WorldDef, sideId: SideId): number {
  *  The defending loadout is the world's own — freshGame was called
  *  with it. Logs the start so the match log tells the story. */
 export function applyWorld(gs: GameState, worldId: string): boolean {
-  const w = WORLDS_BY_ID[worldId];
+  return applyWorldSetup(gs, WORLDS_BY_ID[worldId], true);
+}
+
+/** Free Play combines a map and an independent enemy head start, keeping the chosen AI. */
+export function applyFreePlay(gs: GameState, terrainId: string, headStartId: string): boolean {
+  const terrain = WORLDS_BY_ID[terrainId];
+  if (!terrain) return false;
+  const head = WORLDS_BY_ID[headStartId];
+  gs.freePlayTerrainId = terrainId;
+  return applyWorldSetup(gs, {
+    ...terrain,
+    name: terrain.mapName,
+    enemyPlants: head?.enemyPlants ?? [],
+    enemyAnimals: head?.enemyAnimals ?? [],
+    playerPlants: [],
+    deficit: head?.deficit ?? "Empty field",
+  }, false);
+}
+
+function applyWorldSetup(gs: GameState, w: WorldDef | undefined, campaign: boolean): boolean {
   if (!w) return false;
-  gs.worldId = w.id;
-  gs.oppLoadout = w.oppLoadout;
+  gs.worldId = campaign ? w.id : "";
+  if (campaign) gs.oppLoadout = w.oppLoadout;
   gs.gateHp = freshGate(w.gate);
+  gs.gateMaxHp = w.gate?.hp ?? 0;
   if (w.terrainRows) {
-    const chars = canonicalTerrain().split("");
-    for (const tr of w.terrainRows) {
-      for (const r of tr.rows) {
-        for (let c = 0; c < COLS; c++) {
-          chars[r * COLS + c] = tr.kind;
-          chars[(ROWS - 1 - r) * COLS + c] = tr.kind;
-        }
-      }
-    }
-    gs.terrain = chars.join("");
+    gs.terrain = worldTerrain(w.terrainRows);
     gs.baseTerrain = gs.terrain;
   }
   const grant = (sideId: SideId, g: WorldPlantGrant): void => {
-    const def = PLANTS[g.species];
-    const maxHp = Math.max(1, Math.round(def.hp * terrainMultAt(gs, g.r, g.c)));
+    const maxHp = plantMatureHp(g.species, terrainAt(gs, g.r, g.c));
     gs.sides[sideId].plants[key(g.r, g.c)] = {
       side: sideId, species: g.species, r: g.r, c: g.c,
       hp: maxHp, maxHp, drops: 3, age: 100, drainT: 0, atkCd: 0, kills: 0,
@@ -7145,8 +7568,8 @@ export function applyWorld(gs: GameState, worldId: string): boolean {
   }
   logEvent(
     gs, "P", "start",
-    "🌍 Challenge world: " + w.icon + " " + w.name + " (" + w.difficulty + ", provisional) — " + w.line +
-      " You start against: " + w.deficit + ".",
+    campaign ? "🌍 Campaign: " + w.icon + " " + w.name + " (" + w.difficulty + ", provisional) — " + w.line +
+      " You start against: " + w.deficit + "." : "🌾 Free Play: " + w.name + ". Enemy head start: " + w.deficit + ".",
   );
   return true;
 }
@@ -7354,7 +7777,7 @@ export function runOpponentLoadout(gs: GameState): void {
 /* ============================== MAIN TICK ============================== */
 
 function sideEconomy(side: Side): void {
-  side.coinFrac += 0.25; // passive: 1 coin / 4 ticks
+  side.coinFrac += BARN_COINS_PER_TICK; // passive: 1 coin / 4 ticks
   side.water = Math.min(side.tankCap, side.water + pumpRate(side));
   const whole = Math.floor(side.coinFrac);
   if (whole > 0) {
@@ -7376,7 +7799,7 @@ function checkEnd(gs: GameState): void {
     logEvent(
       gs, "P", "end",
       (gs.endResult === "win" ? "🏆 Match over — YOU WIN" : gs.endResult === "lose" ? "💥 Match over — your barn fell" : "🤝 Match over — a draw") +
-        " · barns: yours " + Math.max(0, P.barnHP) + " HP, enemy " + Math.max(0, E.barnHP) + " HP · " + gs.tick + " ticks",
+        " · barns: yours " + Math.max(0, P.barnHP) + " HP, enemy " + Math.max(0, E.barnHP) + " HP · " + gs.tick + " seconds",
     );
   }
 }
@@ -7384,8 +7807,10 @@ function checkEnd(gs: GameState): void {
 export function gameTick(gs: GameState, notify: Notify = silent): void {
   if (gs.paused || gs.gameOver) return;
   gs.tick++;
+  // Alternate which human seat acts first on contested ticks.
+  const sides: readonly SideId[] = gs.versus && gs.tick % 2 === 0 ? ["E", "P"] : ["P", "E"];
   // clear last tick's hit flashes; age the attack-area highlights
-  for (const sideId of ["P", "E"] as SideId[]) {
+  for (const sideId of sides) {
     const s = gs.sides[sideId];
     for (const k of Object.keys(s.plants)) {
       const p = s.plants[k]!;
@@ -7420,10 +7845,15 @@ export function gameTick(gs: GameState, notify: Notify = silent): void {
   // adds to the player's queue but the player — player-side
   // autoplay is retired, so no tactic tops it up here. (The AI has
   // no queue — it acts immediately, through its loadout driver.)
-  processOrderQueue(gs, "P", notify);
-  for (const f of gs.sides.P.farmers.slice()) farmerTick(gs, f, notify);
-  for (const f of gs.sides.E.farmers.slice()) farmerTick(gs, f, notify);
-  for (const sideId of ["P", "E"] as SideId[]) {
+  if (gs.versus) {
+    for (const sideId of sides) processOrderQueue(gs, sideId, notify);
+  } else {
+    processOrderQueue(gs, "P", notify);
+  }
+  for (const sideId of sides) {
+    for (const f of gs.sides[sideId].farmers.slice()) farmerTick(gs, f, notify);
+  }
+  for (const sideId of sides) {
     const s = gs.sides[sideId];
     const plants = Object.keys(s.plants).map((k) => s.plants[k]!);
     for (const p of plants) {
@@ -7433,39 +7863,45 @@ export function gameTick(gs: GameState, notify: Notify = silent): void {
       if (s.animals.includes(a)) animalTick(gs, a, notify);
     }
   }
-  runOpponentLoadout(gs);
+  if (!gs.versus && !gs.tutorial) runOpponentLoadout(gs);
+  // A practice session stays available until the learner exits.
+  if (gs.tutorial) {
+    gs.sides.P.barnHP = Math.max(1, gs.sides.P.barnHP);
+    gs.sides.E.barnHP = Math.max(1, gs.sides.E.barnHP);
+  }
   checkEnd(gs);
 }
 
 /* ============================== DISPLAY HELPERS ============================== */
 
+/** Compact live readouts for the upgrade buttons. */
 export function upgValueText(side: Side, id: string): string {
-  if (id === "pitchfork") return farmerDefenseDmg(side) + " dmg";
-  if (id === "speed") return "×" + fmtRate(1 + 0.25 * side.upg.speed);
-  if (id === "pump") return fmtRate(pumpRate(side)) + "/tick";
-  if (id === "tank") return String(side.tankCap);
-  if (id === "bucket") return "💧" + bucketCap(side);
+  if (id === "pitchfork") return farmerDefenseDmg(side) + " DMG";
+  if (id === "speed") return fmtRate(farmerSpeedAt(side.upg.speed)) + " tiles/s";
+  if (id === "pump") return fmtRate(pumpRate(side) * 60) + "/60s";
+  if (id === "tank") return side.tankCap + " drops";
+  if (id === "bucket") return bucketCap(side) + " drops";
   if (id === "barnhealth") return side.barnMax + " max HP";
   return "";
 }
 
 export function upgValueAt(id: string, lvl: number): string {
-  if (id === "pitchfork") return FARMER_DEFENSE_DMG + 5 * lvl + " damage per pitchfork hit";
-  if (id === "speed") return "×" + fmtRate(1 + 0.25 * lvl) + " farmer speed (" + fmtRate(FARMER_TICKS_PER_TILE / (1 + 0.25 * lvl)) + " ticks per tile)";
-  if (id === "pump") return fmtRate(0.075 + lvl * 0.015) + " water/tick";
-  if (id === "tank") return tankCapacity(lvl) + " water storage";
-  if (id === "bucket") return 3 + lvl * 1 + " drops per trip";
-  if (id === "barnhealth") return 200 + 50 * lvl + " max barn HP";
+  if (id === "pitchfork") return (FARMER_DEFENSE_DMG + PITCHFORK_DAMAGE_PER_LEVEL * lvl) + " DMG/hit";
+  if (id === "speed") return fmtRate(farmerSpeedAt(lvl)) + " tiles/s";
+  if (id === "pump") return (BASE_PUMP_DROPS_PER_MINUTE + lvl * PUMP_UPGRADE_DROPS_PER_MINUTE) + " drops/60s";
+  if (id === "tank") return tankCapacity(lvl) + " drops";
+  if (id === "bucket") return (2 + lvl) + " drops/trip";
+  if (id === "barnhealth") return (BARN_BASE_HP + BARN_HP_PER_LEVEL * lvl) + " max HP";
   return "";
 }
 
-export function upgGainText(id: string): string {
-  if (id === "pitchfork") return "+5 damage";
-  if (id === "speed") return "+25% speed";
-  if (id === "pump") return "+0.015 water/tick";
+export function upgGainText(id: string, compact = false): string {
+  if (id === "pitchfork") return `+${PITCHFORK_DAMAGE_PER_LEVEL} damage`;
+  if (id === "speed") return `+${FARMER_SPEED_PER_LEVEL.toFixed(1)}${compact ? "" : " tiles/second"}`;
+  if (id === "pump") return `+${PUMP_UPGRADE_DROPS_PER_MINUTE}${compact ? "/60s" : " drop / 60s"}`;
   if (id === "tank") return "+1 storage";
-  if (id === "bucket") return "+1 drop per trip";
-  if (id === "barnhealth") return "+50 max HP";
+  if (id === "bucket") return compact ? "+1 drop" : "+1 drop per trip";
+  if (id === "barnhealth") return `+${BARN_HP_PER_LEVEL}${compact ? " HP" : " max HP"}`;
   return "";
 }
 

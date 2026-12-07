@@ -1,0 +1,124 @@
+@import "tailwindcss/preflight.css";
+@import "./theme.css";
+
+html, body, #root, .game { min-height: 100dvh; }
+
+.lobbyContent {
+  display: grid;
+  gap: 10px;
+}
+.game .lobbyContent h2 { font-size: 17px; font-weight: 800; margin: 0; padding: 0; }
+.lobbyContent p { color: var(--g-ink2); }
+.lobbyContent label { display: grid; gap: 5px; font-weight: 700; }
+.lobbyContent input {
+  width: 100%;
+  min-height: 44px;
+  border: 1px solid var(--g-line);
+  border-radius: 8px;
+  background: var(--g-bg);
+  padding: 8px 10px;
+  font-weight: 400;
+}
+.lobbyContent .restartBtn { margin: 0; padding: 6px 8px; min-height: 44px; font-size: 14px; }
+.lobbyContent button:disabled { opacity: 0.55; cursor: default; }
+.lobbyContent .lobby-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.lobbyContent .lobby-actions > button:only-child { grid-column: 1 / -1; }
+.lobby-roster { border-top: 1px solid var(--g-line); }
+.lobby-roster li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--g-line);
+}
+.lobby-roster span:last-child { color: var(--g-ink2); }
+.lobby-form { display: grid; gap: 12px; }
+
+.match-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding: 6px 8px 8px;
+  border: 1px solid var(--g-line);
+  border-radius: 8px;
+}
+.match-options legend { padding-inline: 4px; font-weight: 800; }
+.match-options select {
+  min-height: 40px;
+  padding: 4px 8px;
+  border: 1px solid var(--g-line);
+  border-radius: 6px;
+  background: var(--g-bg);
+}
+
+.match-device-stats { display: grid; gap: 4px; font-size: 14px; }
+.phone-frame .game #boardWrap { padding: 0 16px 4px; }
+.phone-frame .game.gameBoard {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100dvh;
+  overflow: auto;
+}
+.phone-frame .gameBoard #topbar { flex: none; width: 100%; }
+.phone-frame .gameBoard #boardWrap {
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 0;
+  container-type: size;
+}
+.phone-frame .gameBoard #board {
+  /* Eleven square rows and eight columns, allowing for grid gaps and the top margin. */
+  width: min(100%, max(236px, calc((100cqh - 26px) * 8 / 11 + 14px)));
+  margin-inline: auto;
+}
+
+@media (min-width: 640px) and (hover: hover) and (pointer: fine) {
+  .phone-frame {
+    position: fixed;
+    right: 16px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: clamp(300px, var(--phone-width, 390px), min(640px, calc(100vw - 32px)));
+    height: min(var(--phone-height, 90dvh), calc(100dvh - 16px));
+    overflow: clip;
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    contain: layout;
+    container-type: inline-size;
+    box-shadow: 0 8px 30px #1113;
+  }
+  .phone-frame .game { min-height: 100%; height: 100%; overflow: auto; }
+  .phone-frame .game.gameBoard, .phone-frame .game.gameBoard.withFarmerDock { height: 100%; }
+  .phone-frame .sheet { max-height: 86%; }
+  .phone-frame .panelSheet { max-height: 100%; }
+  .phone-frame #toast { max-width: 92%; }
+}
+
+.lobby-devices {
+  max-height: 140px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.lobby-devices summary { cursor: pointer; font-weight: 700; }
+.lobby-devices section { margin-top: 8px; }
+.lobby-devices h3 { font-weight: 800; }
+
+.game .screenshot-share {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  margin-block: 10px;
+  justify-items: start;
+}
+.game .screenshot-share figure { max-width: 100%; margin: 0; }
+.game .screenshot-share img {
+  display: block;
+  max-width: 100%;
+  max-height: 55vh;
+  object-fit: contain;
+  border-radius: 6px;
+}
+.game .screenshot-share button:disabled { opacity: .6; cursor: default; }
+.lobby-screenshot summary { cursor: pointer; font-weight: 700; }

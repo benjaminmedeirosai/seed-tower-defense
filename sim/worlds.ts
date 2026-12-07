@@ -75,13 +75,13 @@ function startWorld(id: string): GameState {
   const tiles = [[4, 2], [4, 3], [4, 4], [4, 5]];
   const podsOk = tiles.every(([r, c]) => {
     const p = plantAt(gs, r!, c!);
-    return p !== null && p.side === "E" && p.species === "pod" && stageOf(p) === "mature" && p.hp === 39 && p.drops === 3;
+    return p !== null && p.side === "E" && p.species === "pod" && stageOf(p) === "mature" && p.hp === 25 && p.drops === 3;
   });
   const coinsOk = [[3, 3], [3, 4]].every(([r, c]) => {
     const p = plantAt(gs, r!, c!);
     return p !== null && p.side === "E" && p.species === "coin" && stageOf(p) === "mature" && p.drops === 3;
   });
-  check("pod line: four MATURE enemy Pods stand on fertile C5–F5 at full HP (39) and full water, 2 Coinflowers already producing behind them; the player starts completely fresh",
+  check("pod line: four MATURE enemy Pods stand on fertile C5–F5 at full HP (25) and full water, 2 Coinflowers already producing behind them; the player starts completely fresh",
     podsOk && coinsOk && Object.keys(gs.sides.P.plants).length === 0 &&
       worldGrantValue(WORLDS_BY_ID["pod-line-head-start"]!, "E") === 60,
     "pods mature/full: " + podsOk + " · flowers standing: " + coinsOk +
@@ -130,11 +130,11 @@ function startWorld(id: string): GameState {
   const pod1 = plantAt(fort, 4, 3);
   const pod2 = plantAt(fort, 4, 4);
   const pig = fort.sides.E.animals.find((a) => a.species === "pig");
-  check("fortress: a defended barn (2 Brambles 60 HP + 2 Coinflowers 30 HP), a held band (Snapper 52 HP fertile + 2 Pods 39), and a Pig already past the midline",
+  check("fortress: a defended barn (2 Brambles 60 HP + 2 Coinflowers 30 HP), a held band (Snapper 50 HP fertile + 2 Pods 25), and a Pig already past the midline",
     b1?.species === "bramble" && b2?.species === "bramble" && b1.hp === 60 &&
       c1?.species === "coin" && c2?.species === "coin" && c1.hp === 30 &&
-      snap?.species === "snapper" && snap.hp === 52 &&
-      pod1?.species === "pod" && pod1.hp === 39 && pod2?.species === "pod" &&
+      snap?.species === "snapper" && snap.hp === 50 &&
+      pod1?.species === "pod" && pod1.hp === 25 && pod2?.species === "pod" && pod2.hp === 25 &&
       pig !== undefined && pig.r === 6 && pig.c === 3 && pig.path[0] === "7,3" &&
       worldGrantValue(WORLDS_BY_ID["fortress"]!, "E") === 120 && fort.oppLoadout === "long-garden",
     "barn group: " + (b1?.hp === 60 && b2?.hp === 60) + "/" + (c1?.hp === 30 && c2?.hp === 30) +

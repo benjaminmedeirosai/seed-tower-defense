@@ -231,7 +231,7 @@ export const DOCTRINE: DoctrineEntry[] = [
     id: "planting-capacity",
     icon: "💧",
     name: "Planting capacity",
-    line: "Never plant more than the farmer can water: a garden's steady drink — living plants plus queued seeds, counted at mature rates (a Coinflower drinks 2 attack-plant units, a Snapper or Pod 1, a Bramble ½) — stays under the watering capacity at the new plant's distance, which is the pump's supply (12 units at base) or what one farmer can deliver that far out (12 at ~3 tiles, 11 at ~5, 10 at ~7), whichever is smaller. A planting that would exceed it is held, not planted.",
+    line: "The AI counts the mature water needs of its plants and seed orders before it plants. It holds an order if the pump cannot supply the garden or the farmer cannot deliver enough water at that distance.",
   },
   {
     id: "punish-window",
@@ -322,7 +322,7 @@ export const TACTICS: TacticDef[] = [
       reserve: 0,
     },
     dials: [
-      { label: "Chooser", value: "spread-out plantings → 🐔 Chicken · clustered (one frontal slam row covers two or more) → 🐖 Pig, decided early because the Pig is slow · far off or nearly grown → 🐐 Goat, the fastest animal" },
+      { label: "Chooser", value: "spread-out plantings → 🐓 Chicken · clustered (one frontal slam row covers two or more) → 🐖 Pig, decided early because the Pig is slow · far off or nearly grown → 🐐 Goat, the fastest animal" },
       { label: "Pig approach", value: "for a cluster the Pig takes a stance, not a plant-by-plant walk: a reachable tile AND a facing whose frontal slam row (the three tiles in front of it) covers the most plantings at once, preferring a row that also overlaps the enemy barn — so one slam takes the cluster together and the Pig is already facing the barn when they fall" },
       { label: "Budget", value: "if the chosen hunter isn't affordable, gold is saved for it (the evaluation reports it as the savings target) — unless gold is more than 🪙 10 short and a Chicken can do a passing job now, in which case the Chicken goes and settles" },
       { label: "Gate", value: "reachable plantings worth at least 🪙 30 (the ROI gate)" },
@@ -589,7 +589,7 @@ export const LOADOUTS: LoadoutDef[] = [
     line: "The opponent's loadout: it answers about half of what you do by doing the same thing back at you, flipped, and improvises the rest.",
     opening: [
       "No fixed opening — it reacts and improvises from the first tick.",
-      "Its farmer runs the AI farmer-policy default every AI side shares: if the barn is hurt and no plant is wilting, the farmer repairs the barn — repair ranks just below a wilting save and above discretionary trips, because barn HP is the win condition and repair is the cheapest HP in the game (🪙 1 per 10 HP, plus his time). Two escalations bind him harder: below 50 barn HP, repair is his ONLY job besides fighting — he drops everything, comes home, and repairs until the barn is out of the emergency zone; and when enemy animals are inbound on his barn he is recalled home and holds, repairing while he waits, so he is already home when the attackers arrive. (The player's farmer is never automated this way; his side of the rule exists only as his posted auto-repair threshold.)",
+      "The AI farmer repairs a damaged barn after saving wilting plants and before discretionary trips. Below 50 barn HP, he comes home and focuses on repairs and defense until the barn is out of the emergency zone. When an attacking wave approaches, he returns ahead of it and repairs while he waits. The player's farmer follows queued work before routine repairs, with earlier repairs available through the posted HP threshold.",
     ],
     tactics: [
       { tactic: "barn-threat-evaluation" },

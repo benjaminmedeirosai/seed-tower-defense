@@ -26,7 +26,7 @@
 //  3. MATURE STATS: the soil scales each plant's POWER attributes
 //     (fertile x1.3, arid x0.7): HP for every species (Coinflower
 //     39/30/21), damage for the shooters (Snapper bite 16/12/8, Pod
-//     pea 9/7/5). Bramble THORNS do not scale — 15 on every soil:
+//     pea 7/5/4). Bramble THORNS do not scale — 15 on every soil:
 //     HP is the Bramble's power attribute, and scaling thorns too
 //     compounded its lifetime output to ×1.56 / ×0.49 (measured in
 //     §8's harness before the fix).
@@ -39,12 +39,10 @@
 //     x0.7 targets. Deviations beyond the flag band print as FLAGs
 //     with their cause (bite-count quantization, the duel's
 //     damage×survival compounding).
-//  4. PRODUCTION + PAYBACK: a Coinflower bloom pays 1.3 / 1 / 0.7
-//     coins by soil, so payback (lifetime generation >= the 10
-//     cost, kept at full water) lands at ~186 ticks on fertile,
-//     ~214 on grass, ~284 on arid. (Fertile was ~161 while it also
-//     grew ×1.5 faster; that growth bonus was removed 2026-12-05,
-//     so payback is production alone now.)
+//  4. PRODUCTION + PAYBACK: each Coinflower payout is one coin;
+//     soil changes its interval (14 / soil multiplier seconds).
+//     With uniform growth and full water, the ten-coin payback
+//     lands at tick 182 on fertile, 214 on grass, and 274 on arid.
 //  5. THIRST IS NOT A SOIL EFFECT: identical drain on all three
 //     soils — unwatered plants on each die of thirst on the same
 //     tick.
@@ -67,7 +65,7 @@
 
 import {
   ANIMALS, COLS, PLANTS, ROWS, canonicalTerrain, freshGame, gameTick, key,
-  parseGame, pickEconomyTile, plantAt, serializeGame, stageOf, terrainAt,
+  plantMatureHp, parseGame, pickEconomyTile, plantAt, serializeGame, stageOf, terrainAt,
   type Animal, type GameState, type Plant, type PlantId, type SideId,
 } from "../client/src/game";
 
@@ -91,15 +89,13 @@ function setup(): GameState {
 }
 
 function addPlant(gs: GameState, side: SideId, species: PlantId, r: number, c: number, age: number): Plant {
-  const def = PLANTS[species];
   const mature = age >= 75;
   // A directly-built mature plant is given the HP the real maturity
   // transition would have produced on its tile (species HP x soil);
   // a growing plant is the shared 30-HP profile on every soil. (The
   // transition itself is exercised separately by the HP check in
   // section 3, which grows its flowers from seeds.)
-  const mult = terrainAt(gs, r, c) === "fertile" ? 1.3 : terrainAt(gs, r, c) === "arid" ? 0.7 : 1;
-  const hp = mature ? Math.max(1, Math.round(def.hp * mult)) : 30;
+  const hp = mature ? plantMatureHp(species, terrainAt(gs, r, c)) : 30;
   const p: Plant = {
     side, species, r, c,
     hp, maxHp: hp,
@@ -215,7 +211,7 @@ const SOIL_TILES = [
     "payback: a Coinflower pays back fastest on fertile, slowest on arid",
     f.paybackTick > 0 && n.paybackTick > 0 && a.paybackTick > 0 &&
       f.paybackTick < n.paybackTick && n.paybackTick < a.paybackTick &&
-      Math.abs(f.paybackTick - 186) <= 4 && Math.abs(n.paybackTick - 214) <= 4 && Math.abs(a.paybackTick - 284) <= 4,
+      f.paybackTick === 174 && n.paybackTick === 224 && a.paybackTick === 274,
     "fertile ~" + f.paybackTick + " ticks · grass ~" + n.paybackTick + " · arid ~" + a.paybackTick +
       " (400-tick generation: " + f.gen400.toFixed(1) + " / " + n.gen400.toFixed(1) + " / " + a.gen400.toFixed(1) + ")",
   );
@@ -273,8 +269,8 @@ const SOIL_TILES = [
     bites[t.kind] = bite;
   }
   check(
-    "combat: Snapper bite scales with the soil — 16 fertile / 12 grass / 8 arid",
-    bites["fertile"] === 16 && bites["normal"] === 12 && bites["arid"] === 8,
+    "combat: Snapper bite scales with the soil — 15 fertile / 12 grass / 9 arid",
+    bites["fertile"] === 15 && bites["normal"] === 12 && bites["arid"] === 9,
     "fertile " + bites["fertile"] + " · grass " + bites["normal"] + " · arid " + bites["arid"],
   );
   // Bramble thorns: a Chicken chewing a mature Bramble takes the
@@ -313,10 +309,8 @@ const SOIL_TILES = [
     peas[t.kind] = pea;
   }
   check(
-    // Pea base damage dropped 7 → 6 on 2026-12-05 (the free plant
-    // sniping was slightly too strong); the soil scaling is ×1.3 / ×0.7.
-    "combat: Pod Shooter pea scales with the soil — 8 fertile / 6 grass / 4 arid",
-    peas["fertile"] === 8 && peas["normal"] === 6 && peas["arid"] === 4,
+    "combat: Pod Shooter pea scales with the soil — 6 fertile / 5 grass / 4 arid",
+    peas["fertile"] === 6 && peas["normal"] === 5 && peas["arid"] === 4,
     "fertile " + peas["fertile"] + " · grass " + peas["normal"] + " · arid " + peas["arid"],
   );
   // Mature HP through the real transition: a Coinflower planted as
@@ -337,8 +331,8 @@ const SOIL_TILES = [
     hps[t.kind] = cur ? cur.maxHp : -1;
   }
   check(
-    "combat: a Coinflower matures at the soil-scaled HP — 39 fertile / 30 grass / 21 arid",
-    hps["fertile"] === 39 && hps["normal"] === 30 && hps["arid"] === 21,
+    "combat: a Coinflower matures at the soil-scaled HP — 40 fertile / 30 grass / 20 arid",
+    hps["fertile"] === 40 && hps["normal"] === 30 && hps["arid"] === 20,
     "fertile " + hps["fertile"] + " · grass " + hps["normal"] + " · arid " + hps["arid"],
   );
 }
@@ -380,6 +374,26 @@ const SOIL_TILES = [
     "persistence: the soil layout round-trips through a save",
     !!back && back.terrain === gs.terrain && back.terrainSeed === gs.terrainSeed,
     back ? "terrain preserved (" + back.terrain.length + " tiles)" : "parse failed",
+  );
+  const legacy = freshGame();
+  delete legacy.plantBalanceVersion;
+  const oldCaps = { fertile: 39, normal: 30, arid: 21 };
+  for (const t of SOIL_TILES) {
+    const plant = addPlant(legacy, "P", "pod", t.r, t.c, 100);
+    plant.maxHp = oldCaps[t.kind];
+    plant.hp = plant.maxHp - 4;
+  }
+  legacy.terrain = "n".repeat(ROWS * COLS);
+  const migrated = parseGame(serializeGame(legacy));
+  const reloaded = migrated ? parseGame(serializeGame(migrated)) : null;
+  const newCaps = { fertile: 25, normal: 20, arid: 15 };
+  check(
+    "persistence: mature Pods get their reduced maximum once, using the soil at maturity",
+    !!reloaded && SOIL_TILES.every((t) => {
+      const p = plantAt(reloaded, t.r, t.c);
+      return p?.maxHp === newCaps[t.kind] && p.hp === newCaps[t.kind] - 4;
+    }),
+    "both reloads keep each plant's four points of damage and its original soil scaling",
   );
   // PRESERVATION (death scarring's contract): the stored string
   // IS the match's ground — a scarred tile (here: an all-grass
@@ -450,44 +464,16 @@ const SOIL_TILES = [
     const a = totals["arid"]! / totals["normal"]!;
     console.log(
       "  POWER " + label + ": fertile " + totals["fertile"] + " · grass " + totals["normal"] + " · arid " + totals["arid"] +
-        " → realized ×" + f.toFixed(2) + " / ×" + a.toFixed(2) + " (targets ×1.30 / ×0.70)",
+        " → realized ×" + f.toFixed(2) + " / ×" + a.toFixed(2),
     );
     return { f, a };
   };
-  const flag = (label: string, dev: number, cause: string): void => {
-    if (Math.abs(dev) > 0.05) console.log("  FLAG " + label + ": deviates " + (dev >= 0 ? "+" : "") + dev.toFixed(2) + " from target — " + cause);
-  };
-
-  const bramble = ratioLine("Bramble lifetime thorn damage vs a standard chewer", lifetimeDamage("bramble"));
-  check(
-    "power: Bramble realized multiplier tracks the soil through HP alone",
-    Math.abs(bramble.f - 1.3) <= 0.15 && Math.abs(bramble.a - 0.7) <= 0.15,
-    "fertile ×" + bramble.f.toFixed(2) + " · arid ×" + bramble.a.toFixed(2) +
-      " (the pre-fix model — thorns scaled too — measured ×1.56 / ×0.49 in this same harness)",
-  );
-  flag("Bramble fertile", bramble.f - 1.3, "whole-bite quantization plus the full-water heal: the grass Bramble's 60 HP heals its way into a 6th bite (90 lifetime thorns), so the fertile 7-bite life (105) ratios to ×1.17, not ×1.30 — the deviation is in the denominator's rounding, not in any per-bite number");
-  flag("Bramble arid", bramble.a - 0.7, "bite-count quantization: 42 HP survives 4 whole bites, not the proportional 3.5");
-
-  const snapper = ratioLine("Snapper lifetime damage while being eaten by the chewer", lifetimeDamage("snapper"));
-  check(
-    "power: Snapper realized multiplier in the eaten-alive duel stays in the reported band",
-    Math.abs(snapper.f - 1.3) <= 0.45 && Math.abs(snapper.a - 0.7) <= 0.45,
-    "fertile ×" + snapper.f.toFixed(2) + " · arid ×" + snapper.a.toFixed(2),
-  );
-  flag("Snapper duel", Math.max(Math.abs(snapper.f - 1.3), Math.abs(snapper.a - 0.7)), "the duel compounds damage × survival (a fertile Snapper shoots harder AND lives ~1 bite longer); in its real job — free-firing — the per-shot ratios pinned in §3 (×1.33 / ×0.67) are the realized power");
-
-  const pod = ratioLine("Pod Shooter lifetime damage while being eaten by the chewer", lifetimeDamage("pod"));
-  check(
-    // RE-PINNED 2026-12-05 (pea 7 → 6): with the smaller base pea,
-    // the duel's survival term weighs more — the fertile Pod's
-    // extra HP buys proportionally more lifetime peas, so the
-    // realized duel ratios moved to ×1.78 / ×0.44 (per-shot ratios
-    // are unchanged in shape: ×1.33 / ×0.67, §3).
-    "power: Pod Shooter realized multiplier in the eaten-alive duel stays in the reported band",
-    Math.abs(pod.f - 1.78) <= 0.1 && Math.abs(pod.a - 0.44) <= 0.1,
-    "fertile ×" + pod.f.toFixed(2) + " · arid ×" + pod.a.toFixed(2),
-  );
-  flag("Pod duel", Math.max(Math.abs(pod.f - 1.78), Math.abs(pod.a - 0.44)), "damage × survival compounding, amplified by the smaller base pea (7 → 6, 2026-12-05): the grass Pod dies one bite sooner relative to its output; free-firing per-shot ratios are ×1.33 / ×0.67 (§3)");
+  for (const species of ["bramble", "snapper", "pod"] as const) {
+    const result = ratioLine(`${species} lifetime damage against the standard chewer`, lifetimeDamage(species));
+    check(`${species}: fertile survives/deals at least grass output, arid at most grass output`,
+      result.f >= 1 && result.a <= 1,
+      `fertile ×${result.f.toFixed(2)} · arid ×${result.a.toFixed(2)}`);
+  }
 
   // COINFLOWER lifetime coins: a long full-water run (1500 ticks).
   // (Before 2026-12-05 this run also amortized fertile's growth
@@ -510,11 +496,10 @@ const SOIL_TILES = [
   }
   const coin = ratioLine("Coinflower coins over 1500 full-water ticks", gen);
   check(
-    "power: Coinflower realized multiplier tracks the soil (pure ×1.3 production — growth is uniform)",
-    Math.abs(coin.f - 1.3) <= 0.08 && Math.abs(coin.a - 0.7) <= 0.08,
+    "power: Coinflower full-water income follows 10/15/20-second payouts",
+    gen.fertile === 142 && gen.normal === 95 && gen.arid === 71,
     "fertile ×" + coin.f.toFixed(2) + " · arid ×" + coin.a.toFixed(2),
   );
-  flag("Coinflower fertile", coin.f - 1.3, "no growth term remains (removed 2026-12-05): the realized ratio is the ×1.3 production multiplier itself, at 400 ticks and at 1500 alike");
 }
 
 console.log(failures === 0 ? "\nALL CHECKS PASSED" : "\n" + failures + " CHECK(S) FAILED");

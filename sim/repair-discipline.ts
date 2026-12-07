@@ -7,17 +7,15 @@
 // farmerDepart), stated in the library as the AI farmer-policy
 // default: "If the barn is hurt and no plant is wilting, the farmer
 // repairs the barn" — repair ranks just below a wilting save and
-// above discretionary trips. It binds AI sides (seat E) only; the
-// player's farmer is never automated (his side of the rule is his
-// posted autoRepairPct threshold).
+// above discretionary trips. The player-controlled farmer repairs
+// when queued work runs out.
 //
 //  A. A damaged AI barn with no wilting pressure: repair work
 //     begins promptly and the barn returns toward full.
 //  B. A wilting plant (1 drop) preempts: the farmer waters FIRST;
 //     repair begins only once the wilting save is done.
-//  C. The player's side is NOT automated: a damaged player barn
-//     with the default rules (no auto-repair threshold posted) is
-//     never repaired on its own.
+//  C. The player-controlled farmer repairs a damaged barn with the
+//     default rules when his work queue is empty.
 //
 // Run with: bun sim/repair-discipline.ts   (exit code 1 on failure)
 
@@ -98,7 +96,7 @@ function setup(): GameState {
     "barn HP " + gs.sides.E.barnHP + "/200 after the save");
 }
 
-/* ---------- C. the player's farmer is never automated ---------- */
+/* ---------- C. the player-controlled farmer repairs after queued work ---------- */
 {
   const gs = freshGame();
   gs.sides.E.coins = 0;
@@ -110,8 +108,8 @@ function setup(): GameState {
     const f = gs.sides.P.farmers[0]!;
     if (f.state === "repair" || f.tasks.some((x) => x.kind === "repair")) repaired = true;
   }
-  check("C: the player's barn is never auto-repaired (default rules, no threshold posted)",
-    !repaired && gs.sides.P.barnHP === 120,
+  check("C: the player's barn is repaired after queued work with default rules",
+    repaired && gs.sides.P.barnHP > 120,
     "player barn HP " + gs.sides.P.barnHP + "/200, repair observed: " + repaired);
 }
 

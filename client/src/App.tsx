@@ -1,19 +1,33 @@
-import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { prepareTutorialScenario, tutorialScenarioProgress, tutorialGameAt } from "./tutorial-scenarios";
+import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type FocusEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { api } from "./api";
+import { browserStorage, soloMode, enemyColors, readEnemyColor, writeEnemyColor, type GameStorage, type SoloMode } from "./game-storage";
+import { gameTime as gameClock, readArchive, soloRun, storeRun } from "./match-history";
+import { applyMatchAction, type MatchAction } from "./versus";
+import type { MatchView } from "./lobby";
+import { ScreenshotPreview, ScreenshotShare } from "./ScreenshotShare";
+import { Tutorial, tutorialPauses } from "./Tutorial";
+import { ChallengeHub } from "./ChallengeHub";
+import { Coin } from "./Coin";
+import { DropPips } from "./DropPips";
+import { FieldDictionary } from "./FieldDictionary";
+import { OverlaySheet } from "./OverlaySheet";
+import { StrategyLibrary } from "./StrategyLibrary";
+import { SOLO_SPEEDS } from "./match-settings";
+import type { SharedScreenshot } from "./screenshot";
 import {
-ANIMALS, ANIMAL_IDS, ATTACK_PERIOD, COIN_TICKS, COLS, FAMILY_ICON,
-PLANTS, PLANT_IDS, POLICIES, REPAIR_HP_PER_UNIT, REPAIR_TICKS_PER_UNIT, ROWS, TICK_MS, UPGRADES, WATER_UPGRADE_IDS,
-barnFrontTiles, barnSideAt, bucketCap, buyUpgrade, buyWaterDrop, callFarmerHome, clearOrderQueue,
-consumptionPer60Ticks, coordLabel, defenseRingTiles, describeOrder, dist, effOf, enqueueAnimalOrder, enqueueSeedOrder, enqueueUpgradeOrder, farmerDefenseDmg, farmerETA, farmerRouteTiles, findFarmer, fmtRate,
-freshGame, gameTick, gateHpAt, GATE_MAX_HP, gateLayout, gateStandingAt, injectPlantTask, isBarnTile, key, logEvent, moveQueuedOrder, orderBlockReason, orderCost, other, parseGame, parseTileKeyStrict, plantAt, plantEmoji, queueRepairUnit,
-plantRangeText, plantRangeTiles, policyDef, processOrderQueue, pumpRate, queuedUpgradeTarget, removeQueuedOrder, rulesSummary, runPlay, sanitizeRules, seedAttackProgress, currentIntent, serializeGame, sortedPlantsForPolicy,
-canonicalTerrain, playStepStatus, setAutoBuyWater, stageOf, terrainAt, terrainGrowthAt, TERRAIN_MULT, TERRAIN_NAME, upgCost, upgDef, upgGainText, upgValueAt, upgValueText, WATER_BUY_PRICE, waterDropFits,
-applyWorld, WORLDS, WORLDS_BY_ID,
-type Animal, type AnimalId, type Farmer, type GameState, type Plant, type PlantId,
-type Side, type SideId, type WorldDef,
+ANIMALS, ANIMAL_IDS, ATTACK_PERIOD, BARN_COINS_PER_TICK, BARN_UPGRADE_IDS, COIN_TICKS, COLS, FARMER_UPGRADE_IDS, MATURE_AGE, MAX_UPGRADE_LEVEL,
+PLANTS, PLANT_IDS, REPAIR_HP_PER_UNIT, REPAIR_TICKS_PER_UNIT, ROWS, TICK_MS, UPGRADE_TICKS_PER_LEVEL,
+barnDoor, barnFrontTiles, barnSideAt, bucketCap, buyWaterDrop, callFarmerHome, canSwapFarmerWork, farmerTaskId, farmerTaskIsActive, farmerTicksPerTile, farmerUpgradePayment, farmerWorkEntries, seedWorkId,
+consumptionPer60Ticks, coordLabel, describeOrder, dist, enqueueAnimalOrder, enqueueSeedOrder, enqueueUpgradeOrder, farmerRouteTiles, findFarmer, fmtRate,
+applyFreePlay, freshGame, gameTick, gateHpAt, GATE_MAX_HP, gateLayout, gateStandingAt, injectPlantTask, isBarnTile, key, logEvent, moveQueuedOrder, orderBlockReason, orderCost, other, parseGame, parseTileKeyStrict, plantAt, plantAttackDamage, plantCoinInterval, plantEmoji, queueFenceRepair, queueRepairUnit,
+plannedUpgradeLevel, plantRangeTiles, processOrderQueue, pumpRate, queuedSeedWaterDemand, removeQueuedOrder, runPlay, sanitizeRules, seedPrecedesFarmerTask, serializeGame,
+canonicalTerrain, setAutoRepair, stageOf, soilPowerApprox, terrainAt, terrainGrowthAt, TERRAIN_NAME, upgCost, upgDef, upgGainText, upgValueAt, upgValueText, WATER_BUY_PRICE, waterDropFits,
+applyWorld, WORLDS_BY_ID,
+type Animal, type AnimalId, type Farmer, type GameState, type PlantId, type SeedJob,
+type Side, type SideId,
 } from "./game";
-import { ASPECTS, ASPECTS_BY_ID, DOCTRINE, DOCTRINE_BY_ID, LAB_REPORT, LOADOUTS, LOADOUTS_BY_ID, LOADOUT_ASPECTS, OPPONENT_LOADOUT_ID, PLAYS, TACTICS, TACTICS_BY_ID, type TacticDef } from "./library";
+import { LOADOUTS_BY_ID, OPPONENT_LOADOUT_ID } from "./library";
 
 /* ================= animation layer =================
    The sim resolves in discrete ticks; rendering does not have to.
@@ -53,7 +67,12 @@ const REDUCED_MOTION =
     ? window.matchMedia("(prefers-reduced-motion: reduce)").matches
     : false;
 
-function FxLayer({ gsRef, animRef }: { gsRef: { current: GameState | null }; animRef: { current: AnimState } }) {
+// Both players see their own barn at the bottom. Tile labels stay shared.
+function boardRow(row: number, ownSide: SideId): number {
+  return ownSide === "P" ? row : ROWS - 1 - row;
+}
+
+function FxLayer({ gsRef, animRef, ownSide }: { gsRef: { current: GameState | null }; animRef: { current: AnimState }; ownSide: SideId }) {
   const layerRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -94,7 +113,8 @@ function FxLayer({ gsRef, animRef }: { gsRef: { current: GameState | null }; ani
       el.style.width = size + "px";
       el.style.height = size + "px";
       el.style.fontSize = Math.round(size * (wholeTile ? 0.5 : 0.66)) + "px";
-      el.style.transform = "translate(" + (x - size / 2) + "px," + (y - size / 2) + "px)";
+      // Individual translate keeps the board position independent of the burst's scale animation.
+      el.style.translate = (x - size / 2) + "px " + (y - size / 2) + "px";
     };
 
     const frame = () => {
@@ -107,7 +127,7 @@ function FxLayer({ gsRef, animRef }: { gsRef: { current: GameState | null }; ani
       const tile = (rect.width - 2 * (COLS - 1)) / COLS;
       const pitch = tile + 2;
       const cx = (c: number) => c * pitch + tile / 2;
-      const cy = (r: number) => r * pitch + tile / 2;
+      const cy = (r: number) => boardRow(r, ownSide) * pitch + tile / 2;
       const anim = animRef.current;
       const seen = new Set<string>();
       // Live rendered position of every unit this frame — projectiles home
@@ -121,7 +141,8 @@ function FxLayer({ gsRef, animRef }: { gsRef: { current: GameState | null }; ani
       // defending is the only condition. The farmer himself is always
       // the farmer — the tool never replaces him.
       const toolFor = (f: Farmer): string | null => {
-        if (f.state === "repair") return "🔨";
+        if (f.state === "repair" || f.state === "fence-repair") return "🔨";
+        if (f.state === "fill") return "🛢️";
         if (f.state === "defend") return "pitchfork";
         if (f.state === "seed") return "🫘";
         if (f.state === "water") return "🪣";
@@ -170,10 +191,7 @@ function FxLayer({ gsRef, animRef }: { gsRef: { current: GameState | null }; ani
       };
 
       // units: animals and farmers, gliding between tiles. First pass:
-      // resolve every unit's base (gliding) position and whether it's
-      // ENGAGED on its tile — an animal that just attacked or is standing
-      // on the plant it's eating, a farmer working a plant's tile or
-      // repairing the barn.
+      // Resolve position and whether a unit shares its tile with something to keep visible.
       interface UnitDraw { k: string; cls: string; text: string; r: number; c: number; engaged: boolean; tool?: string | null; hpFrac?: number }
       const draws: UnitDraw[] = [];
       const basePos = (k: string, r0: number, c0: number): { r: number; c: number } => {
@@ -231,9 +249,9 @@ function FxLayer({ gsRef, animRef }: { gsRef: { current: GameState | null }; ani
           const pos = basePos(k, a.r, a.c);
           if (!Number.isFinite(pos.r) || !Number.isFinite(pos.c)) continue;
           draws.push({
-            k, cls: "fxUnit " + (sideId === "P" ? "mine" : "theirs"), text: ANIMALS[a.species].icon,
+            k, cls: "fxUnit " + (sideId === ownSide ? "mine" : "theirs"), text: ANIMALS[a.species].icon,
             r: pos.r, c: pos.c,
-            engaged: (a.fxT ?? 0) > 0 || !!plantAt(g, a.r, a.c),
+            engaged: !!plantAt(g, a.r, a.c),
             hpFrac: a.maxHp > 0 ? a.hp / a.maxHp : 0,
           });
         }
@@ -242,10 +260,10 @@ function FxLayer({ gsRef, animRef }: { gsRef: { current: GameState | null }; ani
           const pos = basePos(k, f.r, f.c);
           if (!Number.isFinite(pos.r) || !Number.isFinite(pos.c)) continue;
           draws.push({
-            k, cls: "fxUnit farmer " + (sideId === "P" ? "mine" : "theirs"),
+            k, cls: "fxUnit farmer " + (sideId === ownSide ? "mine" : "theirs"),
             text: "🧑‍🌾",
             r: pos.r, c: pos.c,
-            engaged: f.state === "repair" || !!plantAt(g, f.r, f.c),
+            engaged: f.state === "repair" || f.state === "fence-repair" || f.state === "upgrade" || !!plantAt(g, f.r, f.c),
             tool: toolFor(f),
           });
         }
@@ -273,7 +291,7 @@ function FxLayer({ gsRef, animRef }: { gsRef: { current: GameState | null }; ani
         group.sort((x, y) => Number(y.engaged) - Number(x.engaged));
         group.forEach((d, i) => {
           const [oc, orr] = group.length === 1 && !d.engaged ? [0, 0] : SLOTS[Math.min(i, SLOTS.length - 1)]!;
-          const fr = d.r + orr;
+          const fr = d.r + (ownSide === "P" ? orr : -orr);
           const fc = d.c + oc;
           // Melee lunge: a unit that just attacked nudges toward the
           // tile it hit and back (out-and-back sine over the lunge's
@@ -320,7 +338,7 @@ function FxLayer({ gsRef, animRef }: { gsRef: { current: GameState | null }; ani
             seen.add(bk);
             const bel = getToolEl(bk, d.tool);
             bel.style.opacity = el.style.opacity;
-            place(bel, cx(lc), cy(lr + 0.37), tile * 0.46, false);
+            place(bel, cx(lc), cy(lr) + pitch * 0.37, tile * 0.46, false);
           }
           // The health bar rides with the animal at the SAME interpolated
           // position the sprite was just placed at (glide + lunge + slot
@@ -336,7 +354,7 @@ function FxLayer({ gsRef, animRef }: { gsRef: { current: GameState | null }; ani
             bar.style.opacity = el.style.opacity;
             const bw = tile * 0.8;
             bar.style.width = bw + "px";
-            bar.style.transform = "translate(" + (cx(lc) - bw / 2) + "px," + (cy(lr + 0.42) - 1.5) + "px)";
+            bar.style.transform = "translate(" + (cx(lc) - bw / 2) + "px," + (cy(lr) + pitch * 0.42 - 1.5) + "px)";
           }
         });
       }
@@ -397,6 +415,7 @@ function FxLayer({ gsRef, animRef }: { gsRef: { current: GameState | null }; ani
         if (!originLiveNow && b.r === 0 && b.c === 0) continue;
         seen.add(k);
         const el = getEl(k, "fxBurst " + b.kind, b.kind === "bite" ? "💥" : b.kind === "hit" ? "✹" : b.kind === "thorns" ? "✷" : "");
+        el.style.animationDuration = b.dur + "ms";
         place(el, cx(b.c), cy(b.r), tile, b.kind === "trample");
       }
 
@@ -424,14 +443,13 @@ type Sel =
   | { type: "none" }
   | { type: "tile"; r: number; c: number }
   | { type: "plant"; r: number; c: number }
-  | { type: "barn"; side: SideId }
+  | { type: "animals" }
+  | { type: "upgrades" }
+  | { type: "queue" }
   | { type: "farmer"; id: number }
   | { type: "animal"; id: number };
 
-/** Upgrades grouped by owner: the farmer's are bought in his panel, the
- *  barn's in the barn panel's Upgrades tab. */
-const FARMER_UPGRADE_IDS = ["pitchfork", "speed", "bucket"];
-const BARN_UPGRADE_IDS = ["pump", "tank", "barnhealth"];
+/** Upgrades grouped by the farmer and barn controls. */
 
 
 /** Route-drawing state for a pending animal spawn: the animal is only
@@ -449,8 +467,8 @@ interface DrawState {
  *  tiles only — animals exit the barn through its front face,
  *  never the sides and never a diagonal corner (the player's rule;
  *  the engine enforces the same doors at launch in spawnAnimal). */
-function drawStartTiles(): Set<string> {
-  return new Set(barnFrontTiles("P").map((t) => key(t.r, t.c)));
+function drawStartTiles(side: SideId): Set<string> {
+  return new Set(barnFrontTiles(side).map((t) => key(t.r, t.c)));
 }
 
 /** Can tile (r,c) extend this route? Start tiles only for the first tile;
@@ -458,11 +476,11 @@ function drawStartTiles(): Set<string> {
  *  tile — movement is Manhattan, so a diagonal leg would promise a step
  *  the animal can never take — and no tile repeats. Drawing always
  *  continues from the last point. */
-function canExtendPath(path: string[], r: number, c: number): boolean {
+function canExtendPath(side: SideId, path: string[], r: number, c: number): boolean {
   if (isBarnTile(r, c)) return false;
   const k = key(r, c);
   if (path.includes(k)) return false;
-  if (!path.length) return drawStartTiles().has(k);
+  if (!path.length) return drawStartTiles(side).has(k);
   const last = parseTileKeyStrict(path[path.length - 1]!);
   if (!last) return false;
   return Math.abs(last.r - r) + Math.abs(last.c - c) === 1;
@@ -492,7 +510,6 @@ function findAnimalById(gs: GameState, id: number): Animal | null {
   return null;
 }
 
-type DictTab = "plants" | "animals" | "policies" | "upgrades" | "farmers" | "log";
 
 /** Radial progress ring around a resource icon: fills clockwise like a
  *  clock showing progress toward the NEXT unit (next coin / next drop).
@@ -520,15 +537,31 @@ function ProgressRing({ frac, tone, children }: { frac: number; tone: "coin" | "
   );
 }
 
-/** Filled/empty drop pips: `n` filled of `total`. Plants use it for
- *  their 3-drop reservoir; farmers use it for bucket loads (capacity
- *  varies), so the count reads at a glance — no "x/y" text. */
-function DropPips({ n, total = 3 }: { n: number; total?: number }) {
+function HealthBar({ health, max }: { health: number; max: number }) {
+  const fraction = Math.max(0, Math.min(1, health / max));
+  const tone = fraction > 0.5 ? "hi" : fraction > 0.25 ? "mid" : "lo";
   return (
-    <span className="pips" aria-label={n + " of " + total + " water drops"}>
-      {Array.from({ length: total }, (_, i) => (
-        <span key={i} className={i < n ? "on" : "off"}>💧</span>
-      ))}
+    <span className="phpbar" aria-hidden="true">
+      <span className={"phpfill " + tone} style={{ width: fraction * 100 + "%" }} />
+    </span>
+  );
+}
+
+function BarnArt({ health, max }: { health: number; max: number }) {
+  const fraction = health / max;
+  const condition = fraction > 0.75 ? "intact" : fraction > 0.5 ? "scuffed" : fraction > 0.25 ? "damaged" : "critical";
+  return (
+    <span className="barnArt" data-condition={condition} aria-hidden="true">
+      <span className="barnWall" />
+      {condition === "critical" && <span className="barnDoorway" />}
+      <span className="barnDoor" />
+      <span className="barnLoft" />
+      <span className="barnRoof" />
+      {condition === "critical" && <span className="barnExposedBeam" />}
+      {condition !== "intact" && <span className="barnSplit barnSplitLeft" />}
+      {(condition === "damaged" || condition === "critical") && <span className="barnSplit barnSplitRight" />}
+      {condition === "damaged" && <span className="barnShingle" />}
+      {condition === "critical" && <span className="barnFallenBoard" />}
     </span>
   );
 }
@@ -537,8 +570,6 @@ interface IconBtnProps {
   icon: string;
   badge?: string;
   price?: number;
-  value?: string;
-  value2?: string;
   active?: boolean;
   disabled?: boolean;
   className?: string;
@@ -552,7 +583,6 @@ function IconBtn(props: IconBtnProps) {
     "iconbtn" +
     (props.active ? " active" : "") +
     (props.price !== undefined ? " priced" : "") +
-    (props.value !== undefined ? " valued" : "") +
     (props.className ? " " + props.className : "");
   return (
     <button
@@ -564,35 +594,33 @@ function IconBtn(props: IconBtnProps) {
       onClick={props.onClick}
     >
       {props.icon}
-      {props.value !== undefined && <span className="valueTag">{props.value}</span>}
-      {props.value2 !== undefined && <span className="valueTag valueTag2">{props.value2}</span>}
-      {props.price !== undefined && <span className="priceTag">🪙 {props.price}</span>}
+      {props.price !== undefined && <span className="priceTag"><Coin /> {props.price}</span>}
       {props.badge && <small>{props.badge}</small>}
     </button>
   );
 }
 
-/** The spend chips for a tactic, from its declared spend data in the
- *  library: what one activation costs, and any reserve it holds back.
- *  `reserveOverride` is a loadout ref's reserve for this tactic, which
- *  replaces the tactic's own when the loadout holds one for it. */
-function SpendChips({ t, reserveOverride }: { t: TacticDef; reserveOverride?: { coins: number; why: string } }) {
-  const s = t.spend;
-  const reserve = reserveOverride ? reserveOverride.coins : s.reserve;
-  return (
-    <div className="chipRow">
-      <span className="spendChip">
-        {s.cost === 0 ? "🪙 spends nothing" : s.cost !== null ? "🪙 " + s.cost + " · " + s.costLabel : "🪙 " + s.costLabel}
-      </span>
-      {reserve > 0 && <span className="reserveChip">🏦 holds 🪙 {reserve} back</span>}
-    </div>
-  );
+interface OnlineGame extends MatchView {
+  notice: { message: string } | null;
+  reconnecting: boolean;
+  host: boolean;
+  screenshot?: SharedScreenshot;
+  sendScreenshot(image: string): Promise<boolean>;
+  control(kind: "pause" | "play"): void;
+  act(action: MatchAction): void;
+  returnToLobby(): void;
 }
 
-export function App() {
-  const load = useQuery({ queryKey: ["saved-game"], queryFn: () => api.loadGame({}) });
-  const [gs, setGs] = useState<GameState | null>(null);
-  const gsRef = useRef<GameState | null>(null);
+type ToolbarInspector = "coins" | "water" | "log";
+
+export function App({ api, online, landing = false, openLobby, multiplayerContent }: { api: GameStorage; online?: OnlineGame; landing?: boolean; openLobby?: () => void; multiplayerContent?: ReactNode }) {
+  const ownSide = online?.side ?? "P";
+  const enemySide = other(ownSide);
+  const isOnline = online !== undefined;
+  const load = useQuery({ queryKey: ["saved-game"], queryFn: () => api.loadGame({}), enabled: !isOnline });
+  const [gs, setGs] = useState<GameState | null>(online?.game ?? null);
+  const gsRef = useRef<GameState | null>(online?.game ?? null);
+  const savedModesRef = useRef<Partial<Record<SoloMode, GameState>>>({});
   const animRef = useRef<AnimState>(freshAnim());
   const initRef = useRef(false);
   const [sel, setSel] = useState<Sel>({ type: "none" });
@@ -604,35 +632,98 @@ export function App() {
   const [stroke, setStroke] = useState(false);
   const boardRef = useRef<HTMLDivElement | null>(null);
   const [dictOpen, setDictOpen] = useState(false);
-  const [dictTab, setDictTab] = useState<DictTab>("plants");
-  const [barnTab, setBarnTab] = useState<"animals" | "upgrades" | "farmer" | "queue">("animals");
-  const [rulesOpen, setRulesOpen] = useState(false);
+  const [toolbarInspector, setToolbarInspector] = useState<ToolbarInspector | null>(null);
+  const inspectorTriggerRef = useRef<HTMLButtonElement>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [displaySettingsOpen, setDisplaySettingsOpen] = useState(false);
+  const [enemyColor, setEnemyColor] = useState(readEnemyColor);
   const [stratOpen, setStratOpen] = useState(false);
-  /** Strategy library reading state: which aspect groups are collapsed,
-   *  and which tactic's detail (dials / reserve / progress) is open. */
-  const [collapsedAspects, setCollapsedAspects] = useState<ReadonlySet<string>>(new Set());
-  const [openTacticId, setOpenTacticId] = useState<string | null>(null);
-  const [waterOpen, setWaterOpen] = useState(false);
-  const [plistFarmerId, setPlistFarmerId] = useState<number | null>(null);
   const [endDismissed, setEndDismissed] = useState(false);
-  /** The Challenge Hub — the game's front door, and a MAP PICKER
-   *  (the player's redesign, 2026-12-05): it pops up when the game
-   *  opens (over the restored match) and whenever a new match is
-   *  wanted, and shows a winding world map — Resume, the six
-   *  challenge worlds easy→hard, and Free Play as nodes on a
-   *  path, icon + name + difficulty pips only. NO text blocks on
-   *  the map itself: tapping a node selects it (`hubSel`) and the
-   *  detail panel under the map shows that node's information
-   *  (permutation chips, defending AI, his record, the field
-   *  deficit) with its Start button — detail on demand. The hub
-   *  overlay IS the wipe confirmation: the detail says starting
-   *  replaces the current match, and nothing is wiped until a
-   *  Start button or a loadout is tapped. The hub completion
-   *  record lives server-side (getWorldResults) so it survives
-   *  match wipes. */
-  const [setupOpen, setSetupOpen] = useState(false);
-  const [hubSel, setHubSel] = useState<string>("resume");
-  const worldResults = useQuery({ queryKey: ["world-results"], queryFn: () => api.getWorldResults({}) });
+  const [setupOpen, setSetupOpen] = useState(landing);
+  const [tutorialStep, setTutorialStep] = useState(0);
+  const [tutorialVisit, setTutorialVisit] = useState(0);
+  const [tutorialSeedOrdered, setTutorialSeedOrdered] = useState(false);
+  const [tutorialLaunched, setTutorialLaunched] = useState(false);
+  const tutorialStepRef = useRef(tutorialStep);
+  tutorialStepRef.current = tutorialStep;
+  const preTutorialRef = useRef<GameState | null>(null);
+  const moveTutorial = useCallback((step: number) => {
+    tutorialStepRef.current = step;
+    setTutorialStep(step);
+    const game = gsRef.current;
+    if (game?.tutorial) { prepareTutorialScenario(game, step); setGs({ ...game }); }
+    if (step === 3) setTutorialSeedOrdered(false);
+    if (step >= 17) {
+      setToolbarInspector(null); setSel({ type: "none" }); setDraw(null); setToolbarMenu(null);
+    }
+  }, []);
+  const [toolbarMenu, setToolbarMenu] = useState<"game" | "speed" | null>(null);
+  const toolbarMenuRef = useRef<HTMLDivElement>(null);
+  const toolbarId = useId();
+  const matchLogOpen = toolbarInspector === "log";
+
+  const toggleToolbarInspector = (kind: ToolbarInspector, trigger: HTMLButtonElement) => {
+    inspectorTriggerRef.current = trigger;
+    setToolbarInspector((current) => current === kind ? null : kind);
+  };
+  const closeToolbarInspector = () => {
+    setToolbarInspector(null);
+    inspectorTriggerRef.current?.focus();
+  };
+
+  useEffect(() => {
+    if (!toolbarMenu) return;
+    const closeOutside = (event: PointerEvent) => {
+      if (event.target instanceof Node && !toolbarMenuRef.current?.contains(event.target)) {
+        setToolbarMenu(null);
+      }
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      toolbarMenuRef.current?.querySelector("button")?.focus();
+      setToolbarMenu(null);
+    };
+    document.addEventListener("pointerdown", closeOutside);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("pointerdown", closeOutside);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [toolbarMenu]);
+
+  // Match primary touch controls to the live board's tile width, including phone frames.
+  useEffect(() => {
+    const board = boardRef.current;
+    const game = board?.closest<HTMLElement>(".game");
+    if (!board || !game) return;
+    let frame = 0;
+    const measure = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const tile = board.querySelector<HTMLElement>(".tile");
+        const width = tile?.getBoundingClientRect().width ?? 0;
+        if (width > 0) game.style.setProperty("--grid-tile-width", `${width}px`);
+      });
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(board); measure();
+    return () => { observer.disconnect(); cancelAnimationFrame(frame); };
+  }, [setupOpen, gs !== null, toolbarInspector]);
+
+  const closeToolbarOnBlur = (event: FocusEvent<HTMLDivElement>) => {
+    if (!event.currentTarget.contains(event.relatedTarget)) setToolbarMenu(null);
+  };
+  const worldResults = useQuery({ queryKey: ["world-results"], queryFn: () => api.getWorldResults({}), enabled: !isOnline });
+  const hasArchive = api === browserStorage && !isOnline;
+  const archive = useQuery({ queryKey: ["match-history"], queryFn: readArchive, enabled: hasArchive && setupOpen });
+  const finishedSolo = hasArchive && gs?.gameOver && !gs.tutorial ? gs : null;
+  const refreshArchive = archive.refetch;
+  useEffect(() => {
+    if (!finishedSolo) return;
+    const run = soloRun(finishedSolo);
+    if (run) void storeRun(run).then(() => refreshArchive());
+  }, [finishedSolo, refreshArchive]);
   const recordedGameRef = useRef(0);
   /* Challenge Hub completion: when a WORLD match ends, record the
    *  result once (per game number) in the hub's profile — the record
@@ -644,14 +735,13 @@ export function App() {
   const overResult = gs?.endResult ?? null;
   const overNumber = gs?.gameNumber ?? 0;
   useEffect(() => {
-    if (!overWorldId || !WORLDS_BY_ID[overWorldId] || (overResult !== "win" && overResult !== "lose")) return;
+    if (isOnline || !overWorldId || !WORLDS_BY_ID[overWorldId] || (overResult !== "win" && overResult !== "lose")) return;
     if (recordedGameRef.current === overNumber && overNumber > 0) return;
     recordedGameRef.current = overNumber;
     // The action's worldId is the hub's id enum; overWorldId was
     // just validated against WORLDS_BY_ID above.
-    type WorldIdArg = Parameters<typeof api.recordWorldResult>[0]["worldId"];
     void api
-      .recordWorldResult({ worldId: overWorldId as WorldIdArg, result: overResult, gameNumber: overNumber })
+      .recordWorldResult({ worldId: overWorldId, result: overResult, gameNumber: overNumber })
       .then(() => worldResults.refetch())
       .catch(() => undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -671,17 +761,20 @@ export function App() {
      failures retry with the newest state; and the server refuses
      writes older than the match it holds, so even a hung attempt
      landing late cannot resurrect a superseded game. */
-  const pendingSaveRef = useRef<string | null>(null);
+  const pendingSaveRef = useRef(new Map<SoloMode, string>());
   const savingRef = useRef(false);
   const queueSave = (g: GameState) => {
-    pendingSaveRef.current = serializeGame(g);
+    if (isOnline || g.tutorial) return;
+    const mode = soloMode(g);
+    savedModesRef.current[mode] = g;
+    pendingSaveRef.current.set(mode, serializeGame(g));
     if (savingRef.current) return;
     savingRef.current = true;
     void (async () => {
       let failures = 0;
-      while (pendingSaveRef.current) {
-        const s = pendingSaveRef.current;
-        pendingSaveRef.current = null;
+      while (pendingSaveRef.current.size) {
+        const [mode, s] = pendingSaveRef.current.entries().next().value!;
+        pendingSaveRef.current.delete(mode);
         try {
           await Promise.race([
             api.saveGame({ state: s }),
@@ -695,7 +788,7 @@ export function App() {
           if (failures >= 4) break; // a later tick/action queues a fresher save anyway
           // Retry with the newest state — a fresher commit may
           // already have replaced the one that just failed.
-          if (!pendingSaveRef.current) pendingSaveRef.current = s;
+          if (!pendingSaveRef.current.has(mode)) pendingSaveRef.current.set(mode, s);
           await new Promise((res) => setTimeout(res, 1500));
         }
       }
@@ -736,12 +829,22 @@ export function App() {
   const toastRef = useRef(toast);
   toastRef.current = toast;
   const notify = (msg: string) => toastRef.current(msg);
+  const onlineNotice = online?.notice;
+  useEffect(() => {
+    if (onlineNotice) toastRef.current(onlineNotice.message);
+  }, [onlineNotice]);
 
   /* ---------- restore the saved match (or start + save a fresh one) ---------- */
   useEffect(() => {
-    if (initRef.current || !load.data) return;
+    if (isOnline || initRef.current || !load.data || !load.isFetchedAfterMount) return;
     initRef.current = true;
     const parsed = load.data.state ? parseGame(load.data.state) : null;
+    for (const mode of ["campaign", "free-play"] as const) {
+      const raw = load.data.slots?.[mode];
+      const saved = raw ? parseGame(raw) : null;
+      if (saved && !saved.tutorial) savedModesRef.current[mode] = saved;
+    }
+    if (parsed && !parsed.tutorial) savedModesRef.current[soloMode(parsed)] ??= parsed;
     void (async () => {
       // A Challenge Hub world may be ARMED for the next start (the
       // keeper arms one from chat when the player asks for a
@@ -760,12 +863,14 @@ export function App() {
       if (!world && parsed) {
         gsRef.current = parsed;
         setGs(parsed);
-        // The Challenge Hub is the front door: it pops up over the
-        // restored match, and its Resume option drops back into
-        // the match untouched (the hub pauses the sim while open).
-        // A FINISHED match restores to its end screen instead —
-        // whose Play again opens the hub.
-        if (!parsed.gameOver) setSetupOpen(true);
+        if (landing || !parsed.gameOver) setSetupOpen(true);
+        return;
+      }
+      if (landing && !world) {
+        // The dictionary needs rules to display before any match has started.
+        const preview = freshGame();
+        preview.log = [];
+        setGs(preview);
         return;
       }
       // A fresh match (no save, a save wiped by a breaking board
@@ -783,6 +888,7 @@ export function App() {
       }
       const g = freshGame(world ? world.oppLoadout : OPPONENT_LOADOUT_ID, n);
       if (world) applyWorld(g, world.id);
+
       gsRef.current = g;
       setGs(g);
       queueSave(g);
@@ -793,7 +899,7 @@ export function App() {
       if (!world) setSetupOpen(true);
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [load.data]);
+  }, [load.data, load.isFetchedAfterMount]);
 
   /* ---------- Barn Rules sync ----------
      The barn_rules table is the source of truth for the player's rules
@@ -808,13 +914,14 @@ export function App() {
     queryKey: ["barn-rules"],
     queryFn: () => api.getBarnRules({}),
     refetchInterval: 8000,
+    enabled: !isOnline,
   });
   const serverRulesRef = useRef<string | null>(null);
   const localRulesChangeAt = useRef(0);
   const reqStatusRef = useRef<Map<number, string> | null>(null);
   useEffect(() => {
     const data = rulesQuery.data;
-    if (!data) return;
+    if (isOnline || !data) return;
     if (reqStatusRef.current === null) {
       reqStatusRef.current = new Map(data.requests.map((r) => [r.id, r.status] as const));
     } else {
@@ -846,189 +953,201 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rulesQuery.data]);
 
-  /* ---------- tick loop (big overlays = auto-pause) ----------
-     Any large overlay that takes over the screen — the dictionary,
-     the Barn Rules board, the Strategies view — pauses the match
-     while it's open. gs.paused is never touched, so closing the
-     overlay restores exactly the play/pause state the player had
-     before opening it. */
-  const bigOverlayOpen = dictOpen || rulesOpen || stratOpen || setupOpen;
-  const running = !!gs && !gs.paused && !gs.gameOver && !bigOverlayOpen;
+  /* The dictionary, Strategies, Game Hub, and Match Log pause solo
+     play while open. Dismissing a panel preserves the manual pause. */
+  const bigOverlayOpen = dictOpen || matchLogOpen || stratOpen || setupOpen || displaySettingsOpen;
+  const running = !isOnline && !!gs && !gs.paused && !gs.gameOver && !bigOverlayOpen && !(gs.tutorial && tutorialPauses(tutorialStep));
   const speed = gs?.speed ?? 1;
+  const advance = (snapshot?: GameState) => {
+    let g = gsRef.current;
+    if (!g) return;
+    if (snapshot && g.tick === snapshot.tick) {
+      gsRef.current = snapshot;
+      setGs(snapshot);
+      return;
+    }
+    // Snapshot unit positions, run the tick, then turn what changed into
+    // animation: moves become glides, fresh attacks (fxT just set to 2)
+    // become projectiles / bursts with millisecond lifetimes.
+    const before = new Map<string, { r: number; c: number }>();
+    // Death watch: who's alive before the tick, so deaths can be
+    // announced with a floating badge (both sides' notable events).
+    const beforePlants = new Map<string, { side: SideId; species: PlantId; r: number; c: number; mature: boolean }>();
+    const beforeAnimals = new Map<string, { id: number; side: SideId; species: AnimalId; r: number; c: number }>();
+    for (const sideId of ["P", "E"] as SideId[]) {
+      for (const a of g.sides[sideId].animals) {
+        before.set("a" + sideId + a.id, { r: a.r, c: a.c });
+        beforeAnimals.set(sideId + a.id, { id: a.id, side: sideId, species: a.species, r: a.r, c: a.c });
+      }
+      for (const f of g.sides[sideId].farmers) before.set("f" + sideId + f.id, { r: f.r, c: f.c });
+      for (const k of Object.keys(g.sides[sideId].plants)) {
+        const p = g.sides[sideId].plants[k]!;
+        beforePlants.set(sideId + k, { side: sideId, species: p.species, r: p.r, c: p.c, mature: stageOf(p) === "mature" });
+      }
+    }
+    if (snapshot) {
+      g = snapshot;
+      gsRef.current = snapshot;
+    } else {
+      gameTick(g, notify);
+      const nextLesson = tutorialScenarioProgress(g, tutorialStepRef.current);
+      if (nextLesson !== null) moveTutorial(nextLesson);
+    }
+    {
+      // Announce deaths: the player's own losses first, then the
+      // enemy's. One badge per tick at most (it replaces itself).
+      const events: string[] = [];
+      const ownEvents: string[] = [];
+      for (const [, bp] of beforePlants) {
+        if (g.sides[bp.side].plants[key(bp.r, bp.c)]) continue;
+        const name = bp.mature ? PLANTS[bp.species].name : "plant";
+        const msg = "💀 " + (bp.side === enemySide ? "Enemy " : "") + name + " died on " + coordLabel(bp.r, bp.c);
+        (bp.side === ownSide ? ownEvents : events).push(msg);
+      }
+      for (const ba of beforeAnimals.values()) {
+        if (findAnimalById(g, ba.id)) continue;
+        const def = ANIMALS[ba.species];
+        const msg = def.icon + " " + (ba.side === enemySide ? "Enemy " : "") + def.name + " died on " + coordLabel(ba.r, ba.c);
+        (ba.side === ownSide ? ownEvents : events).push(msg);
+      }
+      const headline = ownEvents[0] ?? events[0];
+      if (headline) toastRef.current(headline);
+    }
+    {
+      const anim = animRef.current;
+      const now = performance.now();
+      const tickMs = TICK_MS / g.speed;
+      // Effect positions FAIL CLOSED. Every fx tile key is parsed
+      // strictly (parseTileKeyStrict): a malformed key resolves to
+      // nothing and the effect is skipped — the lenient parse used to
+      // default a bad key to (0,0), the board's top-left corner, and
+      // the effect then rendered (or flew in) from the corner.
+      const parseKey = parseTileKeyStrict;
+      const okTile = (r: number, c: number) =>
+        Number.isInteger(r) && Number.isInteger(c) && r >= 0 && r < ROWS && c >= 0 && c < COLS;
+      // THE ORIGIN RULE: tile (0,0) is a legal tile, so a bounds
+      // check alone can't reject an effect that wrongly resolved
+      // there. An effect may touch (0,0) only when combat genuinely
+      // involves it — a plant growing there or a unit standing there
+      // in the post-tick state. Otherwise an origin-resolved position
+      // is treated as unresolvable and skipped, whatever produced it.
+      const originLive =
+        !!g.sides.P.plants["0,0"] ||
+        !!g.sides.E.plants["0,0"] ||
+        (["P", "E"] as SideId[]).some((sd) => {
+          const ss = g.sides[sd];
+          return (
+            ss.animals.some((u) => u.r === 0 && u.c === 0) ||
+            ss.farmers.some((u) => u.r === 0 && u.c === 0)
+          );
+        });
+      const okFx = (r: number, c: number) => okTile(r, c) && ((r !== 0 || c !== 0) || originLive);
+      for (const sideId of ["P", "E"] as SideId[]) {
+        const s = g.sides[sideId];
+        for (const a of s.animals) {
+          const prev = before.get("a" + sideId + a.id);
+          if (prev && (prev.r !== a.r || prev.c !== a.c)) {
+            anim.glides.set("a" + sideId + a.id, { fromR: prev.r, fromC: prev.c, toR: a.r, toC: a.c, t0: now, dur: tickMs * 0.92 });
+          }
+          if ((a.fxT ?? 0) >= 2) {
+            // Melee attack: a burst ON each target tile (the Pig's
+            // whole trample area), plus a lunge of the attacker toward
+            // the first tile hit. NOTHING travels from the animal to
+            // the target — a traveling effect is a projectile, and
+            // projectiles belong to Pod Shooter peas only.
+            for (const tk of a.fxTiles ?? []) {
+              const t = parseKey(tk);
+              if (!t || !okFx(t.r, t.c)) continue;
+              anim.bursts.push({
+                id: anim.nextId++, r: t.r, c: t.c, t0: now,
+                dur: tickMs * (a.species === "pig" ? 0.325 : 0.24),
+                kind: a.species === "pig" ? "trample" : "bite",
+              });
+            }
+            const firstTile = (a.fxTiles ?? [])[0];
+            if (firstTile) {
+              const t = parseKey(firstTile);
+              if (t && okFx(t.r, t.c)) {
+                anim.lunges.set("a" + sideId + a.id, { toR: t.r, toC: t.c, t0: now, dur: tickMs * 0.19 });
+              }
+            }
+          }
+          if (a.flash > 0 && okFx(a.r, a.c)) {
+            // Hit this tick — by a plant shot or a farmer's pitchfork.
+            anim.bursts.push({ id: anim.nextId++, r: a.r, c: a.c, t0: now, dur: tickMs * 0.225, kind: "hit" });
+          }
+          if ((a.thornT ?? 0) >= 2 && okFx(a.r, a.c)) {
+            // Bramble thorns bit back: a spiky burst on the animal's
+            // own tile — the tile being retaliated against — visually
+            // distinct from the red "hit" star of a ranged shot.
+            anim.bursts.push({ id: anim.nextId++, r: a.r, c: a.c, t0: now, dur: tickMs * 0.24, kind: "thorns" });
+          }
+        }
+        for (const f of s.farmers) {
+          const prev = before.get("f" + sideId + f.id);
+          if (prev && (prev.r !== f.r || prev.c !== f.c)) {
+            anim.glides.set("f" + sideId + f.id, { fromR: prev.r, fromC: prev.c, toR: f.r, toC: f.c, t0: now, dur: tickMs * 0.92 });
+          }
+          if ((f.fxT ?? 0) >= 2) {
+            // Pitchfork hit: same melee treatment as an animal bite —
+            // burst on the struck tile, lunge from the farmer.
+            for (const tk of f.fxTiles ?? []) {
+              const t = parseKey(tk);
+              if (!t || !okFx(t.r, t.c)) continue;
+              anim.bursts.push({ id: anim.nextId++, r: t.r, c: t.c, t0: now, dur: tickMs * 0.24, kind: "bite" });
+            }
+            const firstTile = (f.fxTiles ?? [])[0];
+            if (firstTile) {
+              const t = parseKey(firstTile);
+              if (t && okFx(t.r, t.c)) {
+                anim.lunges.set("f" + sideId + f.id, { toR: t.r, toC: t.c, t0: now, dur: tickMs * 0.19 });
+              }
+            }
+          }
+        }
+        for (const k of Object.keys(s.plants)) {
+          const p = s.plants[k]!;
+          if ((p.fxT ?? 0) >= 2) {
+            for (const tk of p.fxTiles ?? []) {
+              const t = parseKey(tk);
+              if (!t || !okFx(t.r, t.c) || !okFx(p.r, p.c)) continue;
+              if (p.species === "pod") {
+                // Find the animal standing on the hit tile so the pea can
+                // track its glide; fall back to the tile itself.
+                const victim = g.sides[other(sideId)].animals.find((x) => x.r === t.r && x.c === t.c);
+                anim.projectiles.push({
+                  id: anim.nextId++, fromR: p.r, fromC: p.c, toR: t.r, toC: t.c,
+                  // Land the shot before the target can take its next step.
+                  t0: now, dur: tickMs * 0.65,
+                  targetKey: victim ? "a" + other(sideId) + victim.id : undefined,
+                });
+              } else {
+                anim.bursts.push({ id: anim.nextId++, r: t.r, c: t.c, t0: now, dur: tickMs * 0.24, kind: "bite" });
+              }
+            }
+          }
+        }
+      }
+    }
+    const s = selRef.current;
+    if (s.type === "plant" && !plantAt(g, s.r, s.c)) setSel({ type: "none" });
+    if (s.type === "animal" && !findAnimalById(g, s.id)) setSel({ type: "none" });
+    if (g.gameOver) setEndDismissed(false);
+    commit(g);
+  };
+  const advanceRef = useRef(advance);
+  advanceRef.current = advance;
+  const snapshot = online?.game;
+  useEffect(() => {
+    if (snapshot && snapshot !== gsRef.current) advanceRef.current(snapshot);
+  }, [snapshot]);
   useEffect(() => {
     if (!running) return;
-    const iv = setInterval(() => {
-      const g = gsRef.current;
-      if (!g) return;
-      // Snapshot unit positions, run the tick, then turn what changed into
-      // animation: moves become glides, fresh attacks (fxT just set to 2)
-      // become projectiles / bursts with millisecond lifetimes.
-      const before = new Map<string, { r: number; c: number }>();
-      // Death watch: who's alive before the tick, so deaths can be
-      // announced with a floating badge (both sides' notable events).
-      const beforePlants = new Map<string, { side: SideId; species: PlantId; r: number; c: number; mature: boolean }>();
-      const beforeAnimals = new Map<string, { id: number; side: SideId; species: AnimalId; r: number; c: number }>();
-      for (const sideId of ["P", "E"] as SideId[]) {
-        for (const a of g.sides[sideId].animals) {
-          before.set("a" + sideId + a.id, { r: a.r, c: a.c });
-          beforeAnimals.set(sideId + a.id, { id: a.id, side: sideId, species: a.species, r: a.r, c: a.c });
-        }
-        for (const f of g.sides[sideId].farmers) before.set("f" + sideId + f.id, { r: f.r, c: f.c });
-        for (const k of Object.keys(g.sides[sideId].plants)) {
-          const p = g.sides[sideId].plants[k]!;
-          beforePlants.set(sideId + k, { side: sideId, species: p.species, r: p.r, c: p.c, mature: stageOf(p) === "mature" });
-        }
-      }
-      gameTick(g, notify);
-      {
-        // Announce deaths: the player's own losses first, then the
-        // enemy's. One badge per tick at most (it replaces itself).
-        const events: string[] = [];
-        const ownEvents: string[] = [];
-        for (const [, bp] of beforePlants) {
-          if (g.sides[bp.side].plants[key(bp.r, bp.c)]) continue;
-          const name = bp.mature ? PLANTS[bp.species].name : "plant";
-          const msg = "💀 " + (bp.side === "E" ? "Enemy " : "") + name + " died on " + coordLabel(bp.r, bp.c);
-          (bp.side === "P" ? ownEvents : events).push(msg);
-        }
-        for (const ba of beforeAnimals.values()) {
-          if (findAnimalById(g, ba.id)) continue;
-          const def = ANIMALS[ba.species];
-          const msg = def.icon + " " + (ba.side === "E" ? "Enemy " : "") + def.name + " died on " + coordLabel(ba.r, ba.c);
-          (ba.side === "P" ? ownEvents : events).push(msg);
-        }
-        const headline = ownEvents[0] ?? events[0];
-        if (headline) toastRef.current(headline);
-      }
-      {
-        const anim = animRef.current;
-        const now = performance.now();
-        const tickMs = TICK_MS / g.speed;
-        // Effect positions FAIL CLOSED. Every fx tile key is parsed
-        // strictly (parseTileKeyStrict): a malformed key resolves to
-        // nothing and the effect is skipped — the lenient parse used to
-        // default a bad key to (0,0), the board's top-left corner, and
-        // the effect then rendered (or flew in) from the corner.
-        const parseKey = parseTileKeyStrict;
-        const okTile = (r: number, c: number) =>
-          Number.isInteger(r) && Number.isInteger(c) && r >= 0 && r < ROWS && c >= 0 && c < COLS;
-        // THE ORIGIN RULE: tile (0,0) is a legal tile, so a bounds
-        // check alone can't reject an effect that wrongly resolved
-        // there. An effect may touch (0,0) only when combat genuinely
-        // involves it — a plant growing there or a unit standing there
-        // in the post-tick state. Otherwise an origin-resolved position
-        // is treated as unresolvable and skipped, whatever produced it.
-        const originLive =
-          !!g.sides.P.plants["0,0"] ||
-          !!g.sides.E.plants["0,0"] ||
-          (["P", "E"] as SideId[]).some((sd) => {
-            const ss = g.sides[sd];
-            return (
-              ss.animals.some((u) => u.r === 0 && u.c === 0) ||
-              ss.farmers.some((u) => u.r === 0 && u.c === 0)
-            );
-          });
-        const okFx = (r: number, c: number) => okTile(r, c) && ((r !== 0 || c !== 0) || originLive);
-        for (const sideId of ["P", "E"] as SideId[]) {
-          const s = g.sides[sideId];
-          for (const a of s.animals) {
-            const prev = before.get("a" + sideId + a.id);
-            if (prev && (prev.r !== a.r || prev.c !== a.c)) {
-              anim.glides.set("a" + sideId + a.id, { fromR: prev.r, fromC: prev.c, toR: a.r, toC: a.c, t0: now, dur: tickMs * 0.92 });
-            }
-            if ((a.fxT ?? 0) >= 2) {
-              // Melee attack: a burst ON each target tile (the Pig's
-              // whole trample area), plus a lunge of the attacker toward
-              // the first tile hit. NOTHING travels from the animal to
-              // the target — a traveling effect is a projectile, and
-              // projectiles belong to Pod Shooter peas only.
-              for (const tk of a.fxTiles ?? []) {
-                const t = parseKey(tk);
-                if (!t || !okFx(t.r, t.c)) continue;
-                anim.bursts.push({
-                  id: anim.nextId++, r: t.r, c: t.c, t0: now,
-                  dur: a.species === "pig" ? 650 : 480,
-                  kind: a.species === "pig" ? "trample" : "bite",
-                });
-              }
-              const firstTile = (a.fxTiles ?? [])[0];
-              if (firstTile) {
-                const t = parseKey(firstTile);
-                if (t && okFx(t.r, t.c)) {
-                  anim.lunges.set("a" + sideId + a.id, { toR: t.r, toC: t.c, t0: now, dur: 380 });
-                }
-              }
-            }
-            if (a.flash > 0 && okFx(a.r, a.c)) {
-              // Hit this tick — by a plant shot or a farmer's pitchfork.
-              anim.bursts.push({ id: anim.nextId++, r: a.r, c: a.c, t0: now, dur: 450, kind: "hit" });
-            }
-            if ((a.thornT ?? 0) >= 2 && okFx(a.r, a.c)) {
-              // Bramble thorns bit back: a spiky burst on the animal's
-              // own tile — the tile being retaliated against — visually
-              // distinct from the red "hit" star of a ranged shot.
-              anim.bursts.push({ id: anim.nextId++, r: a.r, c: a.c, t0: now, dur: 480, kind: "thorns" });
-            }
-          }
-          for (const f of s.farmers) {
-            const prev = before.get("f" + sideId + f.id);
-            if (prev && (prev.r !== f.r || prev.c !== f.c)) {
-              anim.glides.set("f" + sideId + f.id, { fromR: prev.r, fromC: prev.c, toR: f.r, toC: f.c, t0: now, dur: tickMs * 0.92 });
-            }
-            if ((f.fxT ?? 0) >= 2) {
-              // Pitchfork hit: same melee treatment as an animal bite —
-              // burst on the struck tile, lunge from the farmer.
-              for (const tk of f.fxTiles ?? []) {
-                const t = parseKey(tk);
-                if (!t || !okFx(t.r, t.c)) continue;
-                anim.bursts.push({ id: anim.nextId++, r: t.r, c: t.c, t0: now, dur: 480, kind: "bite" });
-              }
-              const firstTile = (f.fxTiles ?? [])[0];
-              if (firstTile) {
-                const t = parseKey(firstTile);
-                if (t && okFx(t.r, t.c)) {
-                  anim.lunges.set("f" + sideId + f.id, { toR: t.r, toC: t.c, t0: now, dur: 380 });
-                }
-              }
-            }
-          }
-          for (const k of Object.keys(s.plants)) {
-            const p = s.plants[k]!;
-            if ((p.fxT ?? 0) >= 2) {
-              for (const tk of p.fxTiles ?? []) {
-                const t = parseKey(tk);
-                if (!t || !okFx(t.r, t.c) || !okFx(p.r, p.c)) continue;
-                if (p.species === "pod") {
-                  // Find the animal standing on the hit tile so the pea can
-                  // track its glide; fall back to the tile itself.
-                  const victim = g.sides[other(sideId)].animals.find((x) => x.r === t.r && x.c === t.c);
-                  anim.projectiles.push({
-                    id: anim.nextId++, fromR: p.r, fromC: p.c, toR: t.r, toC: t.c,
-                    // Peas fly at the game's new, slower pace: ~1.3s at
-                    // 1× — still well inside the 2s tick, so the pea
-                    // lands while its target is on the tile it was hit on.
-                    t0: now, dur: Math.min(1500, Math.max(300, 1300 / g.speed)),
-                    targetKey: victim ? "a" + other(sideId) + victim.id : undefined,
-                  });
-                } else {
-                  anim.bursts.push({ id: anim.nextId++, r: t.r, c: t.c, t0: now, dur: 480, kind: "bite" });
-                }
-              }
-            }
-          }
-        }
-      }
-      const s = selRef.current;
-      if (s.type === "plant" && !plantAt(g, s.r, s.c)) setSel({ type: "none" });
-      if (s.type === "animal" && !findAnimalById(g, s.id)) setSel({ type: "none" });
-      if (g.gameOver) setEndDismissed(false);
-      commit(g);
-    }, Math.round(TICK_MS / speed));
+    const iv = setInterval(() => advanceRef.current(), Math.round(TICK_MS / speed));
     return () => clearInterval(iv);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [running, speed]);
 
-  if (load.isError) {
+  if (!isOnline && load.isError) {
     return (
       <div className="game">
         <div className="loading">
@@ -1048,13 +1167,19 @@ export function App() {
     );
   }
 
-  const P = gs.sides.P;
-  const E = gs.sides.E;
+  const P = gs.sides[ownSide];
+  const E = gs.sides[enemySide];
+  const waterPurchaseBlocked = !waterDropFits(P) ? "Tank full"
+    : P.coins < WATER_BUY_PRICE ? `Need ${Math.ceil(WATER_BUY_PRICE - P.coins)} more coins` : null;
 
   /* ---------- player actions ---------- */
   const after = () => {
     const g = gsRef.current;
-    if (g) commit(g);
+    if (g) {
+      const nextLesson = tutorialScenarioProgress(g, tutorialStepRef.current);
+      if (nextLesson !== null) moveTutorial(nextLesson);
+      commit(g);
+    }
   };
   const doSeed = (species: PlantId) => {
     const s = selRef.current;
@@ -1066,10 +1191,16 @@ export function App() {
     // which is how duplicate unit ids shipped.
     const g = gsRef.current;
     if (!g) return;
+    if (online) {
+      setSel({ type: "none" });
+      return online.act({ kind: "seed", species, r: s.r, c: s.c });
+    }
     // Ordering a seed now goes into the ORDER QUEUE: if it reaches the
     // head and is affordable it executes on the spot (the old instant
     // behavior); otherwise it waits in line, charged only when it runs.
     if (enqueueSeedOrder(g, "P", species, s.r, s.c, notify)) {
+      if (g.tutorial) setTutorialSeedOrdered(true);
+      setSel({ type: "none" });
       const stillQueued = g.sides.P.orderQueue.some((o) => o.kind === "seed" && o.r === s.r && o.c === s.c);
       toast(
         stillQueued
@@ -1107,13 +1238,13 @@ export function App() {
       // the animal can only be GIVEN that many tiles of direction.
       const cap = ANIMALS[d.species].pathCap;
       if (d.path.length >= cap) return d;
-      if (canExtendPath(d.path, r, c)) return { ...d, path: [...d.path, key(r, c)] };
+      if (canExtendPath(ownSide, d.path, r, c)) return { ...d, path: [...d.path, key(r, c)] };
       // A diagonal landing mid-drag: lay the corner tile first, then
       // this one — two orthogonal legs, if both fit under the cap.
       const mid = bridgeTile(d.path, r, c);
       if (mid && d.path.length + 2 <= cap) {
         const withMid = [...d.path, mid];
-        if (canExtendPath(withMid, r, c)) return { ...d, path: [...withMid, key(r, c)] };
+        if (canExtendPath(ownSide, withMid, r, c)) return { ...d, path: [...withMid, key(r, c)] };
       }
       return d;
     });
@@ -1131,7 +1262,7 @@ export function App() {
     const r = Math.floor(y / pitch);
     if (r < 0 || r >= ROWS || c < 0 || c >= COLS) return null;
     if (x - c * pitch > tile + 1 || y - r * pitch > tile + 1) return null; // in the grid gap
-    return { r, c };
+    return { r: boardRow(r, ownSide), c };
   };
   const onBoardPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     const d = drawRef.current;
@@ -1140,7 +1271,7 @@ export function App() {
     if (!t || isBarnTile(t.r, t.c)) return;
     const k = key(t.r, t.c);
     const last = d.path[d.path.length - 1];
-    if (d.path.length === 0 ? canExtendPath(d.path, t.r, t.c) : k === last || canExtendPath(d.path, t.r, t.c) || bridgeTile(d.path, t.r, t.c) !== null) {
+    if (d.path.length === 0 ? canExtendPath(ownSide, d.path, t.r, t.c) : k === last || canExtendPath(ownSide, d.path, t.r, t.c) || bridgeTile(d.path, t.r, t.c) !== null) {
       if (k !== last) appendTile(t.r, t.c);
       try {
         e.currentTarget.setPointerCapture(e.pointerId);
@@ -1170,6 +1301,11 @@ export function App() {
     if (!d) return;
     const g = gsRef.current;
     if (!g) return;
+    if (online) {
+      online.act({ kind: "animal", species: d.species, path: d.path });
+      setDraw(null);
+      return;
+    }
     // Launching goes into the ORDER QUEUE with the route exactly as
     // drawn: charged only when the order reaches the head and is
     // affordable — which, with an empty queue and the coins in hand,
@@ -1180,6 +1316,7 @@ export function App() {
         path: d.path,
       }, notify)
     ) {
+      if (g.tutorial) setTutorialLaunched(true);
       toast(
         g.sides.P.animals.length > animalsBefore
           ? ANIMALS[d.species].icon + " Away it goes!"
@@ -1189,10 +1326,11 @@ export function App() {
     }
     after();
   };
-  /* ---------- order queue controls (barn panel → Queue tab) ---------- */
+  /* ---------- order queue controls ---------- */
   const doQueueMove = (index: number, dir: -1 | 1) => {
     const g = gsRef.current;
     if (!g) return;
+    if (online) return online.act({ kind: "move-order", index, dir, order: JSON.stringify(P.orderQueue[index]) });
     moveQueuedOrder(g, "P", index, dir);
     processOrderQueue(g, "P", notify); // a new head may be runnable now
     after();
@@ -1200,41 +1338,29 @@ export function App() {
   const doQueueRemove = (index: number) => {
     const g = gsRef.current;
     if (!g) return;
+    if (online) return online.act({ kind: "remove-order", index, order: JSON.stringify(P.orderQueue[index]) });
     removeQueuedOrder(g, "P", index);
     processOrderQueue(g, "P", notify); // removing a blocked head frees the line
     after();
   };
-  const doQueueClear = () => {
+  const doFarmerQueueAction = (action: Extract<MatchAction, { kind: "move-farmer-work" | "cancel-farmer-work" }> | { kind: "clear-queue" }) => {
+    if (online) return online.act(action);
     const g = gsRef.current;
     if (!g) return;
-    clearOrderQueue(g, "P");
+    const result = applyMatchAction(g, ownSide, action);
+    if (result) toast(result);
     after();
-  };
-  /* ---------- panel toggles ----------
-     The barn panel and the farmer panel behave like tabs: opening one
-     closes the other (they share the one selection), and tapping the
-     same selector again — the row chip or the board block — closes its
-     own panel. That's why those two panels carry no ✕ button: the
-     selectors ARE the toggles. */
-  const toggleBarn = (side: SideId) => {
-    setStratOpen(false);
-    setSel((s) => (s.type === "barn" && s.side === side ? { type: "none" } : { type: "barn", side }));
   };
   const toggleFarmer = (id: number) => {
     setStratOpen(false);
     setSel((s) => (s.type === "farmer" && s.id === id ? { type: "none" } : { type: "farmer", id }));
   };
   /** The Strategies view: a panel like the others — opening it closes
-   *  the barn/farmer panels, and vice versa. */
+   *  the farmer panel, and vice versa. */
   const openStrategies = () => {
+    setToolbarInspector(null);
     setSel({ type: "none" });
     setStratOpen(true);
-  };
-  const doUpgrade = (id: string) => {
-    const g = gsRef.current;
-    if (!g) return;
-    if (buyUpgrade(g, "P", id, true, notify)) toast("🔨 Done");
-    after();
   };
   /** Buy Water: ONE drop per press for 🪙 WATER_BUY_PRICE
    *  (engine-side in buyWaterDrop) — tap repeatedly for as many
@@ -1243,27 +1369,28 @@ export function App() {
   const doBuyWater = () => {
     const g = gsRef.current;
     if (!g) return;
-    if (buyWaterDrop(g, "P", true, notify)) toast("💧 +1 drop");
+    if (online) return online.act({ kind: "water" });
+    if (buyWaterDrop(g, ownSide, true, notify)) {
+      if (g.tutorialScenario && tutorialStepRef.current === 29) g.tutorialScenario.waterBought = true;
+      if (g.tutorialScenario && tutorialStepRef.current === 32) g.tutorialScenario.dropsBought = (g.tutorialScenario.dropsBought ?? 0) + 1;
+      toast("💧 +1 drop");
+    }
     after();
   };
-  /** The auto-buy toggle: when ON, a bucket fill the tank can't
-   *  cover buys its shortfall automatically (default OFF). */
-  const doToggleAutoBuy = () => {
+  const doSetAutoRepair = (on: boolean) => {
     const g = gsRef.current;
     if (!g) return;
-    setAutoBuyWater(g, "P", !g.sides.P.autoBuyWater);
+    if (online) return online.act({ kind: "set-auto-repair", on });
+    setAutoRepair(g, ownSide, on);
     after();
   };
-  /** Queue an upgrade purchase as an order: it joins the strict FIFO
-   *  queue and buys itself when it reaches the front and the coins
-   *  cover it — and while it waits unaffordable, it IS the savings
-   *  target the intent strip pools for. */
   const doQueueUpgrade = (id: string) => {
     const g = gsRef.current;
     if (!g) return;
-    if (enqueueUpgradeOrder(g, "P", id, notify)) {
+    if (online) return online.act({ kind: "queue-upgrade", id });
+    if (enqueueUpgradeOrder(g, ownSide, id, notify)) {
       const def = upgDef(id);
-      toast("📋 Queued: " + def.icon + " " + def.name.replace(/^\+/, "") + " Lv+1 — it buys when it reaches the front and the coins are there");
+      toast(`📋 ${def.name.replace(/^\+/, "")} upgrade ordered`);
     }
     after();
   };
@@ -1274,6 +1401,7 @@ export function App() {
   const doRunPlay = (playId: string, playName: string) => {
     const g = gsRef.current;
     if (!g) return;
+    if (online) return online.act({ kind: "play", id: playId });
     const res = runPlay(g, "P", playId, notify);
     if (res.queued > 0) {
       toast(
@@ -1287,15 +1415,57 @@ export function App() {
     }
     after();
   };
-  /** Open the Challenge Hub (see the hub state above): the map
-   *  starts on the Resume node while a match is in progress (the
-   *  match stays untouched behind the hub), or on the first world
-   *  when the last match is over. */
   const openSetup = () => {
-    setHubSel(gsRef.current && !gsRef.current.gameOver ? "resume" : (WORLDS[0]?.id ?? "resume"));
+    setToolbarInspector(null);
     setSetupOpen(true);
   };
-  const newGame = (loadoutId: string, worldId?: string) => {
+  const resumeMode = (mode: SoloMode) => {
+    const saved = savedModesRef.current[mode];
+    if (!saved || saved.gameOver) return;
+    gsRef.current = saved;
+    setGs({ ...saved });
+    animRef.current = freshAnim();
+    setSel({ type: "none" }); setDraw(null); setToolbarInspector(null);
+    setDictOpen(false); setStratOpen(false); setSetupOpen(false); setEndDismissed(false);
+    queueSave(saved);
+  };
+  const exitTutorial = () => {
+    const previous = preTutorialRef.current;
+    gsRef.current = previous;
+    setGs(previous ?? freshGame());
+    animRef.current = freshAnim();
+    setSel({ type: "none" }); setDraw(null); setToolbarInspector(null);
+    setDictOpen(false); setStratOpen(false); setToolbarMenu(null); setSetupOpen(true);
+  };
+  const startTutorial = () => {
+    if (!gsRef.current?.tutorial) preTutorialRef.current = gsRef.current;
+    const practice = freshGame();
+    practice.tutorial = true;
+    practice.sides.P.coins = 120;
+    // Mature, non-attacking targets leave room to learn routes safely.
+    for (const [r, c] of [[2, 2], [3, 5], [4, 1]]) {
+      practice.sides.E.plants[key(r!, c!)] = {
+        side: "E", species: "coin", r: r!, c: c!, hp: 30, maxHp: 30,
+        drops: 3, age: 100, drainT: 0, atkCd: 0, kills: 0,
+        coinT: 0, healT: 0, coinsGen: 0, lastHit: -99, flash: 0, fxTiles: [], fxT: 0,
+      };
+    }
+    setTutorialStep(0); setTutorialSeedOrdered(false); setTutorialLaunched(false);
+    gsRef.current = practice; setGs(practice); animRef.current = freshAnim();
+    setSel({ type: "none" }); setDraw(null); setDictOpen(false); setStratOpen(false);
+    setToolbarInspector(null); setToolbarMenu(null); setSetupOpen(false); setEndDismissed(false);
+  };
+  const jumpTutorial = (step: number) => {
+    const game = tutorialGameAt(step);
+    gsRef.current = game; setGs(game); animRef.current = freshAnim();
+    tutorialStepRef.current = step; setTutorialStep(step); setTutorialVisit(visit => visit + 1);
+    setTutorialSeedOrdered(step >= 5); setTutorialLaunched(step >= 16);
+    setSel(step === 4 ? { type: "tile", r: 6, c: 3 } : step === 14 ? { type: "animals" } : { type: "none" });
+    setDraw(step === 15 ? { species: "chicken", path: [] } : null);
+    setToolbarInspector(null); setToolbarMenu(null); setDictOpen(false); setStratOpen(false);
+    setSetupOpen(false); setEndDismissed(false);
+  };
+  const newGame = (loadoutId: string, worldId?: string, freePlay?: { terrain: string; headStart: string }) => {
     void (async () => {
       // The new match claims the next game number (server-side
       // counter — a wiped match's number is never reused). If the
@@ -1310,16 +1480,14 @@ export function App() {
       const world = worldId ? WORLDS_BY_ID[worldId] : undefined;
       const g = freshGame(world ? world.oppLoadout : loadoutId, n);
       if (world) applyWorld(g, world.id);
+      else if (freePlay) applyFreePlay(g, freePlay.terrain, freePlay.headStart);
       gsRef.current = g;
       animRef.current = freshAnim();
       setSel({ type: "none" });
       setDraw(null);
       setDictOpen(false);
-      setRulesOpen(false);
       setSetupOpen(false);
-      setBarnTab("animals");
-      setWaterOpen(false);
-      setPlistFarmerId(null);
+      setToolbarInspector(null);
       setEndDismissed(false);
       commit(g);
       const lo = LOADOUTS_BY_ID[g.oppLoadout];
@@ -1380,6 +1548,7 @@ export function App() {
           }
         }
         if (dr === 0 && dc === 0) continue;
+        if (ownSide === "E") dr = -dr;
         arrowMap.set(path[i]!, dr < 0 ? "▲" : dr > 0 ? "▼" : dc < 0 ? "◀" : "▶");
       }
     };
@@ -1393,21 +1562,16 @@ export function App() {
       // an enemy animal shows its name and HP (the panel guards its
       // route chips the same way) but never its path, on the board
       // or anywhere else.
-      if (a && a.side === "P") put(a.path, a.looseDir);
+      if (a && a.side === ownSide) put(a.path, a.looseDir);
     }
   }
-  const drawStartSet = draw && draw.path.length === 0 ? drawStartTiles() : new Set<string>();
+  const drawStartSet = draw && draw.path.length === 0 ? drawStartTiles(ownSide) : new Set<string>();
   const rangeSet = new Set<string>();
   if (sel.type === "plant") {
     const p = plantAt(gs, sel.r, sel.c);
-    if (p) for (const k of plantRangeTiles(p)) rangeSet.add(k);
-  }
-  // Barn selected: its DEFENSE ring lights up — the perimeter inside
-  // which the farmer is alerted and comes to fight. It's a perimeter,
-  // not an attack footprint, so it gets its own dashed-fence styling.
-  const defenseSet = new Set<string>();
-  if (sel.type === "barn") {
-    for (const k of defenseRingTiles(sel.side)) defenseSet.add(k);
+    if (p && (!isOnline || p.side === ownSide || stageOf(p) === "mature")) {
+      for (const k of plantRangeTiles(p)) rangeSet.add(k);
+    }
   }
   // Attack highlights: tiles hit by an attack in the last tick or two —
   // a single tile for a bite or a shot, the whole trample area for the pig.
@@ -1427,7 +1591,15 @@ export function App() {
   // 2026-12-05): no marker on his target tile, ever — the only
   // tell is his farmer visibly walking out with the seed bag, and
   // the planting itself is the reveal.
+  const queuedSeedAt = (r: number, c: number) => {
+    const work = farmerWorkEntries(P).find(entry => entry.kind === "seed" && entry.seed.r === r && entry.seed.c === c);
+    if (work?.kind === "seed") return { species: work.seed.species, status: work.active ? "Farmer delivering" : "Waiting for farmer", workId: work.id, orderIndex: -1 };
+    const orderIndex = P.orderQueue.findIndex(order => order.kind === "seed" && order.r === r && order.c === c);
+    const order = P.orderQueue[orderIndex];
+    return order?.kind === "seed" ? { species: order.species, status: "Waiting for purchase", workId: null, orderIndex } : null;
+  };
   const pending = new Set<string>();
+  for (const order of P.orderQueue) if (order.kind === "seed") pending.add(key(order.r, order.c));
   for (const q of P.seedQueue) pending.add(key(q.r, q.c));
   for (const f of P.farmers) if (f.seedJob) pending.add(key(f.seedJob.r, f.seedJob.c));
   // SLAM AUDIT footprint: every tile of the frontal row of any Pig
@@ -1440,17 +1612,13 @@ export function App() {
       if ((a.fxT ?? 0) > 0) for (const t of a.slamTiles ?? []) slamSet.add(t);
     }
   }
-  let alertPlant: Plant | null = null;
-  for (const k of Object.keys(P.plants)) {
-    const p = P.plants[k]!;
-    if (p.drops <= 1 || gs.tick - p.lastHit <= 4) {
-      alertPlant = p;
-      break;
-    }
-  }
-
   const farmerOnTile = (r: number, c: number): Farmer | null =>
     P.farmers.find((f) => f.r === r && f.c === c) ?? null;
+
+  const toggleTileContext = (type: "plant" | "tile", r: number, c: number) => {
+    setSel((current) => (current.type === "plant" || current.type === "tile") && current.r === r && current.c === c
+      ? { type: "none" } : { type, r, c });
+  };
 
   const onTileClick = (r: number, c: number) => {
     // While drawing a route, taps extend it instead of selecting.
@@ -1458,84 +1626,212 @@ export function App() {
       appendTile(r, c);
       return;
     }
+    if (queuedSeedAt(r, c) && !plantAt(gs, r, c)) { toggleTileContext("tile", r, c); return; }
     const f = farmerOnTile(r, c);
     if (f) {
-      toggleFarmer(f.id);
+      if (P.plants[key(r, c)]) toggleTileContext("plant", r, c);
+      else toggleFarmer(f.id);
       return;
     }
     const an = [...P.animals, ...E.animals].find((a) => a.r === r && a.c === c);
     if (an) {
-      setSel({ type: "animal", id: an.id });
+      setSel((current) => current.type === "animal" && current.id === an.id ? { type: "none" } : { type: "animal", id: an.id });
       return;
     }
     const p = plantAt(gs, r, c);
-    if (p) setSel({ type: "plant", r, c });
-    else setSel({ type: "tile", r, c });
+    toggleTileContext(p ? "plant" : "tile", r, c);
   };
 
-  // Game time is a TICK counter, never a clock: ticks don't map to real
-  // seconds (2s each at 1×, faster at higher speeds, frozen while away),
-  // so every display in the game counts ticks.
-
-  /* ---------- shared upgrade button (farmer panel, barn panel, water overlay) ----------
-     Tapping buys immediately, so the button itself shows all three
-     numbers: current value, the gain, and the value it becomes.
-     Upgrades live with their owner: the farmer's (pitchfork, speed,
-     bucket) are bought in HIS panel; the barn's (pump, tank, barn
-     health) in the barn's Upgrades tab. */
-  const upgNextText = (upgId: string): string => {
-    if (upgId === "pitchfork") return "+5 → " + (farmerDefenseDmg(P) + 5) + " dmg";
-    if (upgId === "speed") return "+25% → ×" + fmtRate(1 + 0.25 * (P.upg.speed + 1));
-    if (upgId === "pump") return "+0.015 → " + fmtRate(pumpRate(P) + 0.015) + "/tick";
-    if (upgId === "tank") return "+1 → " + (P.tankCap + 1);
-    if (upgId === "bucket") return "+1 → 💧" + (bucketCap(P) + 1);
-    if (upgId === "barnhealth") return "+50 → " + (P.barnMax + 50) + " max HP";
-    return "";
-  };
-  const upgradeBtn = (upgId: string) => {
-    const def = upgDef(upgId);
-    const lvl = P.upg[upgId as keyof Side["upg"]] ?? 0;
-    const cost = upgCost(def, lvl);
-    const next = upgNextText(upgId);
-    const cleanName = def.name.replace(/^\+/, "");
+  const upgradeBtn = (id: string) => {
+    const def = upgDef(id);
+    const name = def.name.replace(/^\+/, "");
+    const level = P.upg[id as keyof Side["upg"]] ?? 0;
+    const atMax = level >= MAX_UPGRADE_LEVEL;
+    const unpaid = P.orderQueue.filter((order) => order.kind === "upgrade" && order.upgrade === id).length;
+    const paidThrough = plannedUpgradeLevel(P, id);
+    const paid = paidThrough - level;
+    const plannedLevel = paidThrough + unpaid;
+    const cost = upgCost(def, plannedLevel);
+    const canBuyNow = P.farmers.length > 0 && P.orderQueue.length === 0 && P.coins >= cost;
+    const gain = upgGainText(id);
+    const current = id === "barnhealth" ? `${P.barnMax} HP` : upgValueText(P, id);
+    const allQueued = plannedLevel >= MAX_UPGRADE_LEVEL;
+    const label = atMax ? `${name} is at max level` : allQueued ? `${name}: all remaining levels are ordered`
+      : `${canBuyNow ? "Buy" : "Queue"} ${name} upgrade to level ${plannedLevel + 1}, ${gain}, ${cost} coins`;
+    const pending = paid + unpaid;
+    const details = `${label}. Level ${level}, current ${upgValueAt(id, level)}.` +
+      (paid ? ` ${paid} legacy paid levels.` : "") +
+      (unpaid ? ` ${unpaid} awaiting purchase.` : "");
+    const dropIcon = <span className="upgradeDrop" aria-hidden="true">💧</span>;
+    const gainNumber = gain.match(/\+[\d.]+/)?.[0] ?? "+1";
+    const compactValue = id === "pump" ? <>{fmtRate(pumpRate(P) * 60)}{dropIcon}</>
+      : id === "tank" ? <>{P.tankCap}{dropIcon}</>
+      : id === "bucket" ? <>{bucketCap(P)}{dropIcon}</>
+      : id === "barnhealth" ? P.barnMax
+      : id === "pitchfork" ? current.replace(" DMG", "") : current.replace(" tiles/s", "");
+    const compactGain = id === "pump" || id === "tank" || id === "bucket" ? <>+{dropIcon}</>
+      : id === "barnhealth" || id === "pitchfork" ? gainNumber : `+${parseFloat(gainNumber)}`;
     return (
-      <span key={upgId} className="upgPair">
-        <IconBtn
-          icon={def.icon}
-          badge={"Lv" + lvl}
-          value={upgValueText(P, upgId)}
-          value2={next}
-          price={cost}
-          disabled={P.coins < cost}
-          title={def.name + " — now: " + upgValueText(P, upgId) + " · buying gives " + next + " · 🪙 " + cost}
-          ariaLabel={def.name + " upgrade, currently " + upgValueText(P, upgId) + ", buying gives " + next + ", costs " + cost + " coins"}
-          onClick={() => doUpgrade(upgId)}
-        />
-        <button
-          type="button"
-          className="upgQueueBtn"
-          title={"Queue the " + cleanName + " upgrade as an order — it buys itself when it reaches the front of the queue and the coins cover it, and your automations save for it meanwhile"}
-          aria-label={"Queue the " + cleanName + " upgrade: it joins the order queue and buys itself at the front when the coins cover it"}
-          onClick={() => doQueueUpgrade(upgId)}
-        >
-          📋 Queue
-        </button>
-      </span>
+      <div className="upgradeItem" key={id}>
+      <button
+        type="button"
+        className={"upgradeCard" + (canBuyNow || allQueued ? "" : " waiting")}
+        data-upgrade={id}
+        disabled={allQueued}
+        title={details}
+        aria-label={details}
+        onClick={() => doQueueUpgrade(id)}
+      >
+        <span className="upgradeValue">{compactValue}</span>
+        <span className="upgradeCenter" aria-hidden="true">
+          <span className="upgradeIcon">{def.icon}</span>
+          {pending > 0 && <span className="controlBadge">📋{pending}</span>}
+        </span>
+        <span className="upgradeGain">{compactGain}</span>
+        <span className="upgradeLevel" aria-label={`Level ${level}`}><span className="upgradeLevelPrefix" aria-hidden="true">LVL</span> {level}</span>
+        <span className="upgradeCost">{atMax ? "Max" : allQueued ? "Ordered" : <><Coin /> {cost}</>}</span>
+      </button>
+      <span className="upgradeCaption">{{ pump: "Pump", tank: "Tank", barnhealth: "Barn HP", pitchfork: "Pitchfork", speed: "Speed", bucket: "Bucket" }[id] ?? name}</span>
+      </div>
     );
   };
 
-  /* ---------- a farmer's equipped tool (icon + words) ----------
-     He always carries his pitchfork and his bucket; the badge shows
-     what the current job has in hand: seed satchel on a seed run,
-     bucket on a water run (or whenever he's carrying drops), hammer
-     while repairing, pitchfork while defending. The board draws the
-     same tool as a badge underneath his sprite. */
-  const farmerTool = (f: Farmer): { icon: string; label: string } => {
-    if (f.state === "repair") return { icon: "🔨", label: "repair hammer" };
-    if (f.state === "defend") return { icon: "🔱", label: "pitchfork" };
-    if (f.state === "seed") return { icon: "🫘", label: "seed satchel" };
-    if (f.state === "water" || f.bucketDrops > 0) return { icon: "🪣", label: "water bucket" };
-    return { icon: "✋", label: "no tool in hand" };
+  const farmerStatus = (f: Farmer) => {
+    const head = f.tasks[0];
+    const plant = head?.kind === "plant" ? gs.sides[f.side].plants[head.key] : undefined;
+    if (farmerTaskIsActive(f, 0, gs.sides[f.side].seedQueue[0]) && plant && f.bucketDrops > 0 && plant.drops >= 3 && dist(f, plant) <= 1) {
+      return "Waiting";
+    }
+    return {
+      idle: "At barn",
+      fill: "Filling bucket",
+      seed: "Seeding",
+      water: "Watering",
+      repair: "Repairing",
+      "fence-repair": "Fixing fence",
+      upgrade: "Upgrading",
+      defend: "Defending",
+      home: "Returning",
+    }[f.state];
+  };
+
+  const repairStatus = (f: Farmer) => {
+    const head = f.tasks[0];
+    const active = f.state === "repair" && head?.kind === "repair";
+    const total = f.tasks.filter((task) => task.kind === "repair").length;
+    const queued = total - Number(active);
+    const started = active && head.started === true;
+    const progress = started ? Math.min(f.repairT, REPAIR_TICKS_PER_UNIT) : 0;
+    const waitingForCoin = active && !started && P.coins < 1;
+    return { active, queued, progress, waitingForCoin };
+  };
+  const workEntries = farmerWorkEntries(P);
+  const farmerWork = (() => {
+    type Row = { id: string; icon: string; label: string; status: string; active: boolean; paid?: number };
+    const active: Row[] = [];
+    const waiting = new Map<string, Row>();
+    P.farmers.forEach((farmer) => {
+      const head = farmer.tasks[0];
+      const plantTarget = head?.kind === "plant" ? P.plants[head.key] : undefined;
+      const repair = repairStatus(farmer);
+      const activeTask = farmerTaskIsActive(farmer, 0, P.seedQueue[0]);
+      if (farmer.seedJob) active.push(seedRow(farmer.seedJob, true));
+      if (farmer.state === "water" && !(plantTarget && activeTask)) {
+        const target = farmer.route.slice(farmer.routeIdx)
+          .map((tile) => P.plants[tile]).find((plant) => plant && plant.drops < 3);
+        if (target) {
+          active.push({
+            id: `route-${farmer.id}`, icon: "💧", label: `Water ${PLANTS[target.species].name} · ${coordLabel(target.r, target.c)}`,
+            status: "Watering route", active: true,
+          });
+        }
+      }
+      farmer.tasks.forEach((task, index) => {
+        const id = farmerTaskId(farmer, task, index);
+        const working = index === 0 && activeTask;
+        let row: Row;
+        if (task.kind === "fence-repair") {
+          const tile = parseTileKeyStrict(task.key);
+          row = { id, icon: "🔨", label: `Repair fence${tile ? " · " + coordLabel(tile.r, tile.c) : ""}`, active: working,
+            status: working ? P.coins < 1 ? "Needs 1 coin" : "Travel + 1s · +10 HP" : "Queued · 1 coin · +10 HP" };
+        } else if (task.kind === "repair") {
+          row = {
+            id, icon: "🔨", label: "Repair barn", active: working,
+            status: working
+              ? repair.waitingForCoin ? "Needs 1 coin to start" : `Repairing · ${repair.progress}/${REPAIR_TICKS_PER_UNIT}s`
+              : "Queued",
+          };
+        } else if (task.kind === "upgrade") {
+          const def = upgDef(task.upgrade);
+          const { level, cost } = farmerUpgradePayment(P, task);
+          const returning = farmer.state === "home" && index === 0 && !seedPrecedesFarmerTask(P.seedQueue[0], task);
+          const remaining = UPGRADE_TICKS_PER_LEVEL - task.progress;
+          row = {
+            id, icon: def.icon, label: `Install ${def.name.replace(/^\+/, "")} · Lv ${level}`, active: working, paid: cost,
+            status: working ? `Installing · ${task.progress}/${UPGRADE_TICKS_PER_LEVEL}s`
+              : returning ? `Returning to barn · ${remaining}s left to install`
+                : `Paid · queued · ${remaining}s to install`,
+          };
+        } else {
+          const target = P.plants[task.key];
+          const remaining = target ? Math.max(0, 3 - target.drops) : 0;
+          row = {
+            id, icon: "💧", label: target ? `Water ${PLANTS[target.species].name} · ${coordLabel(target.r, target.c)}` : "Water plant", active: working,
+            status: target ? `${working ? farmerStatus(farmer) : "Queued"}${remaining ? ` · ${remaining}s to water` : ""}` : "Target gone",
+          };
+        }
+        if (working) active.push(row);
+        else waiting.set(row.id, row);
+      });
+    });
+    function seedRow(seed: SeedJob, active: boolean): Row {
+      const farmer = P.farmers.find((current) => active && current.seedJob === seed);
+      // Pending trips start at the barn. A blocked route can add detour time.
+      const from = farmer ?? barnDoor(ownSide);
+      const seconds = 1 + Math.ceil(Math.max(0, dist(from, seed) - 1) * farmerTicksPerTile(P));
+      return {
+        id: seedWorkId(seed), icon: PLANTS[seed.species].icon,
+        label: `Plant ${PLANTS[seed.species].name} · ${coordLabel(seed.r, seed.c)}`,
+        status: `${active ? "Planting" : "Paid · queued"} · ~${seconds}s`, active,
+      };
+    }
+    for (const seed of P.seedQueue) {
+      const row = seedRow(seed, false);
+      waiting.set(row.id, row);
+    }
+    return [...active, ...workEntries.flatMap(({ id }) => {
+      const row = waiting.get(id);
+      return row ? [row] : [];
+    })];
+  })();
+  const queueCount = P.orderQueue.length + farmerWork.length;
+
+  const repairButton = (f: Farmer) => {
+    const { active, queued, progress, waitingForCoin } = repairStatus(f);
+    const fullHealth = P.barnHP >= P.barnMax;
+    return (
+      <button
+        type="button"
+        className={"repairControl" + (active ? " working" : "")}
+        disabled={fullHealth}
+        title={fullHealth ? "Barn at full health" : `Queue repair · +${REPAIR_HP_PER_UNIT} HP · ${REPAIR_TICKS_PER_UNIT}s · 1 coin when work starts`}
+        aria-label={`Queue repair, +${REPAIR_HP_PER_UNIT} HP in ${REPAIR_TICKS_PER_UNIT} seconds for 1 coin, ${queued} queued${fullHealth ? ", barn at full health" : waitingForCoin ? ", needs 1 coin to start" : active ? `, ${progress} seconds complete` : ""}`}
+        onClick={() => {
+          const g = gsRef.current;
+          if (!g) return;
+          if (online) return online.act({ kind: "repair", farmerId: f.id });
+          if (queueRepairUnit(g, ownSide, f.id)) {
+            if (g.tutorialScenario && tutorialStepRef.current === 24) g.tutorialScenario.repairOrdered = true;
+            toast("Repair queued");
+          }
+          after();
+        }}
+      >
+        <span className="repairIcon" aria-hidden="true">🔨</span>
+        <span><Coin /> 1</span>
+        {queued > 0 && <span className="controlBadge" aria-hidden="true">{queued}</span>}
+      </button>
+    );
   };
 
   /* ---------- context row ---------- */
@@ -1543,47 +1839,23 @@ export function App() {
     if (draw) {
       const def = ANIMALS[draw.species];
       const cost = def.cost;
-      const left = def.pathCap - draw.path.length;
+      const canLaunch = P.orderQueue.length === 0 && P.coins >= cost;
       return (
-        <>
-          <span className="ctxTitle">
-            {def.icon} {def.name} · {draw.path.length}/{def.pathCap} tiles · {left} left · 🪙 {cost}
-            {draw.path.length === 0 ? " · start on a glowing tile" : left === 0 ? " · route full — it goes loose after this" : ""}
-          </span>
-          <button
-            type="button"
-            className="dictTab"
-            disabled={!draw.path.length}
-            aria-label="Undo last route tile"
-            onClick={() => updateDraw((d) => ({ ...d, path: d.path.slice(0, -1) }))}
-          >
-            ↩️ Undo
+        <div className="routeControls" aria-label="Animal route">
+          <span className="routeCount" title={def.name + " route"}>{def.icon} {draw.path.length}/{def.pathCap}</span>
+          <button type="button" className="toolIcon" title="Undo" aria-label="Undo last route tile" disabled={!draw.path.length}
+            onClick={() => updateDraw((d) => ({ ...d, path: d.path.slice(0, -1) }))}>↶</button>
+          <button type="button" className="toolIcon" title="Clear" aria-label="Clear the whole route" disabled={!draw.path.length}
+            onClick={() => updateDraw((d) => ({ ...d, path: [] }))}>⌫</button>
+          <button type="button" className="toolIcon" title="Cancel" aria-label="Cancel route and animal" onClick={() => {
+            setDraw(null);
+            setSel({ type: "animals" });
+          }}>×</button>
+          <button type="button" className="routeLaunch" onClick={doLaunch}
+            aria-label={`${canLaunch ? "Launch" : "Queue"} ${def.name} for ${cost} coins`}>
+            {canLaunch ? "Launch" : "Queue"} <Coin /> {cost}
           </button>
-          <button
-            type="button"
-            className="dictTab"
-            disabled={!draw.path.length}
-            aria-label="Clear the whole route"
-            onClick={() => updateDraw((d) => ({ ...d, path: [] }))}
-          >
-            🗑️ Clear
-          </button>
-          <button type="button" className="dictTab" aria-label="Cancel route and animal" onClick={() => setDraw(null)}>
-            ✕ Cancel
-          </button>
-          <button
-            type="button"
-            className="dictTab active"
-            aria-label={
-              P.orderQueue.length === 0 && P.coins >= cost
-                ? "Launch " + def.name + " for " + cost + " coins"
-                : "Queue " + def.name + " for " + cost + " coins — it launches when it reaches the front of the queue and you can afford it"
-            }
-            onClick={doLaunch}
-          >
-            {P.orderQueue.length === 0 && P.coins >= cost ? "🚀 Launch · 🪙 " + cost : "📋 Queue · 🪙 " + cost}
-          </button>
-        </>
+        </div>
       );
     }
     if (sel.type === "none") return null;
@@ -1593,8 +1865,8 @@ export function App() {
       const def = ANIMALS[a.species];
       // Compact stat chips only — behavior explanations (retaliation
       // and the rest) live in the Dictionary's Animals tab.
-      const chips: string[] = [];
-      if (a.side === "P") {
+      const chips = [`⚔️ ${def.aoe ? "Slam" : "Attack"} every ${ATTACK_PERIOD}s`];
+      if (a.side === ownSide) {
         if (a.path.length > 0) chips.push("🗺️ " + a.path.length + " left");
         if (a.retaliateKey) chips.push("⚔️ retaliating");
       }
@@ -1604,70 +1876,65 @@ export function App() {
             <b>
               {def.icon} {def.name}
             </b>{" "}
-            · {a.side === "P" ? "yours" : "enemy"} · HP {Math.max(0, Math.ceil(a.hp))}/{a.maxHp}
-            {chips.length > 0 && (
-              <>
-                <br />
-                {chips.join(" · ")}
-              </>
-            )}
+            · {a.side === ownSide ? "yours" : "enemy"} · HP {Math.max(0, Math.ceil(a.hp))}/{a.maxHp}
+            <br />
+            {chips.join(" · ")}
           </span>
           <span style={{ flex: 1 }} />
-          <IconBtn icon="✕" className="ctxClose" title="Close" ariaLabel="Close" onClick={() => setSel({ type: "none" })} />
         </>
       );
     }
-    if (sel.type === "tile") {
-      const pend =
-        P.seedQueue.some((q) => q.r === sel.r && q.c === sel.c) ||
-        P.farmers.some((f) => f.seedJob && f.seedJob.r === sel.r && f.seedJob.c === sel.c);
-      const queuedHere = P.orderQueue.some((o) => o.kind === "seed" && o.r === sel.r && o.c === sel.c);
-      const tTerr = terrainAt(gs, sel.r, sel.c);
+    if (sel.type === "tile" && !plantAt(gs, sel.r, sel.c)) {
+      const queuedSeed = queuedSeedAt(sel.r, sel.c);
+      if (queuedSeed) {
+        const def = PLANTS[queuedSeed.species];
+        return <>
+          <span className="ctxInfo ctxPlantInfo">
+            <span className="ctxPlantLine"><b>{def.icon} {def.name} seed</b><span>{coordLabel(sel.r, sel.c)} · yours</span></span>
+            <span className="ctxPlantLine"><Coin />{def.cost}<span>Not planted · {queuedSeed.status}</span></span>
+          </span>
+          <div className="ctxPlantActions">
+            <IconBtn icon="🗑️" title="Cancel seed order" ariaLabel={`Cancel seed at ${coordLabel(sel.r, sel.c)}`} onClick={() => {
+              const current = queuedSeedAt(sel.r, sel.c);
+              if (!current) return;
+              if (current.workId) doFarmerQueueAction({ kind: "cancel-farmer-work", id: current.workId });
+              else doQueueRemove(current.orderIndex);
+              setSel({ type: "none" });
+            }} />
+          </div>
+        </>;
+      }
       if (gateStandingAt(gs, sel.r, sel.c)) {
         // A standing gate section: no seed buttons — the tile is
         // occupied ground until an animal chews through it.
         return (
           <>
             <span className="ctxInfo">
-              <b>🚧 White picket gate</b> · {coordLabel(sel.r, sel.c)} · HP {gateHpAt(gs, sel.r, sel.c)}/{gateLayout(gs)?.hp ?? GATE_MAX_HP}
-              <br />
-              🐾 animals chew through · 🧑‍🌾 farmers walk around · 🌱 no planting while it stands
+              <b>Gate {coordLabel(sel.r, sel.c)}</b> · {gateHpAt(gs, sel.r, sel.c)}/{gateLayout(gs)?.hp ?? GATE_MAX_HP} HP
             </span>
             <span style={{ flex: 1 }} />
-            <IconBtn icon="✕" className="ctxClose" title="Close" ariaLabel="Close" onClick={() => setSel({ type: "none" })} />
+            <button type="button" className="iconbtn gateRepairBtn" disabled={!P.farmers.length || gateHpAt(gs, sel.r, sel.c) >= (gateLayout(gs)?.hp ?? GATE_MAX_HP)}
+              title="Queue fence repair: +10 HP, 1 coin, 1 second. Click again to queue more."
+              aria-label={`Repair fence ${coordLabel(sel.r, sel.c)}: +10 HP for 1 coin in 1 second`}
+              onClick={() => {
+                const g = gsRef.current; const farmer = P.farmers[0];
+                if (!g || !farmer) return;
+                if (online) return online.act({ kind: "repair-fence", farmerId: farmer.id, r: sel.r, c: sel.c });
+                if (queueFenceRepair(g, ownSide, farmer.id, sel.r, sel.c)) toast("Fence repair queued · +10 HP · 1 coin");
+                after();
+              }}><span aria-hidden="true">🔨</span><span className="gateRepairCost"><Coin />1</span></button>
           </>
         );
       }
-      return (
-        <>
-          <span className="ctxTitle">
-            {coordLabel(sel.r, sel.c)}
-            {pend ? " · 🫘 seed on its way" : queuedHere ? " · 📋 in queue" : ""}
-            {" · "}
-            {tTerr === "fertile" ? "🌱 Fertile ×1.3" : tTerr === "arid" ? "🏜️ Arid ×0.7" : "🌿 Grass ×1"}
-          </span>
-          {PLANT_IDS.map((sp) => (
-            <IconBtn
-              key={sp}
-              icon={PLANTS[sp].icon}
-              disabled={pend || queuedHere}
-              title={PLANTS[sp].name + " — 🪙 " + PLANTS[sp].cost + (P.coins >= PLANTS[sp].cost ? "" : " (queues until you can afford it)")}
-              ariaLabel={"Order " + PLANTS[sp].name + " seed, " + PLANTS[sp].cost + " coins"}
-              onClick={() => doSeed(sp)}
-            />
-          ))}
-          <span style={{ flex: 1 }} />
-          <IconBtn icon="✕" className="ctxClose" title="Close" ariaLabel="Close" onClick={() => setSel({ type: "none" })} />
-        </>
-      );
+      return null;
     }
-    if (sel.type === "plant") {
+    if (sel.type === "plant" || sel.type === "tile") {
       const p = plantAt(gs, sel.r, sel.c);
       if (!p) return null;
       const def = PLANTS[p.species];
       const st = stageOf(p);
       let shownName: string;
-      if (p.side === "P") {
+      if (p.side === ownSide) {
         shownName = def.icon + " " + def.name + (st === "mature" ? "" : " (" + st + ")");
       } else if (st !== "mature") {
         // An enemy plant leaks NOTHING while it grows — no species, no
@@ -1676,343 +1943,151 @@ export function App() {
       } else {
         shownName = def.icon + " " + def.name;
       }
-      const showCoinRate = p.species === "coin" && (p.side === "P" || st === "mature");
-      const eff = effOf(p);
+      const showPayout = p.species === "coin" && st === "mature";
+      const payoutElapsed = Math.max(0, Math.min(COIN_TICKS, p.coinT || 0));
       const pTerr = terrainAt(gs, p.r, p.c);
-      const pMult = TERRAIN_MULT[pTerr];
+      const soilMultiplier = pTerr;
+      const payoutSeconds = Math.max(1, Math.ceil((1 - payoutElapsed / COIN_TICKS) * plantCoinInterval(p, soilMultiplier) - 1e-9));
+      const payoutLabel = `Next 1-coin payout in ${payoutSeconds} game ${payoutSeconds === 1 ? "second" : "seconds"} at current water and soil`;
+      const tile = key(p.r, p.c);
+      const farmer = P.farmers[0];
+      const waterQueued = P.farmers.some((candidate) => candidate.tasks.some((task) => task.kind === "plant" && task.key === tile));
+      const waterBlocked = p.wateringOff ? "Watering is turned off" : p.drops >= 3 ? "Plant already has 3 drops"
+        : waterQueued ? "Watering already queued" : !farmer ? "No farmer available" : null;
       return (
         <>
-          <span className="ctxInfo">
-            <b>{shownName}</b> · {coordLabel(p.r, p.c)} · {p.side === "P" ? "yours" : "enemy"}
-            <br />
-            <DropPips n={p.drops} /> · HP {Math.max(0, Math.ceil(p.hp))}/{p.maxHp} · ☠️ {p.kills} ·{" "}
-            {st === "mature" ? "mature" : "~" + Math.max(0, Math.ceil((75 - p.age) / terrainGrowthAt(gs, p.r, p.c))) + " ticks"}
-            {p.hp < p.maxHp && p.drops >= 3 ? " · 💚 healing" : ""}
-            <br />
-            {pTerr === "fertile" ? "🌱 Fertile ×1.3" : pTerr === "arid" ? "🏜️ Arid ×0.7" : "🌿 Grass ×1"}
-            {showCoinRate && (
-              <>
-                {" · "}🪙 +1 / {Math.round(COIN_TICKS / Math.max(0.01, eff * pMult))} ticks · {Math.round(eff * 100)}% eff
-                {p.side === "P" && st === "mature" ? " · 🪙 " + Math.floor(p.coinsGen ?? 0) + " made" : ""}
-              </>
-            )}
+          <span className="ctxInfo ctxPlantInfo">
+            <span className="ctxPlantLine">
+              <b>{shownName}</b><span>{coordLabel(p.r, p.c)} · {p.side === ownSide ? "yours" : "enemy"}</span>
+              <span title={TERRAIN_NAME[pTerr]}>{pTerr === "fertile" ? `🌱≈${fmtRate(soilPowerApprox(pTerr))}×` : pTerr === "arid" ? `🏜️≈${fmtRate(soilPowerApprox(pTerr))}×` : "🌿"}</span>
+            </span>
+            <span className="ctxPlantLine">
+              <DropPips n={p.drops} wateringOff={p.wateringOff} /><span>HP {Math.max(0, Math.ceil(p.hp))}/{p.maxHp}</span>
+              {p.kills > 0 && <span title="Kills">☠️{p.kills}</span>}
+              {st !== "mature" && <span>~{Math.max(0, Math.ceil((MATURE_AGE - p.age) / terrainGrowthAt(gs, p.r, p.c)))}s</span>}
+              {p.hp < p.maxHp && p.drops >= 3 && <span title="Healing">💚</span>}
+              {showPayout && <span className="plantPayout" role="img" aria-label={payoutLabel} title={payoutLabel}>
+                <ProgressRing frac={payoutElapsed / COIN_TICKS} tone="coin"><Coin /></ProgressRing>{payoutSeconds}s
+              </span>}
+              {st === "mature" && def.thorns > 0 && <span title="Thorns retaliate for each Bramble bitten">🌵 Thorns</span>}
+              {st === "mature" && def.dmg > 0 && <span title={`Damage per hit · attacks every ${ATTACK_PERIOD}s`}>⚔️{plantAttackDamage(p, soilMultiplier)}/{ATTACK_PERIOD}s</span>}
+            </span>
           </span>
-          <span style={{ flex: 1 }} />
-          <IconBtn icon="✕" className="ctxClose" title="Close" ariaLabel="Close" onClick={() => setSel({ type: "none" })} />
+          <div className="ctxPlantActions">
+            {p.side === ownSide && (
+              <button type="button" className="iconbtn ctxWater" disabled={waterBlocked !== null}
+                title={waterBlocked ?? "Queue watering"}
+                aria-label={`Water ${coordLabel(p.r, p.c)}${waterBlocked ? " · " + waterBlocked : ""}`}
+                onClick={() => {
+                  const g = gsRef.current;
+                  if (!g || !farmer) return;
+                  const current = g.sides[ownSide].plants[tile];
+                  if (!current || current.drops >= 3) return;
+                  if (online) return online.act({ kind: "water-plant", farmerId: farmer.id, r: p.r, c: p.c });
+                  if (injectPlantTask(g, ownSide, farmer.id, p.r, p.c)) toast("Watering queued for " + coordLabel(p.r, p.c));
+                  after();
+                }}>
+                <span aria-hidden="true">💧</span>
+              </button>
+            )}
+            {p.side === ownSide && <button type="button" className="iconbtn" aria-pressed={!!p.wateringOff}
+              title={p.wateringOff ? "Resume watering" : "Stop watering and let this plant die"}
+              aria-label={p.wateringOff ? `Resume watering ${coordLabel(p.r, p.c)}` : `Stop watering ${coordLabel(p.r, p.c)}`}
+              onClick={() => {
+                const action: MatchAction = { kind: "set-plant-watering", r: p.r, c: p.c, enabled: !!p.wateringOff };
+                if (online) return online.act(action);
+                const g = gsRef.current; if (!g) return;
+                toast(applyMatchAction(g, ownSide, action)); after();
+              }}>☠️</button>}
+          </div>
         </>
       );
     }
-    if (sel.type === "barn") {
-      if (sel.side === "E") {
-        return (
-          <>
-            <span className="ctxInfo">
-              <b>🛖 Enemy Barn</b> · HP {Math.max(0, E.barnHP)} · 🧑‍🌾 {E.farmers.length} · watering{" "}
-              {policyDef(E.rules.watering).icon}
-            </span>
-          </>
-        );
-      }
+    if (sel.type === "upgrades") {
       return (
-        <>
-          <div className="barnTabs" role="tablist" aria-label="Barn sections">
-            {(
-              [
-                ["animals", "🐾 Animals"],
-                ["upgrades", "🔨 Upgrades"],
-                ["farmer", "🧑‍🌾 Farmer"],
-                ["queue", "📋 Queue" + (P.orderQueue.length ? " (" + P.orderQueue.length + ")" : "")],
-              ] as const
-            ).map(([id, label]) => (
-              <button
-                key={id}
-                type="button"
-                role="tab"
-                aria-selected={barnTab === id}
-                className={"dictTab" + (barnTab === id ? " active" : "")}
-                onClick={() => setBarnTab(id)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-          {barnTab === "animals" && (
-            <>
-              <span className="ctxTitle">🐾 Send an animal · 🪙 on each button</span>
-              {ANIMAL_IDS.map((sp) => (
-                <IconBtn
-                  key={sp}
-                  icon={ANIMALS[sp].icon}
-                  price={ANIMALS[sp].cost}
-                  title={ANIMALS[sp].name + " — 🪙 " + ANIMALS[sp].cost}
-                  ariaLabel={"Send " + ANIMALS[sp].name + ", " + ANIMALS[sp].cost + " coins"}
-                  onClick={() => doAnimal(sp)}
-                />
-              ))}
-            </>
-          )}
-          <span className="ctxInfo">🛡️ Ring on board = defense ring</span>
-          {barnTab === "upgrades" && (
-            <>
-              <span className="ctxTitle">🔨 Barn upgrades · 🪙 on each button</span>
-              {BARN_UPGRADE_IDS.map((id) => upgradeBtn(id))}
-            </>
-          )}
-          {barnTab === "farmer" && (
-            <>
-              <span className="ctxTitle">🧑‍🌾 Farmer · tap row to select</span>
-              {P.farmers.map((f) => {
-                const tool = farmerTool(f);
-                const stateTxt =
-                  f.state === "idle"
-                    ? "at the barn"
-                    : f.state === "seed"
-                      ? "carrying a seed out"
-                      : f.state === "water"
-                        ? "out watering"
-                        : f.state === "repair"
-                          ? "repairing · +" + REPAIR_HP_PER_UNIT + " HP · 🪙 1"
-                          : f.state === "defend"
-                            ? "defending the barn"
-                            : "heading home";
+        <div className="dockUpgradeList">
+          <section aria-labelledby={toolbarId + "-barn-heading"}>
+            <h2 id={toolbarId + "-barn-heading"}>Barn upgrades</h2>
+            <div className="upgradeGroup">{BARN_UPGRADE_IDS.map(upgradeBtn)}</div>
+          </section>
+          <section aria-labelledby={toolbarId + "-farmer-heading"}>
+            <h2 id={toolbarId + "-farmer-heading"}>Farmer upgrades</h2>
+            <div className="upgradeGroup">{FARMER_UPGRADE_IDS.map(upgradeBtn)}</div>
+          </section>
+        </div>
+      );
+    }
+    if (sel.type === "queue") {
+      const queuedWork = workEntries.filter(({ active }) => !active);
+      const canMove = (index: number, direction: -1 | 1) => canSwapFarmerWork(queuedWork[index], queuedWork[index + direction]);
+      return (
+        <div className="orderPanel" aria-label="Order queue">
+          <section className="orderGroup" aria-label="Jobs and purchases" tabIndex={queueCount > 0 ? 0 : undefined}>
+              {queueCount === 0 && <span className="ctxInfo">Queue empty</span>}
+              {farmerWork.map(({ id, icon, label, status, active, paid }, rowIndex) => {
+                const entry = workEntries.find((work) => work.id === id);
+                const index = queuedWork.findIndex((work) => work.id === id);
                 return (
-                  <button
-                    key={f.id}
-                    type="button"
-                    className="plistRow"
-                    aria-label={"Select your farmer, " + stateTxt + ", carrying " + tool.label}
-                    onClick={() => toggleFarmer(f.id)}
-                  >
-                    <span className="pi">🧑‍🌾</span>
-                    <span className="pc">Farmer</span>
-                    <span>
-                      {stateTxt} · {tool.icon} {tool.label}
-                    </span>
-                    <span className="pd">
-                      <DropPips n={f.bucketDrops} total={bucketCap(P)} />
-                    </span>
-                  </button>
+                <div key={id} className={"queueRow" + (active ? " head" : "")}>
+                  <span className="qNum" aria-hidden="true">{rowIndex + 1} {icon}</span>
+                  <span className="qDesc">
+                    {label}
+                    <br />
+                    <span className="qWait">{paid !== undefined && <span className="qPaid">Paid <Coin /> {paid} · </span>}{paid === undefined ? status : status.replace(/^Paid · /, "")}</span>
+                  </span>
+                  {entry && <div className="qActions">
+                    <button type="button" className="qBtn" disabled={!canMove(index, -1)}
+                      aria-label={`Move ${label} up`} onClick={() => doFarmerQueueAction({ kind: "move-farmer-work", id, dir: -1 })}>↑</button>
+                    <button type="button" className="qBtn" disabled={!canMove(index, 1)}
+                      aria-label={`Move ${label} down`} onClick={() => doFarmerQueueAction({ kind: "move-farmer-work", id, dir: 1 })}>↓</button>
+                    <button type="button" className="qBtn"
+                      title={paid === undefined ? undefined : "Cancel this and higher queued levels of this upgrade"}
+                      aria-label={`Cancel ${label}`} onClick={() => doFarmerQueueAction({ kind: "cancel-farmer-work", id })}>×</button>
+                  </div>}
+                </div>
                 );
               })}
-              <span className="ctxInfo">
-                🔱 <b>{farmerDefenseDmg(P)}</b> dmg · 👢 <b>×{fmtRate(1 + 0.25 * P.upg.speed)}</b> · 🪣{" "}
-                <b>{bucketCap(P)}</b> drops/trip
-              </span>
-              {(() => {
-                const queuedRepairs = P.farmers.reduce(
-                  (n, f) => n + f.tasks.filter((t) => t.kind === "repair").length,
-                  0,
-                );
-                return (
-                  <button
-                    type="button"
-                    className="plistRow"
-                    aria-label={
-                      "Queue a repair unit: restore " + REPAIR_HP_PER_UNIT + " barn HP for 1 coin, charged when the work is done" +
-                      (queuedRepairs > 0 ? ". " + queuedRepairs + " repair units already queued" : "")
-                    }
-                    onClick={() => {
-                      const g = gsRef.current;
-                      if (!g) return;
-                      const farmer = g.sides.P.farmers[0];
-                      if (!farmer) return;
-                      queueRepairUnit(g, "P", farmer.id);
-                      toast("🔨 Repair unit queued (+" + REPAIR_HP_PER_UNIT + " HP · 🪙 1 when done)");
-                      after();
-                    }}
-                  >
-                    <span className="pi">🔨</span>
-                    <span className="pc">Queue repair</span>
-                    <span>
-                      +{REPAIR_HP_PER_UNIT} HP · 🪙 1 when done
-                      {queuedRepairs > 0 ? " · ×" + queuedRepairs + " queued" : ""}
-                    </span>
-                    <span className="pd">tap = 1 unit</span>
-                  </button>
-                );
-              })()}
-            </>
-          )}
-          {barnTab === "queue" && (
-            <>
-              <span className="ctxTitle">📋 Order queue · strict order · charged when an order runs</span>
-              {(() => {
-                const tgt = queuedUpgradeTarget(gs);
-                if (tgt && P.coins < tgt.cost) {
-                  return (
-                    <span className="ctxInfo">
-                      🎯 Pooling for {tgt.def.icon} {tgt.def.name.replace(/^\+/, "")} · 🪙 {Math.floor(P.coins)}/{tgt.cost}
-                    </span>
-                  );
-                }
-                return null;
-              })()}
-              {P.orderQueue.length === 0 && <span className="ctxInfo">Queue empty</span>}
               {P.orderQueue.map((o, i) => {
                 const head = i === 0;
-                const reason = head ? orderBlockReason(gs, "P", o) : null;
+                const reason = head ? orderBlockReason(gs, ownSide, o) : null;
+                const label = describeOrder(o, P);
+                const cost = orderCost(o, P);
                 return (
                   <div key={i} className={"queueRow" + (head ? " head" : "")}>
-                    <span className="qNum">{i + 1}</span>
+                    <span className="qNum">{farmerWork.length + i + 1}</span>
                     <span className="qDesc">
-                      {describeOrder(o, P)} · 🪙 {orderCost(o, P)}
-                      {head &&
-                        (reason ? (
-                          <>
-                            <br />
-                            <span className="qWait">⏳ {reason}</span>
-                          </>
-                        ) : (
-                          <>
-                            <br />
-                            <span className="qWait">▶ ready — runs on the next tick</span>
-                          </>
-                        ))}
+                      {label} · <Coin /> {cost}
+                      <br />
+                      <span className="qWait">
+                        {head && reason ? `To buy · ${reason}` : "To buy"}
+                      </span>
                     </span>
-                    <button
-                      type="button"
-                      className="qBtn"
-                      disabled={i === 0}
-                      aria-label={"Move order " + (i + 1) + " (" + describeOrder(o, P) + ") up"}
-                      onClick={() => doQueueMove(i, -1)}
-                    >
-                      ▲
-                    </button>
-                    <button
-                      type="button"
-                      className="qBtn"
-                      aria-label={"Remove order " + (i + 1) + " (" + describeOrder(o, P) + ") from the queue"}
-                      onClick={() => doQueueRemove(i)}
-                    >
-                      ✕
-                    </button>
+                    <div className="qActions">
+                      <button type="button" className="qBtn" disabled={head}
+                        aria-label={`Move order ${i + 1} (${label}) up`} onClick={() => doQueueMove(i, -1)}>↑</button>
+                      <button type="button" className="qBtn" disabled={i === P.orderQueue.length - 1}
+                        aria-label={`Move order ${i + 1} (${label}) down`} onClick={() => doQueueMove(i, 1)}>↓</button>
+                      <button type="button" className="qBtn"
+                        aria-label={`Cancel order ${i + 1} (${label})`} onClick={() => doQueueRemove(i)}>×</button>
+                    </div>
                   </div>
                 );
               })}
-              {P.orderQueue.length > 0 && (
-                <button type="button" className="dictTab" aria-label="Clear the whole order queue" onClick={doQueueClear}>
-                  🗑️ Clear queue
-                </button>
-              )}
-            </>
+          </section>
+          {(workEntries.length > 0 || P.orderQueue.length > 0) && (
+            <button type="button" className="queueClear" onClick={() => doFarmerQueueAction({ kind: "clear-queue" })}>Clear queue</button>
           )}
-        </>
+        </div>
       );
     }
     if (sel.type === "farmer") {
-      const f = findFarmer(gs, sel.id);
-      if (!f) return null;
-      const fside = gs.sides[f.side];
-      const headTask = f.tasks[0];
-      const headPlant =
-        headTask && headTask.kind === "plant" ? fside.plants[headTask.key] : undefined;
-      // Waiting on an injected plant: he's standing at a FULL plant he
-      // was sent to, bucket ready, and will water the instant it drops.
-      const waiting =
-        f.state === "water" && !!headPlant && headPlant.r === f.r && headPlant.c === f.c && headPlant.drops >= 3;
-      const jobTxt =
-        f.state === "defend"
-          ? "⚔️ defending the barn"
-          : f.state === "repair"
-            ? "🔨 repair " + Math.min(f.repairT, REPAIR_TICKS_PER_UNIT) + "/" + REPAIR_TICKS_PER_UNIT +
-              " · +" + REPAIR_HP_PER_UNIT + " HP · 🪙 1" +
-              (f.repairT >= REPAIR_TICKS_PER_UNIT && fside.coins < 1 ? " · ⏸ no coin" : "")
-            : waiting && headPlant
-            ? "⏳ waiting · " + PLANTS[headPlant.species].icon + " " + coordLabel(headPlant.r, headPlant.c)
-            : f.state === "idle"
-            ? f.bellHome
-              ? "🔔 at the barn · bucket full"
-              : "at the barn"
-            : f.state === "seed"
-            ? "🫘 " + (f.seedJob ? PLANTS[f.seedJob.species].name : "") + " seed → " +
-              (f.seedJob ? coordLabel(f.seedJob.r, f.seedJob.c) : "")
-            : f.state === "water"
-              ? "💧 route: " +
-                f.route
-                  .slice(f.routeIdx)
-                  .map((k) => {
-                    const pp = f.side === "P" ? P.plants[k] : E.plants[k];
-                    return pp ? coordLabel(pp.r, pp.c) : "";
-                  })
-                  .filter(Boolean)
-                  .join(" → ")
-              : "🏠 heading home";
-      // His immediate queue: injected orders (📌 plants, 🔨 repair
-      // units) in order, ahead of the policy jobs he picks up himself.
-      const repairUnits = f.tasks.filter((t) => t.kind === "repair").length;
-      const queueParts: string[] = [];
-      let repairShown = false;
-      for (const t of f.tasks) {
-        if (t.kind === "repair") {
-          if (!repairShown) {
-            queueParts.push("🔨 Repair ×" + repairUnits);
-            repairShown = true;
-          }
-        } else {
-          const tp = fside.plants[t.key];
-          const tt = parseTileKeyStrict(t.key);
-          queueParts.push(
-            "📌 " + (tp ? PLANTS[tp.species].icon + " " : "") + (tt ? coordLabel(tt.r, tt.c) : t.key),
-          );
-        }
-      }
+      const farmer = findFarmer(gs, sel.id);
+      if (!farmer || farmer.side === ownSide) return null;
       return (
-        <>
-          <span className="ctxInfo">
-            <b>🧑‍🌾 Farmer</b> · {jobTxt}
-            <br />
-            🪣 <DropPips n={f.bucketDrops} total={bucketCap(fside)} />
-            {" · " + farmerTool(f).icon + " carrying: " + farmerTool(f).label}
-            {" · "}🏠 home in ~{farmerETA(gs, f)} ticks · route {policyDef(f.policyUsed).icon}
-          </span>
-          {queueParts.length > 0 && (
-            <span className="ctxInfo" style={{ width: "100%" }}>
-              <b>Queue:</b> {queueParts.join(" · ")}
-            </span>
-          )}
-          {f.side === "P" && (
-            <IconBtn
-              icon="🌿▾"
-              title="Plant list — tap a plant to send him there next (he'll wait at a full one)"
-              ariaLabel="Open this farmer's plant list"
-              onClick={() => setPlistFarmerId(f.id)}
-            />
-          )}
-          {f.side === "P" && (
-            <IconBtn
-              icon="🔔"
-              title="Return to barn — stops his current job; he refills his bucket on arrival"
-              ariaLabel="Call this farmer back to the barn"
-              onClick={() => {
-                const g = gsRef.current;
-                if (!g) return;
-                callFarmerHome(g, "P", f.id);
-                toast("🔔 Farmer called home — he'll refill at the barn");
-                after();
-              }}
-            />
-          )}
-          {f.side === "P" && (
-            <IconBtn
-              icon="🔨"
-              title={"Queue a repair unit — +" + REPAIR_HP_PER_UNIT + " HP for 🪙 1, charged when the work is done" + (repairUnits > 0 ? " · " + repairUnits + " already queued" : "")}
-              ariaLabel="Queue a repair unit for this farmer"
-              onClick={() => {
-                const g = gsRef.current;
-                if (!g) return;
-                queueRepairUnit(g, "P", f.id);
-                toast("🔨 Repair unit queued (+" + REPAIR_HP_PER_UNIT + " HP · 🪙 1 when done)");
-                after();
-              }}
-            />
-          )}
-          {f.side === "P" && (
-            <>
-              <span className="ctxTitle">🔨 Farmer upgrades · tap buys</span>
-              {FARMER_UPGRADE_IDS.map((id) => upgradeBtn(id))}
-            </>
-          )}
-        </>
+        <div className="farmerSummary">
+          <span>{farmerStatus(farmer)}</span>
+          <DropPips n={farmer.bucketDrops} total={bucketCap(gs.sides[farmer.side])} />
+        </div>
       );
     }
     return null;
@@ -2022,39 +2097,35 @@ export function App() {
   const selFarmer = sel.type === "farmer" ? findFarmer(gs, sel.id) : null;
   const barnBlock = (sideId: SideId) => {
     const s = gs.sides[sideId];
+    const health = Math.max(0, Math.ceil(s.barnHP));
+    const ownBarn = sideId === ownSide;
+    const Surface = ownBarn ? "button" : "div";
     const farmerHere =
       selFarmer && isBarnTile(selFarmer.r, selFarmer.c) && barnSideAt(selFarmer.r, selFarmer.c) === sideId;
     return (
-      <div
+      <Surface
+        id={ownBarn ? toolbarId + "-own-barn" : undefined}
+        type={ownBarn ? "button" : undefined}
         className={
-          "barnBlock " + (sideId === "E" ? "enemy" : "player") +
-          (sel.type === "barn" && sel.side === sideId ? " sel" : "") +
-          (farmerHere ? " farmerSel" : "")
+          "barnBlock " + (sideId === enemySide ? "enemy" : "player") +
+          (farmerHere ? " farmerSel" : "") + (ownBarn && sel.type === "animals" ? " animalPickerOpen" : "")
         }
         style={{
-          gridRow: sideId === "E" ? "1 / span 2" : ROWS - 1 + " / span 2",
+          gridRow: sideId === enemySide ? "1 / span 2" : ROWS - 1 + " / span 2",
           gridColumn: "4 / span 2",
         }}
-        role="button"
-        tabIndex={0}
-        aria-label={(sideId === "E" ? "Enemy" : "Your") + " barn, " + Math.max(0, s.barnHP) + " HP — tap again to close its panel"}
-        onClick={() => toggleBarn(sideId)}
-        onKeyDown={(ev) => {
-          if (ev.key === "Enter" || ev.key === " ") {
-            ev.preventDefault();
-            toggleBarn(sideId);
-          }
-        }}
+        role={ownBarn ? undefined : "img"}
+        aria-label={`${ownBarn ? "Your barn, send animals" : "Enemy barn"}, ${health} of ${s.barnMax} HP`}
+        aria-expanded={ownBarn ? sel.type === "animals" : undefined}
+        aria-controls={ownBarn ? toolbarId + "-animals" : undefined}
+        disabled={ownBarn ? !!draw || gs.gameOver : undefined}
+        onClick={ownBarn ? () => setSel(sel.type === "animals" ? { type: "none" } : { type: "animals" }) : undefined}
       >
-        <span className="big">🛖</span>
-        <span className="bname">{sideId === "E" ? "Enemy Barn" : "Your Barn"}</span>
-        <span className="barnHpLine">
-          HP {Math.max(0, s.barnHP)}
-          <span className={"hpbar" + (sideId === "E" ? " enemy" : "")}>
-            <i style={{ width: Math.max(0, (s.barnHP / s.barnMax) * 100) + "%" }} />
-          </span>
-        </span>
-      </div>
+        <BarnArt health={s.barnHP} max={s.barnMax} />
+        {ownBarn && <span className="barnAnimalCue" aria-hidden="true">🐾</span>}
+        <span className="barnBoardHealth" aria-hidden="true">{health}/{s.barnMax} HP</span>
+        <HealthBar health={s.barnHP} max={s.barnMax} />
+      </Surface>
     );
   };
 
@@ -2072,7 +2143,8 @@ export function App() {
   const canonTerrainStr = gs.baseTerrain || canonicalTerrain();
   const gateMaxHp = gateLayout(gs)?.hp ?? GATE_MAX_HP;
   const tiles: ReactNode[] = [];
-  for (let r = 0; r < ROWS; r++) {
+  for (let row = 0; row < ROWS; row++) {
+    const r = boardRow(row, ownSide);
     for (let c = 0; c < COLS; c++) {
       if (isBarnTile(r, c)) continue;
       const k = key(r, c);
@@ -2081,15 +2153,7 @@ export function App() {
       const scarred = terr !== (canonCh === "f" ? "fertile" : canonCh === "a" ? "arid" : "normal");
       const gHp = gateHpAt(gs, r, c);
       const gated = gHp > 0;
-      // Gate design B (chunky posts + two rails): every section
-      // draws the post at its own left edge; the section to the
-      // right, while it stands, supplies the shared post between
-      // them — so a section draws its own RIGHT post only where
-      // the fence ends or breaks (next section down or no gate
-      // tile there), and the strip reads as one solid fence. The
-      // damage tier comes straight off the section's HP fraction:
-      // dmg1 at ≤ 2/3, dmg2 at ≤ 1/3 (see .gateFence in theme.css).
-      const gateEndPost = gated && gateHpAt(gs, r, c + 1) === 0;
+      const gateConnected = gated && gateHpAt(gs, r, c + 1) > 0;
       const gateFrac = gated ? gHp / gateMaxHp : 1;
       const gateDmgCls = gateFrac > 2 / 3 ? "" : gateFrac > 1 / 3 ? " dmg1" : " dmg2";
       const p = plantAt(gs, r, c);
@@ -2109,7 +2173,7 @@ export function App() {
         if (t && m > 0) {
           snapLunge = {
             "--lx": Math.round((dc / m) * 10) + "px",
-            "--ly": Math.round((dr / m) * 10) + "px",
+            "--ly": Math.round((dr / m) * (ownSide === "E" ? -10 : 10)) + "px",
           } as CSSProperties;
         }
       }
@@ -2132,8 +2196,8 @@ export function App() {
             (isSel || isDrawLast ? " sel" : "") +
             (isFarmerSel ? " farmerSel" : "") +
             (routeSet.has(k) || drawPathSet.has(k) ? " route" : "") +
-            (rangeSet.has(k) || drawStartSet.has(k) ? " range" : "") +
-            (defenseSet.has(k) ? " defense" : "") +
+            (rangeSet.has(k) ? " range" : "") +
+            (drawStartSet.has(k) ? " routeStart" : "") +
             (fxSet.has(k) ? " fxhit" : "") +
             (slamSet.has(k) ? " slamflash" : "")
           }
@@ -2145,6 +2209,7 @@ export function App() {
             (terr === "normal" ? "" : " — " + TERRAIN_NAME[terr].toLowerCase()) +
             (scarred ? " — scarred by an animal's death" : "") +
             (gated ? " — white picket gate standing, " + gHp + " HP" : "")
+            + (p?.side === enemySide ? " — enemy plant" : "")
           }
           onClick={() => onTileClick(r, c)}
           onKeyDown={(ev) => {
@@ -2158,34 +2223,28 @@ export function App() {
           {arrow ? <span className="routeArrow">{arrow}</span> : null}
           {gated ? (
             <>
-              <span className={"gateFence" + gateDmgCls} aria-hidden="true">
-                <span className="gateRail railT" />
-                <span className="gateRail railB" />
-                <span className="gatePost postL" />
-                {gateEndPost ? <span className="gatePost postR" /> : null}
+              <span className={"gateFence" + gateDmgCls + (gateConnected ? " connected" : "")} aria-hidden="true">
+                <span className="gatePickets"><i /><i /><i /></span>
               </span>
-              <span className="gatebar" aria-hidden="true">
-                <span className="gatefill" style={{ width: Math.max(0, Math.min(100, Math.round((gHp / gateMaxHp) * 100))) + "%" }} />
-              </span>
+              <HealthBar health={gHp} max={gateMaxHp} />
             </>
           ) : p ? (
             <>
               <span
-                className={"plant " + (p.side === "E" ? "enemy " : "") + (p.drops >= 3 ? "shine" : p.drops === 1 ? "wilt" : "") + (p.flash ? " hitflash" : "") + (snapLunge ? " lunge" : "")}
+                className={"plant " + (p.side === enemySide ? "enemy " : "") + (p.drops >= 3 ? "shine" : p.drops === 1 ? "wilt" : "") + (p.flash ? " hitflash" : "") + (snapLunge ? " lunge" : "")}
                 style={snapLunge ?? undefined}
+                onClick={(event) => {
+                  if (drawRef.current || p.side !== ownSide) return;
+                  event.stopPropagation();
+                  toggleTileContext("plant", r, c);
+                }}
               >
                 {plantEmoji(p)}
               </span>
-              <span className="drops">{"💧".repeat(p.drops)}</span>
-              <span className="phpbar" aria-hidden="true">
-                <span
-                  className={
-                    "phpfill " +
-                    (p.hp / p.maxHp > 0.5 ? "hi" : p.hp / p.maxHp > 0.25 ? "mid" : "lo")
-                  }
-                  style={{ width: Math.max(0, Math.min(100, Math.round((p.hp / p.maxHp) * 100))) + "%" }}
-                />
+              <span className="drops" role="img" aria-label={`${p.drops} of 3 water drops${p.wateringOff ? ", watering disabled" : ""}`}>
+                {"💧".repeat(p.drops)}{p.wateringOff ? "☠️".repeat(Math.max(0, 3 - p.drops)) : ""}
               </span>
+              <HealthBar health={p.hp} max={p.maxHp} />
             </>
           ) : pending.has(k) ? (
             <span className="pending">🫘</span>
@@ -2195,1051 +2254,392 @@ export function App() {
     }
   }
 
-  /* ---------- plant list overlay data ---------- */
-  const plistFarmer = plistFarmerId != null ? findFarmer(gs, plistFarmerId) : null;
-  const plistRows: Plant[] = [];
-  if (plistFarmer) {
-    const sorted = sortedPlantsForPolicy(gs, P, plistFarmer.policyUsed, plistFarmer);
-    const seen = new Set<string>();
-    for (const p of sorted) {
-      seen.add(key(p.r, p.c));
-      plistRows.push(p);
-    }
-    for (const k of Object.keys(P.plants)) {
-      const p = P.plants[k]!;
-      if (!seen.has(k)) plistRows.push(p);
-    }
-  }
-
-  /* ---------- dictionary content ---------- */
-  const dictItem = (icon: string, name: string, stats: string, desc: string, keyStr: string) => (
-    <div className="dictItem" key={keyStr}>
-      <div className="di">{icon}</div>
-      <div>
-        <div className="dn">{name}</div>
-        <div className="ds">{stats}</div>
-        <div className="dd">{desc}</div>
-      </div>
-    </div>
-  );
+  const dockFarmer = selFarmer?.side === ownSide ? selFarmer : P.farmers[0];
+  const showFarmerDock = !setupOpen && !toolbarInspector && !gs.gameOver;
+  const dockPanelOpen = sel.type === "queue" || sel.type === "upgrades";
+  const seedPickerOpen = sel.type === "tile" && !gateStandingAt(gs, sel.r, sel.c) && !queuedSeedAt(sel.r, sel.c) && !plantAt(gs, sel.r, sel.c);
+  const selectionPanelOpen = !!draw || (!dockPanelOpen && !seedPickerOpen && sel.type !== "none" && sel.type !== "animals");
+  const seedPickerBusy = sel.type === "tile" && (pending.has(key(sel.r, sel.c)) || P.orderQueue.some(order => order.kind === "seed" && order.r === sel.r && order.c === sel.c));
+  const ownPlantSelected = (sel.type === "plant" || sel.type === "tile") && P.plants[key(sel.r, sel.c)];
 
   const consumption = consumptionPer60Ticks(P);
   const prodPer60 = pumpRate(P) * 60;
+  const seedDemand = toolbarInspector === "water" ? queuedSeedWaterDemand(P) : null;
+  const projectedFlow = prodPer60 - consumption - (seedDemand?.perMinute ?? 0);
+  const coinflowers = Object.values(P.plants).filter((plant) => plant.species === "coin" && stageOf(plant) === "mature");
+  const flowerIncome = toolbarInspector === "coins" ? 60 * coinflowers.reduce((rate, plant) =>
+    rate + 1 / plantCoinInterval(plant, terrainAt(gs, plant.r, plant.c)), 0) : 0;
+  const barnIncome = BARN_COINS_PER_TICK * 60;
+  const spending = P.coinSpending;
+  const spendingRows = [
+    ["Seeds", spending?.seeds ?? 0],
+    ["Animals", spending?.animals ?? 0],
+    ["Upgrades", spending?.upgrades ?? 0],
+    ["Water", spending?.water ?? 0],
+    ["Repairs", spending?.repairs ?? 0],
+  ] as const;
+  const spent = spendingRows.reduce((sum, [, amount]) => sum + amount, 0);
+  const refunds = spending?.refunds ?? 0;
 
-  /* ---------- Challenge Hub map (the map picker) ----------
-     Node positions in % of the map box: the trail runs Resume →
-     World 1 → … → World 6 → Free Play, snaking up the map —
-     bottom row left-to-right, top row right-to-left. The SVG
-     trail under the nodes connects the same points (viewBox
-     100×64: y 81% ≈ 52, y 23% ≈ 15). */
-  const DIFF_PIPS: Record<WorldDef["difficulty"], number> = { Easy: 1, Moderate: 2, Hard: 3, Brutal: 4 };
-  const pips = (d: WorldDef["difficulty"]) => (
-    <span className="mapPips" aria-hidden="true">
-      {[0, 1, 2, 3].map((i) => (
-        <span key={i} className={"pip" + (i < DIFF_PIPS[d] ? " on" : "")} />
-      ))}
-    </span>
+  const localPlayer = online?.players[ownSide];
+  const remotePlayer = online?.players[enemySide];
+  const onlinePaused = online?.game.paused ?? false;
+  const waitingForConnection = online && (!localPlayer?.connected || !remotePlayer?.connected);
+  const matchNotice = onlinePaused && online && localPlayer && remotePlayer && <p className="matchNotice" role="status">
+    {online.reconnecting ? "Connection lost. Rejoining your match…"
+      : waitingForConnection ? `Paused · Waiting for ${remotePlayer.name} to reconnect`
+      : localPlayer.wantsPlay ? `Paused · Waiting for ${remotePlayer.name} to press Play`
+      : "Paused · Both players must press Play"}
+  </p>;
+  const inspectorId = toolbarId + "-inspector";
+
+  const settingsContent = (
+          <fieldset className="enemyColorSettings">
+            <legend>Enemy color</legend>
+            {enemyColors.map(({ id, label }) => (
+              <label key={id} className="enemyColorOption" data-enemy-color={id}>
+                <input type="radio" name={toolbarId + "-enemy-color"} checked={enemyColor === id} autoFocus={enemyColor === id} onChange={() => {
+                  setEnemyColor(id);
+                  writeEnemyColor(id);
+                }} />
+                <span>{label}</span>
+                <span className="enemyColorPreview" aria-hidden="true">
+                  <span>
+                    {PLANT_IDS.map((plant) => (
+                      <span key={plant} title={PLANTS[plant].name}>{PLANTS[plant].icon}</span>
+                    ))}
+                  </span>
+                  <span>
+                    {ANIMAL_IDS.map((animal) => (
+                      <span key={animal} title={ANIMALS[animal].name}>{ANIMALS[animal].icon}</span>
+                    ))}
+                    <span title="Farmer">🧑‍🌾</span>
+                  </span>
+                </span>
+              </label>
+            ))}
+          </fieldset>
   );
-  const MAP_POS: Record<string, { x: number; y: number }> = {
-    resume: { x: 12, y: 81 },
-    "first-steps": { x: 37, y: 81 },
-    "open-field": { x: 62, y: 81 },
-    "the-long-fence": { x: 87, y: 81 },
-    "pod-line-head-start": { x: 87, y: 23 },
-    "rich-enemy": { x: 62, y: 23 },
-    fortress: { x: 37, y: 23 },
-    field: { x: 12, y: 23 },
-  };
-  const mapNode = (id: string, icon: string, label: string, aria: string, sub: ReactNode, badge?: string) => {
-    const pos = MAP_POS[id] ?? { x: 50, y: 50 };
-    const isSel = hubSel === id;
-    return (
-      <button
-        key={id}
-        type="button"
-        className={"mapNode" + (isSel ? " sel" : "")}
-        style={{ left: pos.x + "%", top: pos.y + "%" }}
-        aria-pressed={isSel}
-        aria-label={aria}
-        onClick={() => setHubSel(id)}
-      >
-        <span className="mapDisc">
-          {icon}
-          {badge ? <span className="mapBadge">{badge}</span> : null}
-        </span>
-        <span className="mapNodeName">{label}</span>
-        {sub}
-      </button>
-    );
-  };
-  const selWorld = WORLDS_BY_ID[hubSel];
-  const selRec = selWorld ? worldResults.data?.results[selWorld.id] : undefined;
-  const selAttempts = selRec ? selRec.w + selRec.l : 0;
-  const selBasis = selWorld
-    ? selAttempts === 0
-      ? selWorld.difficultyBasis
-      : "your record: " +
-        (selRec ? selRec.w : 0) + "W–" + (selRec ? selRec.l : 0) + "L in " + selAttempts + " attempt" + (selAttempts === 1 ? "" : "s") +
-        (selRec && selRec.w === 0 && selRec.l >= 2
-          ? " — unbeaten; reads harder than " + selWorld.difficulty
-          : selRec && selRec.l === 0 && selRec.w >= 2
-            ? " — unbeaten by it; reads easier than " + selWorld.difficulty
-            : " — the " + selWorld.difficulty + " label is holding so far")
-    : "";
-  const selDefender = selWorld ? LOADOUTS_BY_ID[selWorld.oppLoadout] : undefined;
-  const curDefender = LOADOUTS_BY_ID[gs.oppLoadout];
-
-  /* ---------- Barn Rules board data ---------- */
-  const allRequests = rulesQuery.data?.requests ?? [];
-  const ruleHistory = allRequests.filter((r) => r.kind === "rule");
 
   return (
-    <div className="game">
-      <header id="topbar">
-        {/* While a route is being drawn the header collapses to just the
-            route panel: the status and farmers rows unmount so the board
-            gets the reclaimed space — drawing needs the whole field in
-            view. They come back the moment drawing ends. */}
-        {!draw && (
+    <div className={"game gameBoard" + (toolbarInspector ? " inspecting" : "") + (showFarmerDock ? " withFarmerDock" : "")}
+      data-tutorial={gs.tutorial && !setupOpen ? tutorialStep : undefined}
+      data-enemy-color={enemyColor}
+      onClickCapture={(event) => {
+        if (setupOpen || !(event.target instanceof Element)) return;
+        const target = event.target;
+        // Keep interactions inside the current panel, including repeated repair clicks.
+        if (target.closest(".seedChoices, .animalChoices, .farmerDockPanel")) return;
+        // Board targets replace/toggle selection themselves; route drawing also uses its gaps.
+        if (drawRef.current && target.closest("#boardWrap")) return;
+        if (!drawRef.current && target.closest(".tile, button.barnBlock")) return;
+        if (selRef.current.type !== "none") setSel({ type: "none" });
+        if (drawRef.current) setDraw(null);
+      }}
+      onKeyDown={(event) => {
+        if (event.key !== "Escape" || toolbarMenu || (gs.gameOver && !endDismissed)) return;
+        if (displaySettingsOpen) {
+          event.preventDefault();
+          setDisplaySettingsOpen(false);
+          document.getElementById(toolbarId + "-menu-trigger")?.focus();
+          return;
+        }
+        if (sel.type === "animals" && !draw && !toolbarInspector) {
+          event.preventDefault();
+          setSel({ type: "none" });
+          document.getElementById(toolbarId + "-own-barn")?.focus();
+          return;
+        }
+        if (dockPanelOpen && showFarmerDock && !draw) {
+          event.preventDefault();
+          const buttonId = toolbarId + "-dock-" + sel.type;
+          setSel({ type: "none" });
+          document.getElementById(buttonId)?.focus();
+          return;
+        }
+        if (!toolbarInspector) return;
+        event.preventDefault();
+        closeToolbarInspector();
+      }}>
+      {!setupOpen && (
         <>
-        <div id="statusRow">
-          <span className="stat" title="Coins — the ring fills toward your next coin">
-            <ProgressRing frac={P.coinFrac} tone="coin">🪙</ProgressRing> {Math.floor(P.coins)}
-          </span>
-          <button
-            type="button"
-            className="stat"
-            title="Barn water tank — tap for water stats & upgrades"
-            aria-label={"Water tank " + Math.floor(P.water) + " of " + P.tankCap + " — open water panel"}
-            onClick={() => setWaterOpen(true)}
-          >
-            <ProgressRing frac={P.water >= P.tankCap ? 1 : P.water - Math.floor(P.water)} tone="water">💧</ProgressRing>{" "}
-            {Math.floor(P.water)}/{P.tankCap}
-          </button>
-          <span className="stat" title="Tick counter — the match ends when a barn falls">
-            ⏱ <span className="tickWord">Tick </span>{gs.tick}
-          </span>
-          {gs.gameNumber > 0 && (
-            <button
-              type="button"
-              className="stat hubChip"
-              title={
-                "Game Hub — resume this match, pick a challenge world, or start a free-play game" +
-                (gs.worldId && WORLDS_BY_ID[gs.worldId]
-                  ? " (this match is the challenge world " + WORLDS_BY_ID[gs.worldId]!.icon + " " + WORLDS_BY_ID[gs.worldId]!.name + ")"
-                  : "")
-              }
-              aria-label={"Open the Game Hub — currently Game " + gs.gameNumber}
-              onClick={openSetup}
-            >
-              🎮 <span className="tickWord">Game </span>{gs.gameNumber}
-              {gs.worldId && WORLDS_BY_ID[gs.worldId] ? (
-                <> · {WORLDS_BY_ID[gs.worldId]!.icon}</>
-              ) : null}
-              <span className="hubCaret" aria-hidden="true">▾</span>
-            </button>
-          )}
-          <span style={{ flex: 1 }} />
-          {/* Speed + pause live in row 1 now, right beside the
-              dictionary: they are small set-and-forget controls, and
-              keeping them here (as ONE non-wrapping pair, so the
-              pause can never be orphaned on a line of its own) saves
-              the farmers row a whole wrapped line. */}
-          <span className="miniPair">
-            <button
-              type="button"
-              className="miniTool"
-              title="Game speed — tap to change"
-              aria-label={"Game speed " + gs.speed + "x — tap to change"}
-              onClick={() => {
-                const g = gsRef.current;
-                if (!g) return;
-                g.speed = g.speed === 1 ? 2 : g.speed === 2 ? 4 : 1;
-                after();
-              }}
-            >
-              {gs.speed}×
-            </button>
-            <button
-              type="button"
-              className="miniTool"
-              title={bigOverlayOpen ? "Paused (a big overlay is open)" : gs.paused ? "Resume" : "Pause"}
-              aria-label={gs.paused ? "Resume game" : "Pause game"}
-              onClick={() => {
-                const g = gsRef.current;
-                if (!g) return;
-                g.paused = !g.paused;
-                after();
-              }}
-            >
-              {gs.paused || bigOverlayOpen ? "▶️" : "⏸"}
-            </button>
-          </span>
-          <button
-            type="button"
-            className="toolbtn"
-            title="Dictionary (pauses the game)"
-            aria-label="Open the field dictionary"
-            onClick={() => setDictOpen(true)}
-          >
-            📖
-          </button>
-        </div>
-        <div id="farmerRow">
-          <button
-            type="button"
-            className={"barnChip" + (sel.type === "barn" && sel.side === "P" ? " active" : "")}
-            title="Your barn — tap to open animals, upgrades, your farmer and the order queue; tap again to close"
-            aria-label={
-              "Select your barn, " + Math.max(0, P.barnHP) + " HP" +
-              (P.orderQueue.length ? ", " + P.orderQueue.length + " order" + (P.orderQueue.length === 1 ? "" : "s") + " queued" : "") +
-              " — tap again to close its panel"
-            }
-            onClick={() => toggleBarn("P")}
-          >
-            🛖<small>{Math.max(0, P.barnHP)}</small>
-            {P.orderQueue.length > 0 && <small className="qBadge">📋{P.orderQueue.length}</small>}
-          </button>
-          <button
-            type="button"
-            className="rulesChip"
-            title="Barn Rules — the posted notice: your farmers' rules and the rule-request log"
-            aria-label="Open the Barn Rules notice"
-            onClick={() => setRulesOpen(true)}
-          >
-            📜<small>RULES</small>
-          </button>
-          <button
-            type="button"
-            className="stratChip"
-            title="Strategy library — the doctrine, tactics, and loadouts everything plays from, including the opponent's loadout, plus your running tactics' live progress"
-            aria-label="Open the strategy library"
-            onClick={openStrategies}
-          >
-            ♟️<small>STRATEGY</small>
-          </button>
-          {P.farmers.map((f) => (
-            <button
-              key={f.id}
-              type="button"
-              className={
-                "farmerChip" + (f.state === "idle" ? "" : " out") + (sel.type === "farmer" && sel.id === f.id ? " active" : "")
-              }
-              title={"Your farmer — " + f.state + " — tap again to close his panel"}
-              aria-label={"Select your farmer, " + f.state + " — tap again to close his panel"}
-              onClick={() => toggleFarmer(f.id)}
-            >
-              🧑‍🌾
-              {farmerTool(f).label !== "no tool in hand" && <small className="tool">{farmerTool(f).icon}</small>}
-            </button>
-          ))}
-          {alertPlant && (
-            <button
-              type="button"
-              className="farmerAlert"
-              aria-label={"Jump to plant at " + coordLabel(alertPlant.r, alertPlant.c)}
-              onClick={() => {
-                const el = document.getElementById("tile-" + alertPlant.r + "-" + alertPlant.c);
-                if (el) el.scrollIntoView({ block: "center" });
-                setSel({ type: "plant", r: alertPlant.r, c: alertPlant.c });
-              }}
-            >
-              {alertPlant.drops <= 1
-                ? "🥀 " + coordLabel(alertPlant.r, alertPlant.c) + " wilting"
-                : "⚠️ " + coordLabel(alertPlant.r, alertPlant.c) + " under attack"}
-            </button>
-          )}
-        </div>
-        {/* THE INTENT STRIP: rendered ONLY while a live pooling
-            intent exists — the player's own queued upgrade waiting
-            on coins in his order queue. Otherwise the strip is
-            absent entirely: nothing else pools his coins (his
-            tactics advise only; they never spend), and no status
-            line announces anything here. */}
-        {(() => {
-          const intent = currentIntent(gs);
-          if (!intent) return null;
-          return (
-            <div className="intentStrip" role="status">
-              🎯 Pooling for {intent.label} · 🪙{intent.have}/{intent.target}
-              {intent.note ? " · " + intent.note : ""}
-            </div>
-          );
-        })()}
-        </>
-        )}
-        {(sel.type !== "none" || draw) && (
-          <div
-            id="context"
-            className={
-              !draw && (sel.type === "animal" || sel.type === "tile" || sel.type === "plant")
-                ? "hasClose"
-                : undefined
-            }
-          >
-            {renderContext()}
-          </div>
-        )}
-      </header>
-
-      <div id="boardWrap">
-        <div
-          id="board"
-          ref={boardRef}
-          style={stroke ? { touchAction: "none" } : undefined}
-          onPointerDown={onBoardPointerDown}
-          onPointerMove={onBoardPointerMove}
-          onPointerUp={endStroke}
-          onPointerCancel={endStroke}
-        >
-          {barnBlock("E")}
-          {tiles}
-          {barnBlock("P")}
-          <FxLayer gsRef={gsRef} animRef={animRef} />
-        </div>
-      </div>
-
-      {/* ---------- dictionary (auto-pauses while open) ---------- */}
-      <div className={"overlay" + (dictOpen ? " open" : "")} role="dialog" aria-label="Field dictionary">
-        <div className="sheet">
-          <button type="button" className="x" aria-label="Close dictionary" onClick={() => setDictOpen(false)}>✕</button>
-          <h2>📖 Field Dictionary</h2>
-          <div className="dictTabs" role="tablist" aria-label="Dictionary categories">
-            {(
-              [
-                ["plants", "🌱 Plants"],
-                ["animals", "🐾 Animals"],
-                ["policies", "📜 Barn Rules"],
-                ["upgrades", "🔨 Upgrades"],
-                ["farmers", "🧑‍🌾 Farmer"],
-                ["log", "📋 Match Log"],
-              ] as [DictTab, string][]
-            ).map(([id, label]) => (
-              <button
-                key={id}
-                type="button"
-                role="tab"
-                aria-selected={dictTab === id}
-                className={"dictTab" + (dictTab === id ? " active" : "")}
-                onClick={() => setDictTab(id)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-
-          {dictTab === "plants" && (
-            <div>
-              <h3>Plants</h3>
-              {PLANT_IDS.map((id) => {
-                const d = PLANTS[id];
-                const stats =
-                  id === "coin"
-                    ? "🪙 " + d.cost + " · HP " + d.hp + " · no attack · 🪙 +1 coin / " + COIN_TICKS + " ticks at 100% · 80% → 1 / " +
-                      (COIN_TICKS / 0.8).toFixed(1) + " ticks · 50% → 1 / " +
-                      COIN_TICKS / 0.5 + " ticks · drinks a drop every " + d.drain + " ticks"
-                    : id === "bramble"
-                      ? "🪙 " + d.cost + " · HP " + d.hp + " · no attack · 🌵 thorns: " + d.thorns +
-                        " damage back to anything that bites it · thorn zone: its " + plantRangeText(d) + " · drinks a drop every " + d.drain + " ticks"
-                      : "🪙 " + d.cost + " · HP " + d.hp + " · DMG " + d.dmg + " · covers its " + plantRangeText(d) +
-                        " · strikes every " + ATTACK_PERIOD + " ticks · drinks a drop every " + d.drain + " ticks";
-                return dictItem(d.icon, d.name + " " + FAMILY_ICON[d.family], stats, d.desc, id);
-              })}
-              <h3>Soil — the ground a plant grows in</h3>
-              {dictItem(
-                "🌱",
-                "Fertile soil",
-                "dark rich earth · power ×1.3 once mature · growth the same 75 ticks as everywhere",
-                "The dark tiles. Soil strengthens what a plant is FOR — each plant's power scales by 1.3, through the attributes that make up that power: a Bramble gets 30% more HP (its thorns bite for the same damage per hit everywhere — HP is how long it keeps biting), a Coinflower makes 30% more coins and has 30% more HP, and the shooters hit 30% harder (and are 30% tougher). That power is fertile's ONLY advantage: a seed on fertile soil matures in the same 75 ticks as a seed anywhere else (fertile used to grow plants faster — that bonus was removed, so a fertile planting is exactly as raceable as any other while it grows). The board starts with the middle three rows all fertile, for both sides — but the ground itself can change during a match: see Death scars, below.",
-                "soil-fertile",
-              )}
-              {dictItem(
-                "🏜️",
-                "Arid soil",
-                "pale dry earth · power ×0.7 · grows at normal speed",
-                "The pale, dry tiles. The same rule at 70%: a Bramble has 30% less HP (its thorns per bite are unchanged), a Coinflower makes 30% fewer coins with 30% less HP, and the shooters hit 30% softer and are 30% frailer. It grows at the normal speed; only the result is weaker. The back row at each end of the board — the row the barn's back half sits in — is all arid: the ground right behind each barn is dry.",
-                "soil-arid",
-              )}
-              {dictItem(
-                "🌿",
-                "Grass",
-                "plain ground · stats & output ×1 · normal growth",
-                "Ordinary grass — the rows between the arid back row and the fertile middle band, plus the ground beside each barn. No bonus, no penalty. Soil never changes how much a plant drinks: thirst is the same on every tile, and every seed matures in the same 75 ticks on every soil. And soil is no secret — both sides can see the whole board's ground, and a growing plant on rich soil is still a mystery plant; the soil only speaks when it matures.",
-                "soil-normal",
-              )}
-              {dictItem(
-                "🩸",
-                "Death scars",
-                "an animal's death drops its tile one soil tier",
-                "When an animal dies on a tile, that tile drops ONE soil tier for the rest of the match — fertile becomes grass, grass becomes arid, arid stays arid. It happens on either side's ground, whoever's animal it was: fighting over the rich middle band wears the band out, and a plant standing on a tile that degrades weakens with its ground. On the board, a scarred tile carries a dark scorch mark, so worn ground reads at a glance — most deaths happen at a barn's doorstep, which is where the scorch marks gather. The Match Log records each scar.",
-                "soil-scar",
-              )}
-              {dictItem(
-                "🚧",
-                "White picket gate",
-                "C6 · D6 · E6 · F6 — 100 HP per section — neutral",
-                "A white picket fence standing across the middle four tiles of the midline row, on the sprint line both sides race for. While a section stands, nothing can be planted on its tile, and nothing walks through it. Plants never attack it — exactly as plants never attack a barn — and farmers never attack it either: they path around it through the open flank columns (A6, B6, G6, H6). Only animals damage it, and only by trying to pass: an animal whose route crosses a standing section stops and chews it — 100 HP, nine bites from a Chicken or a Pig, seven from a Goat — and a Pig slam damages every section inside its frontal row, whether the slam was aimed at the fence or at a plant beside it. When a section falls, the tile becomes ordinary fertile ground for the rest of the match. The slim bar under each section is its HP, and the Match Log records each section chewed through. (Challenge Hub worlds can move, widen, or remove the fence — the world's detail on the hub map says which.)",
-                "gate",
-              )}
-              {dictItem(
-                "🌍",
-                "Challenge Hub worlds",
-                "preset permutations of the standard game — picked on the hub map (🎮 Game chip)",
-                "The hub is a map: six worlds along a winding trail, graded easy to hard. Tap a world to see what it deals you. A world's difficulty is its FIELD DEFICIT — what the enemy already has standing on the field when you arrive: mature plants in forward positions, an economy already growing, animals already past the midline. Worlds never hand out coins, upgrades, or stat boosts: both sides always start with the standard 🪙 45, and everything you face is on the field, to be overturned by playing. Each world also re-deals the gate's placement and size, how much fertile ground there is and where, and names its defending loadout. Difficulty labels are provisional estimates priced from the deficit; the hub keeps your wins and losses on each world and re-ranks the labels from your actual record. World 4, Pod Line Head Start, is the handicap start: four mature Pod Shooters on the fertile band with two Coinflowers already producing behind them, and you start fresh.",
-                "worlds",
-              )}
-              <p style={{ fontSize: "13.5px", lineHeight: 1.45 }}>
-                <b>💧 Drops:</b> every plant drinks from a 3-drop reservoir — <b>3 drops = shining, 100%</b> ·{" "}
-                <b>2 = 80%</b> · <b>1 = wilting, 50%</b> · <b>0 = dead</b>. Efficiency scales attacks and coin
-                output. A hurt plant heals <b>only at a full 3 drops</b> (+2 HP every 5 ticks, burning that third
-                drop ~3× faster); at 2 drops or fewer it doesn't heal at all until a farmer tops it back up.
-              </p>
-              <p style={{ fontSize: "13.5px", lineHeight: 1.45 }}>
-                <b>🫘 Growing plants share one profile:</b> every seed, sprout, and bud of every species is the
-                same plant — <b>30 HP</b>, drinks <b>a drop every 80 ticks</b>, no attack, no thorns — and looks
-                identical, so an enemy's growing plants reveal nothing about what they are. The HP, damage,
-                thorns, and thirst listed above are the <b>mature</b> stats: species stats begin only at
-                maturity (75 ticks on every soil — see Soil above), scaled by the
-                tile's soil, and a plant matures carrying the damage it took while growing.
-              </p>
-              <p style={{ fontSize: "13.5px", lineHeight: 1.45 }}>
-                <b>⏱ One shared beat, block ranges:</b> every attacker — plants, animals, a defending farmer —
-                lands one hit every {ATTACK_PERIOD} ticks, all on the same marker; there are no faster or slower
-                attackers. (Bramble thorns are the exception: a reaction, not an attack.) Ranges are blocks, not
-                circles — Snapper its <b>3×3</b>, Pod Shooter its <b>5×5 with the corners snipped</b> (21 tiles).
-                Tap a plant on the board to see its exact footprint lit up.
-              </p>
-            </div>
-          )}
-          {dictTab === "animals" && (
-            <div>
-              <h3>Animals</h3>
-              {ANIMAL_IDS.map((id) => {
-                const d = ANIMALS[id];
-                return dictItem(
-                  d.icon, d.name,
-                  "🪙 " + d.cost + " · HP " + d.hp + " · " + (d.aoe > 0 ? "slam " : "bite ") + d.plantDmg + (d.aoe > 0 ? " per tile" : " (same vs plants and the barn)") + " · a step every " + d.moveEvery + " ticks" +
-                    (d.aoe > 0 ? " · 💥 every slam hits the THREE TILES IN FRONT of it — front-left, front-center, front-right of its facing; plants and barn tiles in that row alike, and the barn takes the slam once per barn tile the row covers (×2 across its 2-wide face)" : "") +
-                    " · 🗺️ route up to " + d.pathCap + " tiles",
-                  d.desc, id,
-                );
-              })}
-              <p style={{ fontSize: "13.5px", lineHeight: 1.45 }}>
-                <b>Routes:</b> sending an animal opens route drawing — drag (or tap tile by tile) from the glowing
-                tiles by your barn; lift your finger to scroll, then grab the last tile to keep drawing. The route
-                renders as <b>arrows</b>, one per tile, each pointing the way the animal will walk — and animals
-                walk <b>orthogonally only</b>: every step is one tile up, down, left or right, never diagonal,
-                for animals and farmers alike. A route is a <b>contract</b>: the animal follows the drawn tiles
-                exactly — nothing wanders anymore — and the only thing that pulls it off the line is being
-                attacked (see below). Each species can only be given so many tiles of route — <b>Chicken 8,
-                Goat 12, Pig 16</b> — and the route bar counts down what's left while you draw. When the drawn
-                tiles run out, the animal goes <b>loose</b>: it keeps heading in the <b>final arrow's
-                direction</b> while that doesn't take it farther from the enemy barn, and homes on the barn
-                otherwise — unguided, but never random. There is no destination choice: after its route,
-                every animal continues to the enemy barn, always. And there is no
-                attack-behavior toggle either — every animal behaves the same way: it follows its route, it
-                fights plantings that stand on or beside its path, and <b>if a plant shoots it, it turns on the
-                shooter</b> — beelining for it when the detour is short (a tile or two), going around a single
-                plant in the way when that's quick, but eating the plant in front of it instead when getting to
-                the shooter would mean circling a crowd. An animal already fighting something finishes that
-                fight first — it never switches targets mid-bite. So a Pod Shooter's shots <b>lure</b> animals
-                off their routes toward it: plant one where you want animals pulled. An animal never
-                comes home — it fights where you sent it until it dies. Tap a living animal to see the arrows of
-                the route it has left. An animal that reaches a barn keeps biting it until something kills it —
-                see Farmers for what does.
-              </p>
-            </div>
-          )}
-          {dictTab === "policies" && (
-            <div>
-              <h3>Barn Rules — how your farmers decide</h3>
-              <p style={{ fontSize: "13.5px", lineHeight: 1.45, marginTop: 0 }}>
-                The posted rules are <b>generated from the settings the engine actually reads</b> — the post can
-                never say one thing and the farmer do another. Flip a switch on the 📜 placard, or <b>tell Muse
-                in chat</b>: your words land in the request log as “pending” and flip to “applied” with a note
-                once the barn manager transcribes them. Rules are read when the farmer takes his next job — a
-                farmer already out is never rerouted.
-              </p>
-              <div className="rulesPost">
-                {P.rules.note.trim() && <div className="rulesNote">“{P.rules.note.trim()}”</div>}
-                {rulesSummary(P.rules).map((line, i) => (
-                  <div key={i} className="rulesLine">{line}</div>
-                ))}
-              </div>
-              <h3>Baseline watering behaviors</h3>
-              <p style={{ fontSize: "13.5px", lineHeight: 1.45, marginTop: 0 }}>
-                One rule picks how water routes are planned — your current one is marked ✓.
-              </p>
-              {POLICIES.map((p) =>
-                dictItem(p.icon, p.name + (P.rules.watering === p.id ? " ✓ in force" : ""), "", p.desc, p.id),
-              )}
-            </div>
-          )}
-          {dictTab === "log" && (
-            <div>
-              <h3>Match log — every move, both sides</h3>
-              <p style={{ fontSize: "13.5px", lineHeight: 1.45, marginTop: 0 }}>
-                Newest first. Water deaths are called out as thirst, with the plant and tile — if something died
-                and you don't know why, the answer is in here.
-              </p>
-              {gs.log.length === 0 && <p style={{ fontSize: "14px" }}>Nothing yet — the log fills as the match is played.</p>}
-              {[...gs.log].reverse().map((e, i) => (
-                <div key={i} className="logRow">
-                  <span className="logTime">⏱ {e.tick}</span>
-                  <span className={"logSide " + (e.side === "P" ? "you" : "foe")}>{e.side === "P" ? "You" : "Enemy"}</span>
-                  <span className="logText">{e.text}</span>
+          <header id="topbar">
+            <div className="gameTools" role="group" aria-label="Game controls and status">
+              <div ref={toolbarMenu === "game" ? toolbarMenuRef : undefined} onBlur={closeToolbarOnBlur}>
+                <button type="button" className="toolIcon" title="Game menu" aria-label="Game menu" id={toolbarId + "-menu-trigger"}
+                  aria-controls={toolbarId + "-game"} aria-expanded={toolbarMenu === "game"}
+                  onClick={() => setToolbarMenu((current) => current === "game" ? null : "game")}>
+                  <span aria-hidden="true">☰</span>
+                </button>
+                <div id={toolbarId + "-game"} className="toolPanel gameMenu" role="group" aria-label="Game menu" hidden={toolbarMenu !== "game"}>
+                  <button type="button" onClick={() => { setToolbarMenu(null); setToolbarInspector(null); setDictOpen(true); }}>📖 Field dictionary</button>
+                  <button type="button" onClick={() => { setToolbarMenu(null); openStrategies(); }}>🗺️ Strategy library</button>
+                  {!online && <button type="button" onClick={() => { setToolbarMenu(null); openSetup(); }}>🎮 Main menu</button>}
+                  <button type="button" onClick={() => { setToolbarMenu(null); setToolbarInspector(null); setDisplaySettingsOpen(true); }}>⚙ Display settings</button>
                 </div>
-              ))}
-            </div>
-          )}
-          {dictTab === "upgrades" && (
-            <div>
-              <h3>Upgrades — his and the barn's</h3>
-              <p style={{ fontSize: "13.5px", lineHeight: 1.45, marginTop: 0 }}>
-                Every level gives the same flat gain, but the price multiplies by ~1.67 each level (40 → 65 →
-                110…). Numbers below are <b>your live values</b>. The farmer's three (pitchfork, speed, bucket)
-                are bought in his panel; the barn's three here in its Upgrades tab. Repairs are the farmer's job:
-                each 🔨 press queues one repair unit in his panel or the barn's Farmer tab — his time at the
-                barn, plus 🪙 1 per {REPAIR_HP_PER_UNIT} HP he restores, charged when the unit lands.
-              </p>
-              {UPGRADES.map((u) => {
-                const lvl = P.upg[u.id as keyof Side["upg"]] ?? 0;
-                return (
-                  <div className="upgCard" key={u.id}>
-                    <div className="upgHead"><span className="ui">{u.icon}</span>{u.name}<span className="ulvl">Level {lvl}</span></div>
-                    <div className="upgGrid">
-                      <span className="k">Now</span><span>{upgValueAt(u.id, lvl)}</span>
-                      <span className="k">Next (Lv {lvl + 1})</span>
-                      <span>{upgValueAt(u.id, lvl + 1)} <span className="gain">({upgGainText(u.id)})</span></span>
-                      <span className="k">Cost</span><span>🪙 {upgCost(u, lvl)} now · 🪙 {upgCost(u, lvl + 1)} next</span>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-          {dictTab === "farmers" && (
-            <div>
-              <h3>The farmer &amp; his bucket</h3>
-              <p style={{ fontSize: "13.5px", lineHeight: 1.45 }}>
-                You have exactly <b>one farmer</b> — he carries every seed and every drop of water, repairs the
-                barn, and defends it. He's never hurt, and his bucket is never attacked: the Bucket Size upgrade
-                is purely how much he can carry per trip. He always carries his pitchfork too. His route is fixed
-                by the Barn Rules in force when he leaves the barn — changing the rules never reroutes him
-                mid-trip. Tap him on the board to see his route, then tap any plant in his list to send him
-                there next.
-              </p>
-              <p style={{ fontSize: "13.5px", lineHeight: 1.45 }}>
-                <b>🫘 Ordering a seed:</b> tap an empty tile and pick a species — the farmer fetches the seed
-                from the barn and carries it out to that tile himself. If you're short on coins, the order
-                isn't refused: it waits in your <b>order queue</b> (the barn's 📋 Queue tab) and you're charged
-                only when it runs. The queue is strict — the front order runs the moment you can afford it and
-                nothing behind it jumps the line. Seed orders, animal launches and upgrades all share the one
-                queue, in the order you gave them; you can reorder entries (▲) or remove them (✕) there.
-              </p>
-              <p style={{ fontSize: "13.5px", lineHeight: 1.45 }}>
-                <b>🏁 Contested tiles:</b> both sides may order a seed for the same tile — whoever's farmer
-                plants it first owns it, and the loser's order is ejected that moment (uncharged in the queue,
-                refunded if the seed was already bought or being carried).
-              </p>
-              <p style={{ fontSize: "13.5px", lineHeight: 1.45 }}>
-                <b>🚰 What he can sustain:</b> at base level the barn's water production alone supports{" "}
-                <b>12 attack plants</b> (a drop every 160 ticks each against 0.075 drops/tick of pump), and his
-                legs are the tighter limit the farther out the garden sits — roughly <b>12 plants ~3 tiles out,
-                8–9 farther out</b> before something starts dying of thirst, with only about
-                three-quarters of his time spent watering (the rest is seeds, repairs, and defense). The tank
-                holds exactly one bucketful (3 drops, +1 per Tank level, mirroring the bucket), so at any
-                distance the pump's refill time binds between trips: close in, production is the limit;
-                farther out, delivery is — and the Tank's cheap levels (🪙 15 against the Pump's 🪙 40) are
-                overflow insurance, widening the buffer the pump refills into while he's away.
-              </p>
-              <p style={{ fontSize: "13.5px", lineHeight: 1.45 }}>
-                <b>💧 Buy water:</b> the water panel (tap the 💧 pill) sells water <b>one drop at a
-                time — 🪙 {WATER_BUY_PRICE} per drop, one drop per tap</b> — for the moments the balance
-                runs slightly negative and a plant needs a drop now; tap as many times as you want drops.
-                It is a buffer, not production: the tank's size caps how much bought water can ever be
-                standing, and the Pump stays the real supply. The <b>Auto-buy</b> toggle beside it
-                (default OFF) buys just the shortfall when your farmer comes to fill his bucket and the
-                tank can't cover it; with it OFF, water is only bought when you tap +1 drop. Every
-                purchase, manual or auto, lands in the Match Log.
-              </p>
-              <p style={{ fontSize: "13.5px", lineHeight: 1.45 }}>
-                <b>🧑‍🌾 Jobs:</b> his work is an <b>immediate queue</b>. Orders you inject come first — plants you
-                pin from his plant list (🌿▾ in his panel; he'll even wait beside a full plant and water the
-                instant it drops) and <b>repair units</b> you queue with the 🔨 button in his panel or the barn's
-                Farmer tab. Behind those, his policy jobs append on their own: <b>deliver seeds</b>, then{" "}
-                <b>water plants</b>. Repair is never automatic on its own: one unit is {REPAIR_TICKS_PER_UNIT}{" "}
-                ticks of hammering at the barn for <b>+{REPAIR_HP_PER_UNIT} HP</b>, costing <b>🪙 1 charged when
-                the unit lands</b> — if a finished unit can't be paid for, he holds it, hammer down, until a coin
-                comes in. The only way repairs queue themselves is a posted Barn Rule with a health threshold
-                (“repair whenever the barn is below 50%”). The 🔔 button in his panel calls him straight home —
-                he drops his current job and refills his bucket at the barn. The stay-home rule keeps him by the
-                barn instead of sending him out at all.
-              </p>
-              <p style={{ fontSize: "13.5px", lineHeight: 1.45 }}>
-                <b>⚔️ Barn defense &amp; the bell:</b> any enemy animal or enemy plant within 1 tile of the barn (the
-                ring around its 2×2 block — select the barn to see it drawn) rings the barn bell. What happens
-                next is in your Barn Rules: he either <b>drops everything</b> or <b>finishes the job in hand</b>{" "}
-                first — then he comes home and <b>positions beside the intruder, pitchfork ready but down</b>.
-                He only <b>fights an animal that has hit the barn</b>: an animal that hasn't landed a bite on
-                the barn yet is never his target, however close it stands, and one chewing a plant near the barn
-                is left alone too — until it bites the barn. The first barn bite marks it, and a marked animal
-                stays his target until it is dead: if it moves off to chew plants nearby, he follows it and
-                keeps fighting it there. By the time of that first bite he is usually already standing next to
-                it. Away from the barn he is peaceful toward everything unmarked: he never picks a fight out in
-                the field, however close it passes. He hits for <b>{farmerDefenseDmg(P)} damage</b> every{" "}
-                {ATTACK_PERIOD} ticks — the same beat every attacker in the game strikes on. Every attacker
-                now gets one free bite in before he can engage — one pig, or two at once, still fail against
-                him; three pigs at once overwhelm him and bring the barn down — and while he defends, no seeds
-                move and no plants get watered.
-              </p>
-            </div>
-          )}
-
-        </div>
-      </div>
-
-      {/* ---------- Barn Rules overlay (opened from the 📜 placard) ----------
-          The rules live OUTSIDE the barn panel entirely: this is the
-          posted notice at the barn — a MESSAGE BOARD only. It shows the
-          settings-generated rule sentences, the player's posted words,
-          and the barn-manager request log. There are deliberately NO
-          controls here: nothing flips in this UI. Rule changes happen
-          only by re-posting through the barn-keeper pipeline (a rule
-          request in chat) — the keeper applies them and they appear
-          here as new posted sentences. */}
-      <div className={"overlay" + (rulesOpen ? " open" : "")} role="dialog" aria-label="Barn Rules">
-        <div className="sheet">
-          <button type="button" className="x" aria-label="Close Barn Rules" onClick={() => setRulesOpen(false)}>✕</button>
-          <h2>📜 Barn Rules — posted at the barn</h2>
-          <div className="rulesPost">
-            {P.rules.note.trim() && <div className="rulesNote">“{P.rules.note.trim()}”</div>}
-            {rulesSummary(P.rules).map((line, i) => (
-              <div key={i} className="rulesLine">{line}</div>
-            ))}
-          </div>
-          <p style={{ fontSize: "13px", color: "var(--g-ink2)", lineHeight: 1.45, margin: "2px 0 0" }}>
-            This board is read-only — to change a rule, tell Muse in chat; the barn keeper re-posts the board.
-          </p>
-          <h3>📨 Rule requests — tell Muse in chat; the barn manager applies them here</h3>
-          {ruleHistory.length === 0 && (
-            <p style={{ fontSize: "14px", lineHeight: 1.45 }}>
-              No requests yet. Say a rule out loud in chat — “farmers should never leave with a half bucket” — and it
-              lands here as a request. When it's applied, this log says so.
-            </p>
-          )}
-          {ruleHistory.slice(0, 6).map((r) => (
-            <div key={r.id} className={"reqRow" + (r.status === "needs_info" ? " needsInfo" : "")}>
-              <div className="reqText">“{r.text}”</div>
-              <div className="reqMeta">
-                <span className={"reqStatus " + r.status}>
-                  {r.status === "pending" ? "⏳ with the manager" : r.status === "applied" ? "✅ applied" : "❓ needs info"}
-                </span>
-                <span>sent at tick {r.tick} in the match</span>
               </div>
-              {r.note && <div className="reqNote">Manager: {r.note}</div>}
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* ---------- Strategy library overlay (opened from the ♟️ placard) ----------
-          THE shared library (client/src/library.ts), presented in its
-          taxonomy: DOCTRINE (the always-on laws), TACTICS (the shared
-          parts — name, one sentence, dials), LOADOUTS (an opening + a
-          tactic loadout by reference + transitions — what gets
-          fielded). There is no hidden AI: the opponent fields a
-          loadout from this same page, and it is marked as running
-          in this game. The player's own tactic (Seed Attack — hunts
-          and pressure) shows its LIVE advice line here: what it
-          would do with the board as it stands. It never acts for
-          the player — player-side autoplay is retired and the
-          queue is his hands — so this view is INFORMATIONAL, like
-          the rules board: tactics are switched on and off by the
-          barn keeper from chat, never by a UI toggle. */}
-      <div className={"overlay" + (stratOpen ? " open" : "")} role="dialog" aria-label="Strategy library">
-        <div className="sheet">
-          <button type="button" className="x" aria-label="Close strategy library" onClick={() => setStratOpen(false)}>✕</button>
-          <h2>♟️ Strategy library</h2>
-          <p style={{ fontSize: "13.5px", lineHeight: 1.45, margin: "0 0 4px" }}>
-            Everything that plays itself is composed here — doctrine on top, tactics as the shared parts,
-            loadouts as what gets fielded. Nothing is hidden: the opponent plays from this same page.
-          </p>
-          <h3>📜 Doctrine — the laws every loadout obeys</h3>
-          {DOCTRINE.map((d) => (
-            <div key={d.id} className="stratCard">
-              <div className="stratHead">
-                <span className="stratIcon">{d.icon}</span>
-                <span className="stratName">{d.name}</span>
-              </div>
-              <div className="stratLine">{d.line}</div>
-              {d.bornFrom && <div className="bornFrom">🎬 {d.bornFrom}</div>}
-            </div>
-          ))}
-          <h3>🎯 Tactics — the shared parts, by aspect</h3>
-          {ASPECTS.map((asp) => {
-            const inAspect = TACTICS.filter((t) => t.aspect === asp.id);
-            const collapsed = collapsedAspects.has(asp.id);
-            const subs: { name: string; items: TacticDef[] }[] = [];
-            for (const t of inAspect) {
-              const g = subs.find((s) => s.name === t.subgroup);
-              if (g) g.items.push(t);
-              else subs.push({ name: t.subgroup, items: [t] });
-            }
-            return (
-              <div key={asp.id} className="aspectGroup">
-                <button
-                  type="button"
-                  className="aspectHead"
-                  aria-expanded={!collapsed}
-                  aria-label={(collapsed ? "Expand the " : "Collapse the ") + asp.name + " tactic group"}
-                  onClick={() =>
-                    setCollapsedAspects((prev) => {
-                      const next = new Set(prev);
-                      if (next.has(asp.id)) next.delete(asp.id);
-                      else next.add(asp.id);
-                      return next;
-                    })
-                  }
-                >
-                  <span className="stratIcon">{asp.icon}</span>
-                  <span className="stratName">{asp.name}</span>
-                  <span className="aspectCount">{inAspect.length} tactics</span>
-                  <span className="aspectChev" aria-hidden="true">{collapsed ? "▸" : "▾"}</span>
-                </button>
-                {!collapsed && (
-                  <>
-                    <div className="aspectLine">{asp.line}</div>
-                    {subs.map((sub) => (
-                      <div key={sub.name} className="subGroup">
-                        <div className="subHead">{sub.name}</div>
-                        {sub.items.map((t) => {
-                          const isHunter = t.id === "seed-attack";
-                          const live = isHunter;
-                          const running = isHunter ? P.rules.seedHunter.enabled : false;
-                          const fieldedByOpponent = (LOADOUTS_BY_ID[gs.oppLoadout]?.tactics ?? []).some((r) => r.tactic === t.id);
-                          const open = openTacticId === t.id;
-                          const fieldedWithReserve = LOADOUTS.flatMap((lo) =>
-                            lo.tactics
-                              .filter((r) => r.tactic === t.id && r.reserve)
-                              .map((r) => ({ lo, reserve: r.reserve! })),
-                          );
-                          return (
-                            <div key={t.id} className="stratCard">
-                              <button
-                                type="button"
-                                className="tacticHeadBtn"
-                                aria-expanded={open}
-                                aria-label={(open ? "Hide the details of " : "Show the details of ") + t.name}
-                                onClick={() => setOpenTacticId(open ? null : t.id)}
-                              >
-                                <span className="stratIcon">{t.icon}</span>
-                                <span className="stratName">{t.name}</span>
-                                <span className="tacticKind">{t.kind === "trigger" ? "⚡ trigger" : "🧭 modifier"}</span>
-                                {live ? (
-                                  <span className={"stratState" + (running ? " on" : "")}>
-                                    {running ? "💡 advising — advice only" : "⏸ off"}
-                                  </span>
-                                ) : fieldedByOpponent ? (
-                                  <span className="stratState on">🤖 opponent fields it</span>
-                                ) : null}
-                                <span className="aspectChev" aria-hidden="true">{open ? "▾" : "▸"}</span>
-                              </button>
-                              <div className="stratLine">{t.line}</div>
-                              <SpendChips t={t} />
-                              {live && (
-                                <div className="stratProgress">
-                                  {seedAttackProgress(gs)}
-                                </div>
-                              )}
-                              {open && (
-                                <>
-                                  <div className="dialList">
-                                    {t.dials.map((d) => (
-                                      <div key={d.label} className="dialRow">
-                                        <span className="k">{d.label}:</span>
-                                        <span>{d.value}</span>
-                                      </div>
-                                    ))}
-                                    {t.spend.reserve > 0 && t.spend.reserveWhy && (
-                                      <div className="dialRow">
-                                        <span className="k">Reserve:</span>
-                                        <span>holds 🪙 {t.spend.reserve} back — {t.spend.reserveWhy}</span>
-                                      </div>
-                                    )}
-                                    {fieldedWithReserve.map(({ lo, reserve }) => (
-                                      <div key={lo.id} className="dialRow">
-                                        <span className="k">Reserve in {lo.name}:</span>
-                                        <span>that loadout holds 🪙 {reserve.coins} back for this tactic — {reserve.why}</span>
-                                      </div>
-                                    ))}
-                                  </div>
-                                  {t.bornFrom && <div className="bornFrom">🎬 {t.bornFrom}</div>}
-                                </>
-                              )}
-                            </div>
-                          );
-                        })}
-                      </div>
-                    ))}
-                  </>
-                )}
-              </div>
-            );
-          })}
-          <h3>📋 Playbook — plays, runnable at any time</h3>
-          <p style={{ fontSize: "13px", color: "var(--g-ink2)", lineHeight: 1.45, margin: "2px 0 8px" }}>
-            A play is a formation, not an opening — basketball plays, not kickoffs. Run one whenever the
-            ground is right: at the start, or again after your garden is wrecked and retaken. Running a play
-            queues its seed orders in formation order, skipping steps that already stand — and steps the
-            white picket gate holds, which fill in when you re-run the play after the fence falls.
-          </p>
-          {PLAYS.map((pl) => (
-            <div key={pl.id} className="stratCard">
-              <div className="stratHead">
-                <span className="stratIcon">{pl.icon}</span>
-                <span className="stratName">{pl.name}</span>
-                <span className="tacticKind">📋 play</span>
-                <span style={{ flex: 1 }} />
-                <button
-                  type="button"
-                  className="playRunBtn"
-                  aria-label={"Run the " + pl.name + " play — queue its seed orders in formation order"}
-                  onClick={() => doRunPlay(pl.id, pl.name)}
-                >
-                  ▶ Run play
-                </button>
-              </div>
-              <div className="stratLine">{pl.line}</div>
-              <div className="dialList">
-                {pl.steps.map((s, i) => {
-                  const sDef = PLANTS[s.species as PlantId];
-                  const status = playStepStatus(gs, "P", pl, i);
-                  return (
-                    <div key={i} className="dialRow">
-                      <span className="k">
-                        {i + 1}. {sDef ? sDef.icon + " " + sDef.name : s.species} → {coordLabel(s.r, s.c)}
-                      </span>
-                      <span>
-                        {status === "done" ? "✔ standing · " : status === "gate" ? "🚧 gate holds it · " : "○ open · "}
-                        {s.note}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-              <div className="stratLine">{pl.note}</div>
-              {pl.bornFrom && <div className="bornFrom">🎬 {pl.bornFrom}</div>}
-            </div>
-          ))}
-          <div className="spendBox">
-            <div className="spendTitle">🪙 Your coin pool — your queue, your calls</div>
-            <div className="spendNote">
-              Your coins are spent by YOUR order queue and nothing else: player-side autoplay is retired, so
-              no tactic queues, launches or spends for you — the tactics above only advise. Inside your own
-              queue the one pooling rule is yours: <b>a queued upgrade</b> is your declared savings target —
-              while the pool is short of its price, the intent strip on the main page shows the pooling, and
-              the upgrade buys itself when it reaches the front of the queue and the coins cover it. Queued
-              orders charge when they execute, in strict queue order. (Loadouts below hold their own
-              reserves against their own tactics — that ranking is theirs, on their side of the board.)
-            </div>
-          </div>
-          <h3>♟️ Loadouts — what gets fielded</h3>
-          <p style={{ fontSize: "13px", color: "var(--g-ink2)", lineHeight: 1.45, margin: "2px 0 8px" }}>
-            A loadout is an opening plus a tactic loadout — tactics by reference, with their dials set for
-            this loadout — plus its transitions. Loadouts face each other in the sim yard. In this match your
-            opponent fields <b>{LOADOUTS_BY_ID[gs.oppLoadout]?.icon} {LOADOUTS_BY_ID[gs.oppLoadout]?.name ?? "Baseline AI"}</b> —
-            to face a different one, tap the 🎮 Game chip in the header to open the Game Hub and pick it at the Free Play node on the map.
-          </p>
-          {LOADOUTS.map((lo) => {
-            const loAspect = LOADOUT_ASPECTS[lo.aspect];
-            // The composition, grouped by each tactic's aspect — the
-            // loadout reads as a tree, not a paragraph.
-            const groups: { aspectId: string; refs: typeof lo.tactics }[] = [];
-            for (const ref of lo.tactics) {
-              const t = TACTICS_BY_ID[ref.tactic];
-              if (!t) continue;
-              const g = groups.find((x) => x.aspectId === t.aspect);
-              if (g) g.refs.push(ref);
-              else groups.push({ aspectId: t.aspect, refs: [ref] });
-            }
-            const spenders = lo.tactics
-              .map((ref) => ({ ref, t: TACTICS_BY_ID[ref.tactic] }))
-              .filter((x) => x.t && x.t.spend.cost !== 0);
-            return (
-              <div key={lo.id} className="stratCard">
-                <div className="stratHead">
-                  <span className="stratIcon">{lo.icon}</span>
-                  <span className="stratName">Loadout: {lo.name}</span>
-                  <span className="tacticKind">{loAspect.icon} {loAspect.name}</span>
-                  {lo.id === gs.oppLoadout && (
-                    <span className="stratState on">🤖 opponent loadout — running in this game</span>
+              <>
+                  <button type="button" className="stat" title="Coin breakdown" aria-label={`Coins, ${Math.floor(P.coins)}. Open coin breakdown`}
+                    aria-haspopup="dialog" aria-expanded={toolbarInspector === "coins"} aria-controls={inspectorId}
+                    onClick={(event) => toggleToolbarInspector("coins", event.currentTarget)}>
+                    <ProgressRing frac={P.coinFrac} tone="coin"><Coin /></ProgressRing> {Math.floor(P.coins)}
+                  </button>
+                  <button type="button" className="stat" title="Water tank" aria-label={`Water tank ${Math.floor(P.water)} of ${P.tankCap}`}
+                    aria-haspopup="dialog" aria-expanded={toolbarInspector === "water"} aria-controls={inspectorId}
+                    onClick={(event) => toggleToolbarInspector("water", event.currentTarget)}>
+                    <ProgressRing frac={P.water >= P.tankCap ? 1 : P.water - Math.floor(P.water)} tone="water">💧</ProgressRing>
+                    {Math.floor(P.water)}/{P.tankCap}
+                  </button>
+                  <button type="button" className="stat" title="Elapsed game time · Match log" aria-haspopup="dialog"
+                    aria-label={`Open Match Log · Elapsed time ${gameClock(gs.tick)}`}
+                    aria-expanded={matchLogOpen} aria-controls={inspectorId}
+                    onClick={(event) => toggleToolbarInspector("log", event.currentTarget)}>⏱ {gameClock(gs.tick)}</button>
+              </>
+              {online && localPlayer && remotePlayer ? (
+                <div className="toolbarPlayback">
+                  <button type="button" className="toolIcon" title="Settings" aria-label="Settings"
+                    onClick={() => { setToolbarInspector(null); setSettingsOpen(true); }}>⚙</button>
+                  {!gs.gameOver && (
+                    <button type="button" className="toolIcon"
+                      title={onlinePaused ? (localPlayer.wantsPlay ? "Ready to play" : "Play") : `Pause (${localPlayer.timeouts})`}
+                      aria-label={onlinePaused ? (localPlayer.wantsPlay ? "Ready to play" : "Play") : `Pause (${localPlayer.timeouts})`}
+                      disabled={onlinePaused ? waitingForConnection || localPlayer.wantsPlay : localPlayer.timeouts === 0}
+                      onClick={() => online.control(onlinePaused ? "play" : "pause")}
+                    >
+                      <span aria-hidden="true">{onlinePaused ? "▶" : "⏸"}</span>
+                      <span className="controlBadge" aria-hidden="true">{localPlayer.timeouts}</span>
+                    </button>
                   )}
+                  <button type="button" className="toolIcon quitTool" onClick={online.returnToLobby}>{gs.gameOver ? "Lobby" : "Quit"}</button>
                 </div>
-                <div className="stratLine">{lo.line}</div>
-                <div className="loadoutPart">
-                  <span className="k">Opening: </span>{lo.opening.join(" ")}
-                </div>
-                {groups.map((g) => {
-                  const asp = ASPECTS_BY_ID[g.aspectId];
-                  return (
-                    <div key={g.aspectId} className="loGroup">
-                      <div className="loGroupHead">{asp ? asp.icon + " " + asp.name : g.aspectId}</div>
-                      {g.refs.map((ref) => {
-                        const t = TACTICS_BY_ID[ref.tactic];
-                        if (!t) return null;
-                        return (
-                          <div key={ref.tactic} className="loadoutPart">
-                            <span className="k">{t.icon} {t.name}</span>
-                            <span className="loSub"> · {t.subgroup.split(" — ")[0]}</span>
-                            {ref.note ? <span> — {ref.note}</span> : null}
-                            <SpendChips t={t} reserveOverride={ref.reserve} />
-                          </div>
-                        );
-                      })}
+              ) : (
+                <div className="toolbarPlayback">
+                  <div ref={toolbarMenu === "speed" ? toolbarMenuRef : undefined} onBlur={closeToolbarOnBlur}>
+                    <button type="button" className="toolIcon speedTool" title="Game speed" aria-label={`Game speed, ${gs.speed}×`}
+                      aria-controls={toolbarId + "-speed"} aria-expanded={toolbarMenu === "speed"}
+                      onClick={() => setToolbarMenu((current) => current === "speed" ? null : "speed")}>
+                      {gs.speed}× <span aria-hidden="true">▾</span>
+                    </button>
+                    <div id={toolbarId + "-speed"} className="toolPanel speedOptions" role="group" aria-label="Game speed" hidden={toolbarMenu !== "speed"}>
+                      {SOLO_SPEEDS.map((rate) => (
+                        <button key={rate} type="button" aria-pressed={gs.speed === rate} onClick={() => {
+                          const g = gsRef.current;
+                          if (!g) return;
+                          g.speed = rate;
+                          after();
+                          toolbarMenuRef.current?.querySelector("button")?.focus();
+                          setToolbarMenu(null);
+                        }}>{rate}×</button>
+                      ))}
                     </div>
-                  );
-                })}
-                {lo.transitions.map((tr) => (
-                  <div key={tr} className="loadoutPart">
-                    <span className="k">↪ Transition: </span>{tr}
                   </div>
-                ))}
-                {lo.doctrine.map((dId) => {
-                  const d = DOCTRINE_BY_ID[dId];
-                  if (!d) return null;
-                  return (
-                    <div key={dId} className="loadoutPart">
-                      <span className="k">{d.icon} Plays under doctrine: </span>{d.name}
-                    </div>
-                  );
-                })}
-                <div className="spendBox">
-                  <div className="spendTitle">🪙 Competing for spend — one coin pool, in this order</div>
-                  {spenders.map(({ ref, t }, i) => (
-                    <div key={ref.tactic} className="spendRow">
-                      <span className="k">{i + 1}. {t!.icon} {t!.name}</span>
-                      <span className="spendChip">
-                        {t!.spend.cost !== null ? "🪙 " + t!.spend.cost + " · " + t!.spend.costLabel : "🪙 " + t!.spend.costLabel}
-                      </span>
-                      {(ref.reserve ?? (t!.spend.reserve > 0 ? { coins: t!.spend.reserve } : null)) && (
-                        <span className="reserveChip">🏦 holds 🪙 {(ref.reserve ?? { coins: t!.spend.reserve }).coins} back</span>
-                      )}
-                    </div>
+                  <button type="button" className="toolIcon" title={matchLogOpen ? "Close match log and resume" : gs.paused ? "Resume" : "Pause"}
+                    aria-label={matchLogOpen ? "Resume game and close match log" : gs.paused ? "Resume game" : "Pause game"} onClick={() => {
+                      const g = gsRef.current;
+                      if (!g) return;
+                      if (matchLogOpen) setToolbarInspector(null);
+                      g.paused = !matchLogOpen && !g.paused;
+                      after();
+                    }}>{gs.paused || bigOverlayOpen ? "▶" : "⏸"}</button>
+                </div>
+              )}
+            </div>
+            {!toolbarInspector && matchNotice}
+          </header>
+
+          <div id="boardWrap" hidden={toolbarInspector !== null} onPointerDown={event => {
+            if (!drawRef.current && (event.target === event.currentTarget || event.target === boardRef.current)) setSel({ type: "none" });
+          }}>
+            {toastMsg && <div id="toast" role="status">{toastMsg}</div>}
+            <div
+              id="board"
+              ref={boardRef}
+              style={stroke ? { touchAction: "none" } : undefined}
+              onPointerDown={onBoardPointerDown}
+              onPointerMove={onBoardPointerMove}
+              onPointerUp={endStroke}
+              onPointerCancel={endStroke}
+            >
+              {barnBlock(enemySide)}
+              {tiles}
+              {barnBlock(ownSide)}
+              {sel.type === "animals" && !draw && !toolbarInspector && !gs.gameOver && (
+                <div id={toolbarId + "-animals"} className="animalChoices" role="group" aria-label="Animal choices"
+                  style={{ gridRow: ROWS - 1 + " / span 2", gridColumn: "4 / span 2" }}>
+                  {ANIMAL_IDS.map((species) => (
+                    <IconBtn key={species} icon={ANIMALS[species].icon} price={ANIMALS[species].cost}
+                      title={ANIMALS[species].name + " · " + ANIMALS[species].cost + " coins"}
+                      ariaLabel={`Send ${ANIMALS[species].name}, ${ANIMALS[species].cost} coins`} onClick={() => doAnimal(species)} />
                   ))}
-                  {spenders.length === 0 && <div className="spendRow">No tactic in this loadout spends coins.</div>}
-                  <div className="spendNote">{lo.spendNote}</div>
+                </div>
+              )}
+              {seedPickerOpen && sel.type === "tile" && !draw && !toolbarInspector && !gs.gameOver && (
+                <div className="seedChoices" role="group" aria-label={`Seed choices for ${coordLabel(sel.r, sel.c)}`}
+                  style={{ gridRow: String(boardRow(sel.r, ownSide) + 1), gridColumn: "1 / -1",
+                    left: `clamp(98px, ${(sel.c + 0.5) / COLS * 100}%, calc(100% - 98px))` }}>
+                  {PLANT_IDS.map(species => <IconBtn key={species} icon={PLANTS[species].icon}
+                    disabled={seedPickerBusy} title={`${PLANTS[species].name} · ${PLANTS[species].cost} coins`}
+                    ariaLabel={`Order ${PLANTS[species].name} seed, ${PLANTS[species].cost} coins`}
+                    onClick={() => doSeed(species)} />)}
+                </div>
+              )}
+              <FxLayer gsRef={gsRef} animRef={animRef} ownSide={ownSide} />
+            </div>
+          </div>
+          {showFarmerDock && (dockPanelOpen || selectionPanelOpen) && (
+            <section id={toolbarId + "-dock-panel"} className="farmerDockPanel"
+              aria-label={draw ? "Animal route panel" : sel.type === "queue" ? "Queue panel" : sel.type === "upgrades" ? "Upgrades panel" : "Selection details"}>
+              {selectionPanelOpen ? (
+                <div id="context" className={!draw && (sel.type === "animal" || sel.type === "tile" || sel.type === "plant")
+                  ? ownPlantSelected ? "hasPlantActions" : sel.type === "tile" && queuedSeedAt(sel.r, sel.c) ? "hasSeedActions" : undefined : undefined}>
+                  {renderContext()}
+                </div>
+              ) : renderContext()}
+            </section>
+          )}
+          {showFarmerDock && (
+            <div className="farmerDock" role="group" aria-label="Farmer controls">
+              <div className="farmerDockLeft" role="group" aria-label="Queue and automation">
+                <button type="button" className="dockMenuBtn" id={toolbarId + "-dock-queue"}
+                  aria-label={`Queue, ${queueCount} items`} aria-expanded={sel.type === "queue" && !draw}
+                  aria-controls={toolbarId + "-dock-panel"} disabled={!!draw}
+                  onClick={() => setSel(sel.type === "queue" ? { type: "none" } : { type: "queue" })}>
+                  <span aria-hidden="true">📋</span><span className="farmActionLabel">Queue</span>
+                  {queueCount > 0 && <span className="controlBadge" aria-hidden="true">{queueCount}</span>}
+                </button>
+                <div className="farmerDockAuto" role="group" aria-label="Automation">
+                  <button type="button" className="farmerAutoToggle" title={`Auto-repair: ${P.autoRepair ? "On" : "Off"}`}
+                    aria-label="Auto-repair" aria-pressed={P.autoRepair} onClick={() => doSetAutoRepair(!P.autoRepair)}>
+                    <span aria-hidden="true">🔨<small>↻</small></span>
+                  </button>
+
                 </div>
               </div>
-            );
-          })}
-          <h3>🧪 Strategy Lab report</h3>
-          <p style={{ fontSize: "13px", color: "var(--g-ink2)", lineHeight: 1.45, margin: "2px 0 8px" }}>
-            {LAB_REPORT.when}. {LAB_REPORT.method}
-          </p>
-          {LAB_REPORT.gaps.map((g) => (
-            <div key={g.title} className="stratCard">
-              <div className="stratHead">
-                <span className="stratName">🔍 {g.title}</span>
+              <span className="farmerDockGap" aria-hidden="true" />
+                <button type="button" className="farmerDockStatus" id={toolbarId + "-dock-upgrades"}
+                  title="Barn and Farmer upgrades"
+                  aria-label={dockFarmer ? `Barn and Farmer upgrades · ${farmerStatus(dockFarmer)} · ${dockFarmer.bucketDrops} of ${bucketCap(P)} drops` : "Barn and Farmer upgrades"}
+                  aria-expanded={sel.type === "upgrades" && !draw} aria-controls={toolbarId + "-dock-panel"} disabled={!!draw}
+                  onClick={() => setSel(sel.type === "upgrades" ? { type: "none" } : { type: "upgrades" })}>
+                  {dockFarmer ? (
+                    <>
+                      <span className="farmerDockIcon" aria-hidden="true">🧑‍🌾</span>
+                      <span className="farmerDockDetails">
+                        <b aria-hidden="true">💧{dockFarmer.bucketDrops}/{bucketCap(P)}</b>
+                        <small>{farmerStatus(dockFarmer)}</small>
+                      </span>
+                    </>
+                  ) : <small>No farmer</small>}
+                </button>
+              <span className="farmerDockGap" aria-hidden="true" />
+              <div className="farmerDockRight">
+                <div className="farmerDockActions" role="group" aria-label="Farmer actions">
+                  <IconBtn icon="🔔" title="Return to barn" ariaLabel="Call this farmer back to the barn"
+                    disabled={!dockFarmer || dockFarmer.state === "defend"} onClick={() => {
+                      const g = gsRef.current;
+                      if (!g || !dockFarmer) return;
+                      if (online) return online.act({ kind: "call-home", farmerId: dockFarmer.id });
+                      if (callFarmerHome(g, ownSide, dockFarmer.id)) toast("Farmer called home");
+                      after();
+                    }} />
+                  {dockFarmer && repairButton(dockFarmer)}
+                  <button type="button" className="buyWaterBtn" disabled={waterPurchaseBlocked !== null}
+                    title={waterPurchaseBlocked ?? `Buy 1 drop for ${WATER_BUY_PRICE} coins`}
+                    aria-label={`Buy 1 drop of water for ${WATER_BUY_PRICE} coins${waterPurchaseBlocked ? ". " + waterPurchaseBlocked : ""}`}
+                    onClick={doBuyWater}>
+                    <span className="buyWaterIcon" aria-hidden="true">💧</span>
+                    <span><Coin /> {WATER_BUY_PRICE}</span>
+                  </button>
+                </div>
+
               </div>
-              <div className="dialList">
-                <div className="dialRow"><span className="k">The state:</span><span>{g.state}</span></div>
-                <div className="dialRow"><span className="k">The fix:</span><span>{g.fix}</span></div>
-                <div className="dialRow"><span className="k">The effect:</span><span>{g.effect}</span></div>
-              </div>
+            </div>
+          )}
+        </>
+      )}
+
+      {gs.tutorial && !setupOpen && !dictOpen && !stratOpen && !displaySettingsOpen && (
+        <Tutorial key={tutorialVisit} onJump={jumpTutorial} game={gs} step={tutorialStep} setStep={moveTutorial}
+          selection={sel.type} drawing={!!draw} seedOrdered={tutorialSeedOrdered}
+          launched={tutorialLaunched} onExit={exitTutorial} />
+      )}
+      {displaySettingsOpen && (
+        <OverlaySheet title="Display settings" onClose={() => {
+          setDisplaySettingsOpen(false);
+          document.getElementById(toolbarId + "-menu-trigger")?.focus();
+        }}>
+          {settingsContent}
+        </OverlaySheet>
+      )}
+      {dictOpen && (
+        <FieldDictionary side={P} onClose={() => setDictOpen(false)}
+          ruleRequests={!isOnline && api !== browserStorage ? rulesQuery.data?.requests ?? [] : undefined} />
+      )}
+
+      {matchLogOpen && (
+        <OverlaySheet docked id={inspectorId} title="Match log" onClose={closeToolbarInspector}>
+          {matchNotice}
+          {gs.log.length === 0 && <p>No match events yet.</p>}
+          {gs.log.slice().reverse().map((entry, index) => (
+            <div key={index} className="logRow">
+              <time className="logTime" dateTime={`PT${entry.tick}S`}>{gameClock(entry.tick)}</time>
+              <span className={"logSide " + (entry.side === ownSide ? "you" : "foe")}>
+                {entry.side === ownSide ? "You" : "Enemy"}
+              </span>
+              <span className="logText">{entry.text.replace(/\bticks\b/g, "seconds").replaceAll("🐔", "🐓")}</span>
             </div>
           ))}
-          <div className="spendBox">
-            <div className="spendTitle">🏆 Tournament — the four lab archetypes</div>
-            <div className="spendNote">{LAB_REPORT.tournamentNote}</div>
-            {LAB_REPORT.pairings.map((p) => (
-              <div key={p.a + p.b} className="spendRow">
-                <span className="k">{p.a} vs {p.b}:</span>
-                <span>{p.line}</span>
-              </div>
-            ))}
-            {LAB_REPORT.standings.map((s) => (
-              <div key={s.name} className="spendRow">
-                <span className="k">{s.name}:</span>
-                <span>{s.line}</span>
-              </div>
-            ))}
-          </div>
-          <div className="stratCard">
-            <div className="stratHead">
-              <span className="stratName">🧭 The adaptive question</span>
-            </div>
-            <div className="stratLine">{LAB_REPORT.adaptiveVerdict}</div>
-            <div className="dialList">
-              {LAB_REPORT.adaptiveLines.map((l) => (
-                <div key={l} className="dialRow"><span>{l}</span></div>
-              ))}
-            </div>
-          </div>
-          <div className="spendBox">
-            <div className="spendTitle">📜 What the lab changed in the library</div>
-            {LAB_REPORT.changeLog.map((c) => (
-              <div key={c} className="spendRow"><span>{c}</span></div>
-            ))}
-          </div>
-          <h3>📨 Strategy requests — set by the barn keeper</h3>
-          <p style={{ fontSize: "13px", color: "var(--g-ink2)", lineHeight: 1.45, margin: "2px 0 6px" }}>
-            Your tactics switch on and off only through the keeper: ask in chat and the request, its status and
-            the keeper's note land in the 📜 Barn Rules log on the farmers row.
-          </p>
-        </div>
-      </div>
+        </OverlaySheet>
+      )}
 
-      {/* ---------- water overlay ---------- */}
-      <div className={"overlay" + (waterOpen ? " open" : "")} role="dialog" aria-label="Water">
-        <div className="sheet">
-          <button type="button" className="x" aria-label="Close water panel" onClick={() => setWaterOpen(false)}>✕</button>
-          <h2>💧 Water</h2>
+      {stratOpen && (
+        <StrategyLibrary gs={gs} ownSide={ownSide} onClose={() => setStratOpen(false)} doRunPlay={doRunPlay} />
+      )}
+
+      {toolbarInspector === "coins" && (
+        <OverlaySheet docked id={inspectorId} title="Coins" onClose={closeToolbarInspector}>
+          {matchNotice}
+          <div className="economyBalance"><Coin /> {Math.floor(P.coins)} available</div>
+          <h3>Income per 60 game seconds</h3>
+          <dl className="economyRows">
+            <dt>Barn</dt><dd>{barnIncome.toFixed(1)}</dd>
+            <dt>Coinflowers ({coinflowers.length} mature)</dt><dd>{flowerIncome.toFixed(1)}</dd>
+            <dt>Estimated total</dt><dd>{(barnIncome + flowerIncome).toFixed(1)}</dd>
+          </dl>
+          <h3>{spending?.since ? `Spending recorded since ${gameClock(spending.since)}` : "Spending this match"}</h3>
+          <dl className="economyRows">
+            {spendingRows.map(([label, amount]) => (
+              <div key={label}>
+                <dt>{label}</dt><dd>{amount}</dd>
+              </div>
+            ))}
+            {refunds > 0 && <><dt>Refunds</dt><dd>−{refunds}</dd></>}
+            <dt>Net spent</dt><dd>{spent - refunds}</dd>
+          </dl>
+        </OverlaySheet>
+      )}
+
+      {toolbarInspector === "water" && (
+        <OverlaySheet docked id={inspectorId} title="Water" onClose={closeToolbarInspector}>
+          {matchNotice}
           <div className="statRows">
             <span className="k">Tank</span>
             <span className="v">
               {Math.floor(P.water)} / {P.tankCap} drops{" "}
               <span className="tankbar"><i style={{ width: Math.min(100, (P.water / P.tankCap) * 100) + "%" }} /></span>
             </span>
-            <span className="k">Barn makes</span>
-            <span className="v">{(Math.round(pumpRate(P) * 100) / 100).toString()} drops/tick ({prodPer60.toFixed(1)} per 60 ticks)</span>
-            <span className="k">Plants drink</span>
-            <span className="v">{consumption.toFixed(1)} drops per 60 ticks ({Object.keys(P.plants).length} plants)</span>
-            <span className="k">Balance</span>
-            <span className="v">
-              {prodPer60 - consumption >= 0 ? "+" : ""}
-              {(prodPer60 - consumption).toFixed(1)} drops per 60 ticks
-            </span>
           </div>
-          <h3>Buy water</h3>
-          <p style={{ fontSize: "13px", color: "var(--g-ink2)", lineHeight: 1.45, margin: "2px 0 6px" }}>
-            🪙 {WATER_BUY_PRICE} buys one drop — tap as many times as you want drops. A buffer for a
-            slightly-negative balance — the tank only ever holds {P.tankCap} drops, so bought water
-            can't replace the pump.
-          </p>
-          <div className="waterBuyRow">
-            <button
-              type="button"
-              className="buyWaterBtn"
-              disabled={!waterDropFits(P) || P.coins < WATER_BUY_PRICE}
-              onClick={doBuyWater}
-            >
-              💧 +1 drop · 🪙 {WATER_BUY_PRICE}
-            </button>
-            <button
-              type="button"
-              className={"toolbtn autoplayBtn" + (P.autoBuyWater ? " on" : "")}
-              aria-pressed={P.autoBuyWater}
-              onClick={doToggleAutoBuy}
-            >
-              Auto-buy: {P.autoBuyWater ? "ON" : "OFF"}
-            </button>
-          </div>
-          <p style={{ fontSize: "12.5px", color: "var(--g-ink2)", lineHeight: 1.45, margin: "4px 0 0" }}>
-            {P.autoBuyWater
-              ? "Auto-buy is ON: when your farmer comes to fill his bucket and the tank can't cover it, the shortfall is bought at the same price."
-              : "Auto-buy is OFF: water is only ever bought when you tap +1 drop."}
-          </p>
+          <h3>Drops per 60 game seconds</h3>
+          <dl className="economyRows">
+            <dt>Barn produces</dt><dd>{prodPer60.toFixed(1)}</dd>
+            <dt>Plants consume ({Object.keys(P.plants).length})</dt><dd>{consumption.toFixed(1)}</dd>
+            <dt>Net flow</dt><dd>{prodPer60 - consumption >= 0 ? "+" : ""}{(prodPer60 - consumption).toFixed(1)}</dd>
+            {seedDemand && <>
+              <dt>Queued seeds add ({seedDemand.count})</dt><dd>{seedDemand.perMinute.toFixed(1)}</dd>
+              <dt>Net after planting</dt><dd>{projectedFlow >= 0 ? "+" : ""}{projectedFlow.toFixed(1)}</dd>
+            </>}
+          </dl>
+          <p className="waterHint">Buy individual drops in the bottom toolbar. The pump refills the tank for free; loading a bucket takes 1 second per drop.</p>
           <h3>Farmer &amp; bucket</h3>
           <div className="statRows">
             {P.farmers.map((f) => (
@@ -3252,69 +2652,25 @@ export function App() {
                       ? "carrying a seed"
                       : f.state === "water"
                         ? "out watering"
+                        : f.state === "fence-repair"
+                          ? "repairing the fence"
                         : f.state === "repair"
                           ? "repairing the barn"
-                          : f.state === "defend"
-                            ? "defending the barn"
-                            : "heading home"}{" "}
+                          : f.state === "fill"
+                            ? "filling the bucket (1s per drop)"
+                            : f.state === "defend"
+                              ? "defending the barn"
+                              : "heading home"}{" "}
                   · 🪣 <DropPips n={f.bucketDrops} total={bucketCap(P)} />
                 </span>
               </div>
             ))}
           </div>
-          <h3>Water upgrades</h3>
-          <div className="waterBuyRow">{WATER_UPGRADE_IDS.map((id) => upgradeBtn(id))}</div>
-        </div>
-      </div>
-
-      {/* ---------- farmer plant list overlay ---------- */}
-      <div className={"overlay" + (plistFarmer ? " open" : "")} role="dialog" aria-label="Farmer's plants">
-        <div className="sheet">
-          <button type="button" className="x" aria-label="Close plant list" onClick={() => setPlistFarmerId(null)}>✕</button>
-          <h2>🧑‍🌾 Farmer's plants{plistFarmer ? " — " + policyDef(plistFarmer.policyUsed).name + " order" : ""}</h2>
-          <p style={{ fontSize: "13px", color: "var(--g-ink2)", marginTop: 0 }}>
-            Tap a plant = he goes there next 📌
-          </p>
-          {plistRows.length === 0 && <p style={{ fontSize: "14px" }}>No plants yet</p>}
-          {plistFarmer &&
-            plistRows.map((p) => {
-              const pinned = plistFarmer.tasks.some((t) => t.kind === "plant" && t.key === key(p.r, p.c));
-              return (
-                <button
-                  key={key(p.r, p.c)}
-                  type="button"
-                  className="plistRow"
-                  aria-label={
-                    "Send farmer to " + PLANTS[p.species].name + " at " + coordLabel(p.r, p.c) + " next" +
-                    (pinned ? " (already in his queue)" : "")
-                  }
-                  onClick={() => {
-                    const g = gsRef.current;
-                    if (!g) return;
-                    const added = injectPlantTask(g, "P", plistFarmer.id, p.r, p.c);
-                    setPlistFarmerId(null);
-                    toast(
-                      added
-                        ? "📌 Farmer will head to " + coordLabel(p.r, p.c) + " next" +
-                          (p.drops >= 3 ? " — and wait there until it needs water" : "")
-                        : "📌 " + coordLabel(p.r, p.c) + " is already in his queue",
-                    );
-                    after();
-                  }}
-                >
-                  <span className="pi">{plantEmoji(p)}</span>
-                  <span className="pc">{coordLabel(p.r, p.c)}</span>
-                  <span>{PLANTS[p.species].name}</span>
-                  <DropPips n={p.drops} />
-                  <span className="pd">{pinned ? "📌 in his queue · " : ""}{dist(plistFarmer, p)} tiles away</span>
-                </button>
-              );
-            })}
-        </div>
-      </div>
+        </OverlaySheet>
+      )}
 
       {/* ---------- game over ---------- */}
-      <div className={"overlay" + (gs.gameOver && !endDismissed ? " open" : "")} role="dialog" aria-label="Game over">
+      <div className={"overlay" + (gs.gameOver && !endDismissed && !setupOpen ? " open" : "")} role="dialog" aria-label="Game over">
         <div className="sheet">
           <button type="button" className="x" aria-label="Close" onClick={() => setEndDismissed(true)}>✕</button>
           <h2 style={{ textAlign: "center", paddingLeft: 46 }}>
@@ -3328,182 +2684,52 @@ export function App() {
                 ? "The enemy barn is chewed to splinters. Your farmer gets the evening off."
                 : "Your barn is gone. The sprouts will tell stories of this day."}
           </p>
-          <button type="button" className="restartBtn" onClick={openSetup}>
-            🌍 Play again — Challenge Hub
+          <button type="button" className="restartBtn" onClick={online?.returnToLobby ?? openSetup}>
+            {isOnline ? "Back to lobby" : "🌱 Play again — Main menu"}
           </button>
         </div>
       </div>
 
-      {/* ---------- Challenge Hub: the front door, as a map ----------
-          The hub is what the game opens on and what New game /
-          Play again open. It is a MAP PICKER (the player's
-          redesign, 2026-12-05): Resume, the six worlds graded
-          easy→hard, and Free Play are nodes on a winding
-          trail — an icon, a short name, and difficulty pips or a
-          small marker, NOTHING else on the map itself. Tapping a
-          node selects it, and the detail panel under the map
-          carries that node's information — the field deficit up
-          front, the permutation chips, the defending AI, his
-          record on the world — with its Start button. Detail on
-          demand, never up front. Starting replaces the current
-          match: the detail panel says so, and nothing is wiped
-          until a Start button or a loadout is tapped. */}
-      <div className={"overlay" + (setupOpen ? " open" : "")} role="dialog" aria-label="Challenge Hub">
-        <div className="sheet">
-          <button type="button" className="x" aria-label="Close Challenge Hub" onClick={() => setSetupOpen(false)}>✕</button>
-          <h2>🌍 Challenge Hub</h2>
-          <div className="worldMap" aria-label="World map — tap a place on the trail">
-            <svg className="worldPath" viewBox="0 0 100 64" preserveAspectRatio="none" aria-hidden="true">
-              <path d="M12 52 L37 52 L62 52 L87 52 L87 15 L62 15 L37 15 L12 15" />
-            </svg>
-            {mapNode(
-              "resume",
-              gs.gameOver ? "🏁" : "▶️",
-              gs.gameOver ? "Finished" : "Resume",
-              gs.gameOver
-                ? "Game " + gs.gameNumber + " is finished — see its result"
-                : "Resume Game " + gs.gameNumber + ", tick " + gs.tick,
-              <span className="mapNodeSub">{gs.gameNumber > 0 ? "Game " + gs.gameNumber + " · tick " + gs.tick : "tick " + gs.tick}</span>,
-            )}
-            {WORLDS.map((w) => {
-              const rec = worldResults.data?.results[w.id];
-              // The completion flag: a world he has BEATEN carries
-              // 🚩 on its node — the at-a-glance record, no tap
-              // needed. It outranks the 📍 current-world pin (the
-              // detail panel names the current world anyway);
-              // unbeaten worlds show no flag.
-              const beaten = !!rec && rec.w > 0;
-              const badge = beaten ? "🚩" : gs.worldId === w.id ? "📍" : undefined;
-              return mapNode(
-                w.id,
-                w.icon,
-                w.mapName,
-                "World " + w.n + ": " + w.name + ", " + w.difficulty +
-                  (gs.worldId === w.id ? " — the current world" : "") +
-                  (beaten ? " — beaten, your record " + rec.w + "W–" + rec.l + "L 🚩" : ""),
-                pips(w.difficulty),
-                badge,
+      {setupOpen && (
+        <div hidden={dictOpen || displaySettingsOpen}>
+          <ChallengeHub
+            game={gs}
+            results={worldResults.data?.results}
+            archive={hasArchive ? archive.data ?? [] : undefined}
+            landing={landing}
+            saves={savedModesRef.current}
+            onResume={resumeMode}
+            onDismiss={() => setSetupOpen(false)}
+            onStart={newGame}
+            onTutorial={startTutorial}
+            openLobby={openLobby}
+            settingsContent={settingsContent}
+            multiplayerContent={multiplayerContent}
+          />
+        </div>
+      )}
+
+      {online && settingsOpen && (
+        <OverlaySheet title="Match settings" onClose={() => setSettingsOpen(false)}>
+            <p>Speed {online.settings.speed}× · {online.settings.timeouts} timeouts per player</p>
+            {online.host
+              ? <ScreenshotPreview screenshot={online.screenshot} />
+              : <ScreenshotShare send={online.sendScreenshot} />}
+            {[ownSide, enemySide].map((side) => {
+              const { name, device, timeouts, connected } = online.players[side];
+              return (
+                <section key={side} className="match-device-stats">
+                  <h3>{name}{side === ownSide ? " (you)" : ""}</h3>
+                  <p>{connected ? "Connected" : "Disconnected"} · {timeouts} timeouts left</p>
+                  <p>Viewport {device.width} × {device.height} CSS px</p>
+                  <p>Screen {device.screenWidth} × {device.screenHeight} CSS px · {device.pixelRatio.toFixed(2)}× pixel ratio</p>
+                  <p>{device.touch ? "Touch input" : "No touch input"}</p>
+                </section>
               );
             })}
-            {mapNode(
-              "field",
-              "🌾",
-              "Free Play",
-              "Free Play — pick your opponent",
-              <span className="mapNodeSub">pick your AI</span>,
-            )}
-          </div>
+        </OverlaySheet>
+      )}
 
-          {hubSel === "resume" && (
-            <div className="worldDetail">
-              {gs.gameOver ? (
-                <>
-                  <div className="wdHead">
-                    <span className="stratIcon">🏁</span>
-                    <span className="wdName">Game {gs.gameNumber} is over</span>
-                  </div>
-                  <p className="wdLine">
-                    {gs.endResult === "win" ? "🏆 You won" : gs.endResult === "lose" ? "💥 Your barn fell" : "🤝 A draw"} · {gs.tick} ticks
-                    {gs.worldId && WORLDS_BY_ID[gs.worldId] ? <> · {WORLDS_BY_ID[gs.worldId]!.icon} {WORLDS_BY_ID[gs.worldId]!.name}</> : null}
-                    {" "}— pick a place on the map to play again.
-                  </p>
-                </>
-              ) : (
-                <>
-                  <div className="wdHead">
-                    <span className="stratIcon">▶️</span>
-                    <span className="wdName">Resume {gs.gameNumber > 0 ? "Game " + gs.gameNumber : "current game"}</span>
-                  </div>
-                  <p className="wdLine">
-                    vs {curDefender ? curDefender.icon + " " + curDefender.name : "the Baseline AI"}
-                    {gs.worldId && WORLDS_BY_ID[gs.worldId] ? <> · 🌍 {WORLDS_BY_ID[gs.worldId]!.icon} {WORLDS_BY_ID[gs.worldId]!.name}</> : <> · 🌾 Free Play</>}
-                    {" "}· tick {gs.tick} — paused behind the hub, untouched.
-                  </p>
-                  <button type="button" className="restartBtn" style={{ marginTop: "8px" }} onClick={() => setSetupOpen(false)}>
-                    ▶️ Resume {gs.gameNumber > 0 ? "Game " + gs.gameNumber : "current game"}
-                  </button>
-                </>
-              )}
-            </div>
-          )}
-
-          {selWorld && (
-            <div className="worldDetail">
-              <div className="wdHead">
-                <span className="stratIcon">{selWorld.icon}</span>
-                <span className="wdName">World {selWorld.n} · {selWorld.name}</span>
-                {gs.worldId === selWorld.id && <span className="pickTag">current world</span>}
-                <span className="wdDiff">{pips(selWorld.difficulty)} {selWorld.difficulty}</span>
-              </div>
-              <div className="deficitBox">⚔️ You start against: {selWorld.deficit}.</div>
-              <p className="wdLine">{selWorld.line}</p>
-              <div className="pickChips">
-                {selWorld.chips.map((ch) => (
-                  <span key={ch} className="worldChip">{ch}</span>
-                ))}
-              </div>
-              <p className="wdLab">
-                🤖 Defended by {selDefender ? selDefender.icon + " " + selDefender.name : selWorld.oppLoadout} · ⚔️ {selWorld.difficulty} (provisional) · {selBasis}
-              </p>
-              <button
-                type="button"
-                className="restartBtn"
-                style={{ marginTop: "8px" }}
-                aria-label={"Start World " + selWorld.n + ": " + selWorld.name}
-                onClick={() => newGame(selWorld.oppLoadout, selWorld.id)}
-              >
-                ▶️ Start {selWorld.name}
-              </button>
-              <p className="wdNote">
-                Starting replaces the current match
-                {gs.gameNumber > 0 ? <> (Game {gs.gameNumber}, tick {gs.tick})</> : null} — Resume keeps it.
-              </p>
-            </div>
-          )}
-
-          {hubSel === "field" && (
-            <div className="worldDetail">
-              <div className="wdHead">
-                <span className="stratIcon">🌾</span>
-                <span className="wdName">Free Play — pick your opponent</span>
-              </div>
-              <p className="wdLine">
-                Free play on the standard field — the full gate on C6–F6, the canonical soils, no head
-                starts. Tapping a loadout starts the match (and replaces the current one).
-              </p>
-              <div aria-label="Opponent loadout">
-                {LOADOUTS.map((lo) => {
-                  const asp = LOADOUT_ASPECTS[lo.aspect];
-                  return (
-                    <button
-                      key={lo.id}
-                      type="button"
-                      className="pickRow"
-                      aria-label={"Start a match against " + lo.name}
-                      onClick={() => newGame(lo.id)}
-                    >
-                      <span className="stratIcon">{lo.icon}</span>
-                      <span className="pickMain">
-                        <span className="pickName">
-                          {lo.name}
-                          {lo.id === gs.oppLoadout && <span className="pickTag">current opponent</span>}
-                        </span>
-                        <span className="pickLine">{lo.line}</span>
-                        <span className="pickLab">
-                          🏟️ Lab record {lo.lab.w}W–{lo.lab.l}L–{lo.lab.u}U · {lo.lab.strength}
-                        </span>
-                      </span>
-                      <span className="tacticKind">{asp.icon} {asp.name}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-        </div>
-      </div>
-
-      {toastMsg && <div id="toast">{toastMsg}</div>}
     </div>
   );
 }

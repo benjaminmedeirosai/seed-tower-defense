@@ -177,18 +177,7 @@ for (const sp of ["snapper", "pod", "bramble"] as PlantId[]) {
   addPlant(gs, "P", "pod", 9, 3);
   const a = addAnimal(gs, "chicken", 3, 3);
   const o = runMatch(gs, a);
-  // RECALIBRATED 2026-12-05 (the player's glass-cannon call: Pod HP
-  // 35 → 30, the Coinflower's frailty, once plant-vs-plant sniping
-  // landed): this check used to assert the chicken does NOT clear
-  // three sequential pods. At 30 HP it now does — barely, walking
-  // away at 5 HP. The flip is the requested trade working as priced,
-  // recorded here rather than retuned away.
-  // RE-PINNED again 2026-12-05 (pea damage 7 → 6): the same clear
-  // now costs the chicken 90 HP instead of 105 — it walks away at
-  // 20 HP. Still a Pyrrhic clear (it dies to any further contact),
-  // but measurably less glassy from the attacker's side; recorded,
-  // not retuned.
-  check("chicken beats three sequential pods (30g = its cost) and is left badly mauled (glass-cannon pods, 30 HP, pea 6)", o.animalAlive && o.plantsLeft === 0 && o.animalHp <= 20,
+  check("chicken beats three sequential Pods and finishes at 35 HP", o.animalAlive && o.plantsLeft === 0 && o.animalHp === 35,
     "chicken alive=" + o.animalAlive + " HP " + o.animalHp + ", plants left " + o.plantsLeft);
 }
 
@@ -410,12 +399,7 @@ function pigSiege(nPigs: number): { barnHP: number; pigsLeft: number; ticks: num
     "barn HP " + o.barnHP + "/200, pigs left " + o.pigsLeft + ", " + o.ticks + " ticks (was ~11 under the flat 12)");
 }
 
-/* ---------- 8. Repair is a QUEUED MANUAL UNIT — never automatic ----------
-   Repair was removed from the farmer's automatic jobs entirely: with
-   a damaged barn and a thirsty plant and NO queued units, he waters
-   and the barn HP never climbs on its own. Auto-repair exists only
-   as a posted rule (autoRepairPct): below the threshold he queues
-   units himself; at/above it, nothing happens. */
+/* ---------- 8. Repair after queued work ---------- */
 function departScenario(): GameState {
   const gs = plainGround(freshGame());
   gs.sides.E.farmers = [];
@@ -430,44 +414,33 @@ function departScenario(): GameState {
 {
   const gs = departScenario();
   const f = gs.sides.P.farmers[0]!;
-  let sawWater = false;
-  for (let i = 0; i < 30; i++) {
-    gameTick(gs);
-    gs.sides.E.plants = {};
-    if (f.state === "water") sawWater = true;
-  }
-  check("no queued units: the farmer waters and NEVER auto-repairs",
-    sawWater && gs.sides.P.barnHP === 150,
-    "farmer watered: " + sawWater + ", barn HP still " + gs.sides.P.barnHP + " after 30 ticks");
+  gameTick(gs);
+  check("no queued work: the farmer starts one repair before routine watering",
+    f.state === "repair" && f.tasks.length === 1 && f.tasks[0]?.kind === "repair",
+    "farmer state " + f.state + ", tasks: " + f.tasks.length);
 }
 {
-  // Posted auto-repair rule at 50%: barn at 90/200 (below) → he queues
-  // units himself and HP climbs in 10s; barn at 150/200 (above) → the
-  // rule stays quiet and nothing is queued.
+  // The posted rule prioritizes repair ahead of a seed delivery below 50%.
   const gs = departScenario();
+  const f = gs.sides.P.farmers[0]!;
   gs.sides.P.barnHP = 90;
+  gs.sides.P.seedQueue.push({ r: 8, c: 2, species: "coin" });
   setBarnRules(gs, "P", { autoRepairPct: 50 }, false);
-  gs.sides.P.coins = 45;
-  for (let i = 0; i < 40; i++) {
-    gameTick(gs);
-    gs.sides.E.plants = {};
-  }
-  check("auto-repair rule (below 50%): units queue themselves, HP climbs by 10s",
-    gs.sides.P.barnHP > 90 && (gs.sides.P.barnHP - 90) % 10 === 0,
-    "barn HP 90 → " + gs.sides.P.barnHP + " after 40 ticks");
+  gameTick(gs);
+  check("below the repair threshold: repair starts before seed delivery",
+    f.state === "repair" && gs.sides.P.seedQueue.length === 1,
+    "farmer state " + f.state + ", seed deliveries waiting: " + gs.sides.P.seedQueue.length);
 }
 {
   const gs = departScenario();
   gs.sides.P.barnHP = 150; // 75% — above the 50% threshold
+  gs.sides.P.seedQueue.push({ r: 8, c: 2, species: "coin" });
   setBarnRules(gs, "P", { autoRepairPct: 50 }, false);
-  for (let i = 0; i < 20; i++) {
-    gameTick(gs);
-    gs.sides.E.plants = {};
-  }
+  gameTick(gs);
   const f = gs.sides.P.farmers[0]!;
-  check("auto-repair rule (above threshold): nothing queued, HP unchanged",
-    gs.sides.P.barnHP === 150 && !f.tasks.some((t) => t.kind === "repair"),
-    "barn HP " + gs.sides.P.barnHP + ", repair tasks: " + f.tasks.filter((t) => t.kind === "repair").length);
+  check("above the repair threshold: seed delivery goes first",
+    f.state === "seed" && f.seedJob?.c === 2 && f.tasks.length === 0,
+    "farmer state " + f.state + ", repair tasks: " + f.tasks.length);
 }
 
 /* ---------- 10. Barn Rules: partial bucket, stay-home, bell + defense response ----------
@@ -668,13 +641,7 @@ function adjacencyRun(attackMode: "enroute" | "onarrival"): { plantAlive: boolea
     "plant alive: " + o.plantAlive + ", route tiles left after the kill: " + o.pathLeft);
 }
 
-/* ---------- 12. repair UNITS: queued by hand, 10 HP + 1 coin charged on completion ----------
-   Repair is a queued manual unit in the farmer's immediate queue:
-   each press of the Repair button queues one unit = 10 ticks of his
-   work at the barn, restoring 10 HP and charging 1 coin WHEN THE
-   WORK IS DONE (never up front). With no coins he finishes the unit
-   and HOLDS it — HP frozen, still on the job — until a coin lands;
-   the next queued unit then proceeds the same way. */
+/* ---------- 12. Repairs are paid up front and restore 1 HP per tick ---------- */
 {
   const mk = (coins: number): GameState => {
     const gs = plainGround(freshGame());
@@ -701,15 +668,10 @@ function adjacencyRun(attackMode: "enroute" | "onarrival"): { plantAlive: boolea
     control.sides.E.plants = {};
   }
   const spent = Math.round(control.sides.P.coins - rich.sides.P.coins);
-  check("repair units: 10 queued units restore exactly 100 HP for exactly 10 coins (charged on completion)",
+  check("repair units: 10 queued units restore exactly 100 HP for exactly 10 coins (charged up front)",
     rich.sides.P.barnHP === 200 && spent === 10,
     "barn HP 100 → " + rich.sides.P.barnHP + ", coins spent on repair: " + spent);
-  // Broke: queue 2 units with 0 coins. He works the first unit and
-  // HOLDS it finished — HP frozen at 100, still in state "repair" —
-  // until 1 coin lands; that coin completes exactly one unit (+10),
-  // then the second unit is worked and held the same way. (The
-  // passive coin drip is zeroed after every tick so "broke" stays
-  // broke — otherwise 0.25 coins/tick would pay a unit every 4 ticks.)
+  // Suppress passive income so the repair can only start when funded.
   const broke = mk(0);
   const bf = broke.sides.P.farmers[0]!;
   queueRepairUnit(broke, "P", bf.id);
@@ -725,10 +687,27 @@ function adjacencyRun(attackMode: "enroute" | "onarrival"): { plantAlive: boolea
   const heldState = bf.state;
   broke.sides.P.coins = 1;
   for (let i = 0; i < 30; i++) tickBroke(false);
-  check("repair units broke: a finished unit is HELD unpaid (HP frozen, on the job); 1 coin lands exactly one unit (+10 HP)",
+  check("repair units wait unfunded and one coin pays for exactly 10 HP",
     frozenHP === 100 && heldState === "repair" && broke.sides.P.barnHP === 110 && bf.state === "repair",
-    "HP while broke: " + frozenHP + " (farmer state " + heldState + "), after 1 coin: " + broke.sides.P.barnHP +
-      " (state now " + bf.state + " — the second unit is worked and held)");
+    "HP while broke: " + frozenHP + ", after 1 coin: " + broke.sides.P.barnHP);
+
+  const interrupted = mk(1);
+  interrupted.sides.P.autoRepair = false;
+  const farmer = interrupted.sides.P.farmers[0]!;
+  queueRepairUnit(interrupted, "P", farmer.id);
+  gameTick(interrupted);
+  if (interrupted.sides.P.coinSpending?.repairs === 0) gameTick(interrupted);
+  const firstTickPaid = interrupted.sides.P.coinSpending?.repairs === 1 && interrupted.sides.P.barnHP === 101;
+  gameTick(interrupted);
+  gameTick(interrupted);
+  const intruder = addAnimal(interrupted, "pig", farmer.r - 1, farmer.c);
+  intruder.hitBarn = true;
+  intruder.atkCd = 80;
+  gameTick(interrupted);
+  check("defense interrupts paid repairs and keeps only the HP already restored",
+    firstTickPaid && farmer.state === "defend" && interrupted.sides.P.barnHP === 103 &&
+      interrupted.sides.P.coinSpending?.repairs === 1 && !farmer.tasks.some((t) => t.kind === "repair"),
+    "HP after interruption: " + interrupted.sides.P.barnHP + ", state: " + farmer.state);
 }
 
 /* ---------- info: economy ---------- */

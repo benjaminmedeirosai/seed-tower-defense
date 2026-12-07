@@ -2,8 +2,23 @@ import { spaceQueryClient } from "@hatch/space-sdk/client";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { api } from "./api";
 import { App } from "./App";
-import "./theme.css";
+import type { GameStorage } from "./game-storage";
+import "./space-theme.css";
+
+const spaceStorage: GameStorage = {
+  loadGame: api.loadGame,
+  saveGame: api.saveGame,
+  claimGameNumber: api.claimGameNumber,
+  getPendingWorld: api.getPendingWorld,
+  getWorldResults: api.getWorldResults,
+  getBarnRules: api.getBarnRules,
+  recordWorldResult: (args) => api.recordWorldResult({
+    ...args,
+    worldId: args.worldId as Parameters<typeof api.recordWorldResult>[0]["worldId"],
+  }),
+};
 
 const rootEl = document.querySelector<HTMLElement>("[data-generated-space-root]");
 if (!rootEl) {
@@ -21,7 +36,7 @@ createRoot(rootEl).render(
   <StrictMode>
     <QueryClientProvider client={spaceQueryClient}>
       <div className="hatch-space-root" data-hatch-space-root>
-        <App />
+        <App api={spaceStorage} />
       </div>
     </QueryClientProvider>
   </StrictMode>,

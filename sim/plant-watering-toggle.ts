@@ -1,0 +1,23 @@
+import { tutorialGameAt } from '../client/src/tutorial-scenarios';
+import { setPlantWatering, injectPlantTask, sortedPlantsForPolicy, gameTick, serializeGame, parseGame, key } from '../client/src/game';
+import { applyMatchAction } from '../client/src/versus';
+let checks = 0;
+function check(ok: boolean, label: string) { if (!ok) throw new Error(label); checks++; }
+const gs = tutorialGameAt(12); const side=gs.sides.P; const plant=side.plants[key(6,3)]!;
+check(!!plant,'mature plant fixture'); plant.drops=1;
+const farmer=side.farmers[0]!;
+check(injectPlantTask(gs,'P',farmer.id,6,3),'manual watering can be queued');
+farmer.state='water'; farmer.route=[key(6,3)];farmer.routeIdx=0;farmer.bucketDrops=3;
+check(setPlantWatering(gs,'P',6,3,false),'disable owned plant');
+check(farmer.tasks.every(task=>task.kind!=='plant') && farmer.route.length===0,'turning off cancels directed work and current route');
+check(!injectPlantTask(gs,'P',farmer.id,6,3),'manual watering is blocked while off');
+check(!sortedPlantsForPolicy(gs,side,side.rules.watering,farmer).includes(plant),'automatic policies exclude disabled plant');
+const saved=parseGame(serializeGame(gs))!;
+check(saved.sides.P.plants[key(6,3)]?.wateringOff===true,'toggle persists through save/resume');
+check(applyMatchAction(gs,'E',{kind:'set-plant-watering',r:6,c:3,enabled:true})==='Select one of your plants.','other side cannot change toggle');
+check(setPlantWatering(gs,'P',6,3,true),'reenable watering');
+check(sortedPlantsForPolicy(gs,side,side.rules.watering,farmer).includes(plant),'reenabled plant returns to policy');
+setPlantWatering(gs,'P',6,3,false);
+for(let i=0;i<300 && side.plants[key(6,3)];i++)gameTick(gs);
+check(!side.plants[key(6,3)],'disabled plant is allowed to die of thirst');
+console.log(`Plant watering toggle: ${checks} checks passed`);

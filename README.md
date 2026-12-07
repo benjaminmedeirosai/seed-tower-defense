@@ -1,0 +1,40 @@
+# Seed Tower Defense
+
+## Play
+
+The site opens to the **main menu**. Campaign and Free Play each have an independent save and Resume button. Free Play lets you choose an opponent, terrain, and enemy head start. Saves and campaign records live in the current browser.
+
+**Settings → Start tutorial** opens a separate practice field with enemy AI disabled. It walks through seed selection, real growth stages, animal launches and routes, then offers untimed practice before a tour of the stats and farmer controls. Exit returns to the main menu and preserves the previous solo game. Tutorial sessions do not enter match history.
+
+Choose **Multiplayer** to join the two-player lobby. The first player there hosts it. Copy the invite link to bring in the second player. Either player can select **Change host** before the match. When both players mark themselves ready, the host selects **Start 1v1**. The host chooses game speed and timeouts per player before starting. At 1×, a game second lasts one real second. Use 0.5× for a slower match. A timeout or a lost connection pauses the match until both players press **Play**. A disconnected player can reclaim their seat from the same browser tab, including after a reload. The host’s browser runs the match and must stay open.
+
+On desktop the game sits in a phone-sized frame on the right. The host can open **Player device stats** in the lobby. During a match, **Settings** shows both players’ viewport and screen dimensions, pixel ratio, touch support, and timeout balances.
+
+The guest can choose **Share screenshot** in match **Settings** or under **Screenshot sharing** in the lobby. Pick an existing screenshot, preview it, and choose **Send to host**. The host can view the latest screenshot in match **Settings** or from the lobby. The image is sent directly over the game connection and kept in the current host browser session.
+
+## Rules and tutorial shortcuts
+
+The tutorial’s **Chapters** menu can jump to any lesson and prepares the required practice field, farmer, and resources. Water practice compares one-drop and three-drop trips, including buying the Bucket upgrade from the base two-drop bucket, then guides a Pump purchase.
+
+All upgrades cost **10 × (current level + 1)** coins and apply immediately when paid. Barn Health adds **25 max HP** and Pitchfork adds **5 damage** per level. Water purchases are manual only. The farmer tops up his bucket whenever tank water is available at the barn, at **1 second per drop**; fighting takes priority. The base bucket holds **2 drops**. Movement starts at **0.7 tiles/second**, with **+0.1 tiles/second** per Speed level.
+
+Pigs require a target directly ahead before slamming; side tiles receive splash damage. A vacant center cannot trigger a slam against separated plants. Every Bramble struck retaliates independently.
+
+Plant health, damage, and Coinflower payout intervals use explicit editable tables in `client/src/game.ts`. Water and soil percentages in the dictionary are approximate summaries, not combat rules. Coinflower payouts are one coin each; soil and water change the time between payouts.
+
+## GitHub Pages
+
+Set the Pages source in the repository settings to **GitHub Actions**. The Pages workflow builds the static client and publishes `dist/` on pushes to `main`. PeerJS Cloud handles signaling.
+
+For a local build, use Node.js and Bun 1.3.10 from the repository root.
+
+```sh
+npm ci --prefix client
+npm run typecheck --prefix client
+npm run build --prefix client
+python3 -m http.server --directory dist 8000
+```
+
+Open [localhost:8000](http://localhost:8000). To try 1v1 on one computer, open the same lobby in two browser profiles, or use a regular window and a private window.
+
+For a phone test, connect the phone and computer to the same Wi-Fi and serve the build with `python3 -m http.server 8000 --bind 0.0.0.0 --directory dist`. Open `http://<computer-LAN-IP>:8000` on both devices, choose **Multiplayer**, and enter a display name on each device. Mark both players ready, then select **Start 1v1** on the host. PeerJS signaling requires internet access.

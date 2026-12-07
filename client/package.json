@@ -1,0 +1,21 @@
+{
+  "name": "seed-tower-defense-pages",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "bun ./build-pages.mjs",
+    "typecheck": "tsc -p tsconfig.pages.json"
+  },
+  "dependencies": {
+    "@tanstack/react-query": "5.100.10",
+    "peerjs": "1.5.5",
+    "react": "19.2.5",
+    "react-dom": "19.2.5",
+    "tailwindcss": "4.1.13"
+  },
+  "devDependencies": {
+    "@types/react": "19.2.14",
+    "@types/react-dom": "19.2.3",
+    "typescript": "5.6.3"
+  }
+}
