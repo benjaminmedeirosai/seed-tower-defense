@@ -115,7 +115,9 @@ export default function LobbyScreen({ onHub, onPhone, menuShell }: {
               <button type="button" className="hubBack" onClick={copyInvite}>{copied ? "Copied" : "Copy invite"}</button>
               <button type="submit" className="hubBack" disabled={roomInput === room}>Join</button>
               <button type="button" className="hubBack" onClick={() => {
-                changeRoom(`room-${crypto.getRandomValues(new Uint32Array(2)).join("-")}`);
+                const alphabet = "abcdefghijklmnopqrstuvwxyz0123456789";
+                const code = Array.from(crypto.getRandomValues(new Uint32Array(4)), (value) => alphabet[value % alphabet.length]).join("");
+                changeRoom(code === room ? `${code.slice(0, 3)}${alphabet[(alphabet.indexOf(code.charAt(3)) + 1) % alphabet.length]}` : code);
               }}>New room</button>
             </div>
           </form>
