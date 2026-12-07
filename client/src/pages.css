@@ -77,11 +77,11 @@ html, body, #root, .game { min-height: 100dvh; }
 @media (min-width: 640px) and (hover: hover) and (pointer: fine) {
   .phone-frame {
     position: fixed;
-    right: 16px;
+    left: 50%;
     top: 50%;
-    transform: translateY(-50%);
+    transform: translate(-50%, -50%);
     width: clamp(300px, var(--phone-width, 390px), min(640px, calc(100vw - 32px)));
-    height: min(var(--phone-height, 90dvh), calc(100dvh - 16px));
+    height: min(var(--phone-height, 99dvh), calc(100dvh - 8px));
     overflow: clip;
     border: 1px solid var(--border);
     border-radius: 16px;
