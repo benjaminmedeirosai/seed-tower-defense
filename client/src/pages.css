@@ -81,7 +81,7 @@ html, body, #root, .game { min-height: 100dvh; }
     top: 50%;
     transform: translate(-50%, -50%);
     width: clamp(300px, var(--phone-width, 390px), min(640px, calc(100vw - 32px)));
-    height: min(var(--phone-height, 99dvh), calc(100dvh - 8px));
+    height: min(var(--phone-height, 860px), 860px, 99dvh, calc(100dvh - 8px));
     overflow: clip;
     border: 1px solid var(--border);
     border-radius: 16px;

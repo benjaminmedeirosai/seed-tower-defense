@@ -8,7 +8,7 @@ The site opens to the **main menu**. Campaign and Free Play each have an indepen
 
 Choose **Multiplayer** to join the two-player lobby. The first player there hosts it. Copy the invite link to bring in the second player. Either player can select **Change host** before the match. When both players mark themselves ready, the host selects **Start 1v1**. The host chooses game speed and timeouts per player before starting. At 1×, a game second lasts one real second. Use 0.5× for a slower match. A timeout or a lost connection pauses the match until both players press **Play**. A disconnected player can reclaim their seat from the same browser tab, including after a reload. The host’s browser runs the match and must stay open.
 
-On desktop the game sits in a centered phone-sized frame that uses nearly the full screen height. The host can open **Player device stats** in the lobby. During a match, **Settings** shows both players’ viewport and screen dimensions, pixel ratio, touch support, and timeout balances.
+On desktop the game sits in a centered phone-sized frame capped at 860px high and fitted to shorter screens. The host can open **Player device stats** in the lobby. During a match, **Settings** shows both players’ viewport and screen dimensions, pixel ratio, touch support, and timeout balances.
 
 The guest can choose **Share screenshot** in match **Settings** or under **Screenshot sharing** in the lobby. Pick an existing screenshot, preview it, and choose **Send to host**. The host can view the latest screenshot in match **Settings** or from the lobby. The image is sent directly over the game connection and kept in the current host browser session.
 
