@@ -20,7 +20,8 @@ export default function LobbyScreen({ onHub, onPhone, menuShell }: {
   menuShell?(content: ReactNode): ReactNode;
   onPhone(device?: DeviceStats): void;
 }) {
-  const [room] = useState(() => lobbyRoom(new URLSearchParams(location.search).get("lobby")));
+  const [room, setRoom] = useState(() => lobbyRoom(new URLSearchParams(location.search).get("lobby")));
+  const [roomInput, setRoomInput] = useState(room);
   const [name, setName] = useState(savedName);
   const [player, setPlayer] = useState<string | null>(() => savedName() || null);
   const [state, setState] = useState<LobbyState>();
@@ -28,6 +29,18 @@ export default function LobbyScreen({ onHub, onPhone, menuShell }: {
   const [invite, setInvite] = useState("");
   const [copied, setCopied] = useState(false);
   const session = useRef<ReturnType<typeof openLobby> | null>(null);
+
+  const changeRoom = (next: string) => {
+    if (next === room) return;
+    const url = new URL(location.href);
+    url.searchParams.set("lobby", next);
+    history.replaceState(null, "", url);
+    setState(undefined);
+    setInvite("");
+    setCopied(false);
+    setRoomInput(next);
+    setRoom(next);
+  };
 
   useEffect(() => {
     if (!player) return;
@@ -92,6 +105,21 @@ export default function LobbyScreen({ onHub, onPhone, menuShell }: {
   const readyCount = state?.members.filter(({ ready }) => ready).length ?? 0;
   const content = (
         <div className="lobbyContent">
+          <form className="lobby-form" onSubmit={(event) => {
+            event.preventDefault();
+            changeRoom(lobbyRoom(roomInput));
+          }}>
+            <label>Room
+              <input value={roomInput} onChange={(event) => setRoomInput(event.target.value.toLowerCase())}
+                pattern="[a-z0-9][a-z0-9-]{0,31}" maxLength={32} required autoCapitalize="none" autoCorrect="off" />
+            </label>
+            <div className="lobby-actions">
+              <button type="submit" className="restartBtn" disabled={roomInput === room}>Join room</button>
+              <button type="button" className="restartBtn" onClick={() => {
+                changeRoom(`room-${crypto.getRandomValues(new Uint32Array(2)).join("-")}`);
+              }}>New room</button>
+            </div>
+          </form>
           {!player ? (
             <form className="lobby-form" onSubmit={(event) => {
               event.preventDefault();
@@ -131,7 +159,7 @@ export default function LobbyScreen({ onHub, onPhone, menuShell }: {
                 </fieldset>
               ) : <p>Speed {state.settings.speed}× · {state.settings.timeouts} timeouts per player</p>}
               <h2>Players online</h2>
-              <p className="lobby-history-note">Scores and finished match logs sync with connected players and can carry over to future lobbies.</p>
+              <p className="lobby-history-note">Join the same room on each device. Up to 16 players can wait here; the first two ready players enter a 1v1 match. Keep the host’s lobby open and awake.</p>
               <ul className="lobby-roster">
                 {state.members.map((entry) => (
                   <li key={entry.id}>

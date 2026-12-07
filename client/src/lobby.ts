@@ -7,12 +7,13 @@ import { applyMatchAction, freshVersus, isObject, playerView, type MatchAction }
 
 import { DEFAULT_MATCH_SETTINGS, MATCH_SPEEDS, TIMEOUT_COUNTS, type DeviceStats, type MatchSettings } from "./match-settings";
 
-const CHANNEL = "seed-tower-defense-v9";
+// Larger rosters require all participants to understand the same room snapshot.
+const CHANNEL = "seed-tower-defense-v10";
 const SIDES = ["P", "E"] as const;
 const HEARTBEAT_MS = 3000;
 const CONNECTION_LOST_MS = 15_000;
-const CONNECTION_TIMEOUT = 12_000;
-const MAX_MEMBERS = 2;
+const CONNECTION_TIMEOUT = 30_000;
+const MAX_MEMBERS = 16;
 const DEFAULT_ROOM = "main";
 
 export type LobbyMember = { id: string; name: string; ready: boolean };
@@ -285,7 +286,7 @@ export function openLobby(
     const members = Array.from(roster.values());
     const playing = match !== null;
     const keepMatch = sideFor(hostId) !== null;
-    const canChangeHost = hosting && !playing && members.length === MAX_MEMBERS
+    const canChangeHost = hosting && !playing && members.length === 2
       && members.some((member) => transferClients.has(member.id));
     update({ members, devices: deviceList(), playing, settings, canChangeHost, message: roomMessage, ...(keepMatch ? {} : { match: null }) });
     for (const [id, conn] of connections) {
@@ -478,14 +479,14 @@ export function openLobby(
     connectTimer = setTimeout(() => {
       if (peer !== guest) return;
       if (handOff) retryHandOff("Waiting for the new host…");
-      else fail("The host ID is occupied, but its lobby did not respond. Try again.");
+      else guestLost("Couldn’t reach this room’s host over WebRTC. Keep the host’s lobby open and awake, then retry, or create a new room and share its invite. If a fresh room also fails, try another network; this connection may need a TURN relay.");
     }, CONNECTION_TIMEOUT);
     guest.on("open", (id) => {
       if (peer !== guest) return;
       const conn = guest.connect(hostId, { label: CHANNEL, reliable: true });
       uplink = conn;
       watchConnection(conn);
-      update({ self: id });
+      update({ self: id, message: "Connecting directly to the room’s host…" });
       conn.on("open", () => {
         if (peer === guest) send(conn, { type: "hello", protocol: CHANNEL, name, token: identity.token, device: localDevice, hostTransfer: true });
       });
