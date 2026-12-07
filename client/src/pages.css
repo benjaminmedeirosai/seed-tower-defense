@@ -34,6 +34,13 @@ html, body, #root, .game { min-height: 100dvh; }
 }
 .lobby-roster span:last-child { color: var(--g-ink2); }
 .lobby-form { display: grid; gap: 12px; }
+.lobby-room { display: grid; grid-template-columns: minmax(90px, 1fr) auto; align-items: end; gap: 8px; }
+.lobbyContent .lobby-room .lobby-actions { display: flex; gap: 5px; }
+.lobbyContent .lobby-room button { font-size: 12px; padding-inline: 7px; }
+.lobby-roster li { align-items: center; min-height: 52px; }
+.lobby-roster li > span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.lobby-roster small { color: var(--g-ink2); }
+.lobby-roster .restartBtn { width: auto; min-width: 90px; }
 
 .match-options {
   display: grid;

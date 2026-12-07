@@ -100,26 +100,26 @@ export default function LobbyScreen({ onHub, onPhone, menuShell }: {
     );
   }
 
-  const member = state?.members.find(({ id }) => id === state.self);
   const isHost = state?.status === "online" && state.self === state.host;
-  const readyCount = state?.members.filter(({ ready }) => ready).length ?? 0;
   const content = (
         <div className="lobbyContent">
-          <form className="lobby-form" onSubmit={(event) => {
+          <form className="lobby-room" onSubmit={(event) => {
             event.preventDefault();
             changeRoom(lobbyRoom(roomInput));
           }}>
-            <label>Room
+            <label>Lobby
               <input value={roomInput} onChange={(event) => setRoomInput(event.target.value.toLowerCase())}
                 pattern="[a-z0-9][a-z0-9-]{0,31}" maxLength={32} required autoCapitalize="none" autoCorrect="off" />
             </label>
             <div className="lobby-actions">
-              <button type="submit" className="restartBtn" disabled={roomInput === room}>Join room</button>
+              <button type="button" className="restartBtn" onClick={copyInvite}>{copied ? "Copied" : "Copy invite"}</button>
+              <button type="submit" className="restartBtn" disabled={roomInput === room}>Join</button>
               <button type="button" className="restartBtn" onClick={() => {
                 changeRoom(`room-${crypto.getRandomValues(new Uint32Array(2)).join("-")}`);
               }}>New room</button>
             </div>
           </form>
+          {invite && !copied && <label>Invite link<input readOnly value={invite} onFocus={(event) => event.currentTarget.select()} /></label>}
           {!player ? (
             <form className="lobby-form" onSubmit={(event) => {
               event.preventDefault();
@@ -136,38 +136,23 @@ export default function LobbyScreen({ onHub, onPhone, menuShell }: {
           ) : state?.status === "online" ? (
             <>
               <p role="status">{state.message || (state.playing ? "A match is in progress." :
-                isHost ? "You’re hosting. Start when two players are ready." : "Connected. Mark yourself ready to play.")}</p>
-              {isHost && !state.playing ? (
-                <fieldset className="match-options">
-                  <legend>Match settings</legend>
-                  <label>Game speed
-                    <select value={state.settings.speed} onChange={(event) => {
-                      const speed = MATCH_SPEEDS.find((value) => String(value) === event.target.value);
-                      if (speed) session.current?.configure({ ...state.settings, speed });
-                    }}>
-                      {MATCH_SPEEDS.map((speed) => <option key={speed} value={speed}>{speed}×</option>)}
-                    </select>
-                  </label>
-                  <label>Timeouts per player
-                    <select value={state.settings.timeouts} onChange={(event) => {
-                      const timeouts = TIMEOUT_COUNTS.find((value) => String(value) === event.target.value);
-                      if (timeouts !== undefined) session.current?.configure({ ...state.settings, timeouts });
-                    }}>
-                      {TIMEOUT_COUNTS.map((count) => <option key={count} value={count}>{count}</option>)}
-                    </select>
-                  </label>
-                </fieldset>
-              ) : <p>Speed {state.settings.speed}× · {state.settings.timeouts} timeouts per player</p>}
+                isHost ? "You’re hosting. The match starts when both players are ready." : "Connected. The match starts when both players are ready.")}</p>
               <h2>Players online</h2>
-              <p className="lobby-history-note">Join the same room on each device. Up to 16 players can wait here; the first two ready players enter a 1v1 match. Keep the host’s lobby open and awake.</p>
+              <p className="lobby-history-note">Two players per lobby. Keep the host’s lobby open and awake.</p>
               <ul className="lobby-roster">
                 {state.members.map((entry) => (
                   <li key={entry.id}>
-                    <span>{entry.name}{entry.id === state.self ? " (you)" : ""}</span>
-                    <span>{entry.id === state.host ? "Host · " : ""}{entry.ready ? "Ready" : "Connected"}</span>
+                    <span>{entry.name}{entry.id === state.self ? " (you)" : ""}{entry.id === state.host && <small> · Host</small>}</span>
+                    {entry.id === state.self ? (
+                      <button type="button" className="restartBtn" aria-pressed={entry.ready} disabled={state.playing}
+                        onClick={() => session.current?.setReady(!entry.ready)}>{entry.ready ? "Cancel ready" : "Ready"}</button>
+                    ) : <span>{entry.ready ? "Ready" : "Not ready"}</span>}
                   </li>
                 ))}
               </ul>
+              {state.canChangeHost && !state.playing && (
+                <button type="button" className="restartBtn" onClick={() => session.current?.changeHost()}>Change host</button>
+              )}
               {isHost && state.devices && (
                 <details className="lobby-devices">
                   <summary>Player device stats</summary>
@@ -196,16 +181,27 @@ export default function LobbyScreen({ onHub, onPhone, menuShell }: {
                   <ScreenshotShare send={sendScreenshot} />
                 </details>
               )}
-              <div className="lobby-actions">
-                <button type="button" className="restartBtn" aria-pressed={member?.ready ?? false} onClick={() => session.current?.setReady(!member?.ready)}>
-                  {member?.ready ? "Cancel ready" : "Ready"}
-                </button>
-                {isHost && (
-                  <button type="button" className="restartBtn" disabled={readyCount < 2 || state.playing} onClick={() => session.current?.start()}>
-                    Start 1v1
-                  </button>
-                )}
-              </div>
+              {isHost && !state.playing ? (
+                <fieldset className="match-options">
+                  <legend>Match settings</legend>
+                  <label>Game speed
+                    <select value={state.settings.speed} onChange={(event) => {
+                      const speed = MATCH_SPEEDS.find((value) => String(value) === event.target.value);
+                      if (speed) session.current?.configure({ ...state.settings, speed });
+                    }}>
+                      {MATCH_SPEEDS.map((speed) => <option key={speed} value={speed}>{speed}×</option>)}
+                    </select>
+                  </label>
+                  <label>Timeouts per player
+                    <select value={state.settings.timeouts} onChange={(event) => {
+                      const timeouts = TIMEOUT_COUNTS.find((value) => String(value) === event.target.value);
+                      if (timeouts !== undefined) session.current?.configure({ ...state.settings, timeouts });
+                    }}>
+                      {TIMEOUT_COUNTS.map((count) => <option key={count} value={count}>{count}</option>)}
+                    </select>
+                  </label>
+                </fieldset>
+              ) : <p>Speed {state.settings.speed}× · {state.settings.timeouts} timeouts per player</p>}
             </>
           ) : (
             <>
@@ -213,13 +209,7 @@ export default function LobbyScreen({ onHub, onPhone, menuShell }: {
               {state?.status === "error" && <button type="button" className="restartBtn" onClick={() => session.current?.retry()}>Try again</button>}
             </>
           )}
-          <div className="lobby-actions">
-            {state?.canChangeHost && state.status === "online" && !state.playing && (
-              <button type="button" className="restartBtn" onClick={() => session.current?.changeHost()}>Change host</button>
-            )}
-            <button type="button" className="restartBtn" onClick={copyInvite}>{copied ? "Invite copied" : "Copy invite link"}</button>
-          </div>
-          {invite && <label>Invite link<input readOnly value={invite} onFocus={(event) => event.currentTarget.select()} /></label>}
+
         </div>
   );
   return menuShell ? menuShell(content) : <div className="game"><OverlaySheet title="Multiplayer lobby" screen onClose={onHub} closeLabel="Back to main menu">{content}</OverlaySheet></div>;

@@ -7,13 +7,13 @@ import { applyMatchAction, freshVersus, isObject, playerView, type MatchAction }
 
 import { DEFAULT_MATCH_SETTINGS, MATCH_SPEEDS, TIMEOUT_COUNTS, type DeviceStats, type MatchSettings } from "./match-settings";
 
-// Larger rosters require all participants to understand the same room snapshot.
-const CHANNEL = "seed-tower-defense-v10";
+// Keep automatic-start rooms separate from older, manually started lobbies.
+const CHANNEL = "seed-tower-defense-v11";
 const SIDES = ["P", "E"] as const;
 const HEARTBEAT_MS = 3000;
 const CONNECTION_LOST_MS = 15_000;
 const CONNECTION_TIMEOUT = 30_000;
-const MAX_MEMBERS = 16;
+const MAX_MEMBERS = 2;
 const DEFAULT_ROOM = "main";
 
 export type LobbyMember = { id: string; name: string; ready: boolean };
@@ -450,6 +450,7 @@ export function openLobby(
       } else if (value.type === "ready" && typeof value.ready === "boolean" && !sideFor(conn.peer)) {
         roster.set(conn.peer, { ...member, ready: value.ready });
         broadcastRoom();
+        startMatch();
       } else if (value.type === "action") {
         apply(conn.peer, value.id, value.action);
       } else if (value.type === "return" && value.id === match?.id) {
@@ -508,7 +509,7 @@ export function openLobby(
           retryHandOff("Taking over as host…");
         } else if (value.type === "full") {
           handOff = null;
-          fail("The lobby is full.");
+          fail("This lobby already has two players. Join another room or create a new one and share its invite.");
         } else if (value.type === "room" && value.protocol === CHANNEL && isSettings(value.settings) && Array.isArray(value.members)
           && value.members.length <= MAX_MEMBERS && value.members.every(isMember) && value.members.some((member) => member.id === id)) {
           clearTimeout(connectTimer);
@@ -618,6 +619,32 @@ export function openLobby(
     }
   }, HEARTBEAT_MS);
 
+  function startMatch() {
+    if (!online || view.self !== hostId || match) return;
+    const ready = [...roster.values()].filter((member) => member.ready);
+    const first = ready[0];
+    const second = ready[1];
+    if (!first || !second) return;
+    // getRandomValues also works when the LAN test server is served over HTTP.
+    const id = crypto.getRandomValues(new Uint32Array(4)).join("-");
+    function makeSeat(member: LobbyMember): Seat {
+      const player = identities.get(member.id)!;
+      return {
+        peerId: member.id, token: player.token, name: member.name, device: player.device, connected: true,
+        timeouts: settings.timeouts, wantsPlay: false,
+      };
+    }
+    const game = freshVersus();
+    game.speed = settings.speed;
+    match = { id, game, settings, seats: { P: makeSeat(first), E: makeSeat(second) }, returned: new Set() };
+    roster.set(first.id, { ...first, ready: false });
+    roster.set(second.id, { ...second, ready: false });
+    roomMessage = "";
+    broadcastRoom();
+    publishMatch();
+    syncClock();
+  }
+
   claim();
   return {
     close() { closed = true; clearInterval(heartbeat); reset(); },
@@ -635,6 +662,7 @@ export function openLobby(
         if (!member) return;
         roster.set(hostId, { ...member, ready });
         broadcastRoom();
+        startMatch();
       } else send(uplink, { type: "ready", ready });
     },
     shareScreenshot(image: string): Promise<boolean> {
@@ -665,6 +693,7 @@ export function openLobby(
     configure(config: MatchSettings) {
       if (!online || !hosting || match || !isSettings(config)) return;
       settings = config;
+      for (const [id, member] of roster) roster.set(id, { ...member, ready: false });
       broadcastRoom();
     },
     device(device: DeviceStats) {
@@ -672,31 +701,6 @@ export function openLobby(
       localDevice = device;
       if (hosting) updateDevice(hostId, device);
       else send(uplink, { type: "device", device });
-    },
-    start() {
-      if (!online || view.self !== hostId || match) return;
-      const ready = [...roster.values()].filter((member) => member.ready);
-      const first = ready[0];
-      const second = ready[1];
-      if (!first || !second) return;
-      // getRandomValues also works when the LAN test server is served over HTTP.
-      const id = crypto.getRandomValues(new Uint32Array(4)).join("-");
-      function makeSeat(member: LobbyMember): Seat {
-        const player = identities.get(member.id)!;
-        return {
-          peerId: member.id, token: player.token, name: member.name, device: player.device, connected: true,
-          timeouts: settings.timeouts, wantsPlay: false,
-        };
-      }
-      const game = freshVersus();
-      game.speed = settings.speed;
-      match = { id, game, settings, seats: { P: makeSeat(first), E: makeSeat(second) }, returned: new Set() };
-      roster.set(first.id, { ...first, ready: false });
-      roster.set(second.id, { ...second, ready: false });
-      roomMessage = "";
-      broadcastRoom();
-      publishMatch();
-      syncClock();
     },
     control(id: string, kind: "pause" | "play") {
       if (!online || view.match?.id !== id) return;
