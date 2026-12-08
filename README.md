@@ -42,3 +42,7 @@ python3 -m http.server --directory dist 8000
 Open [localhost:8000](http://localhost:8000). To try 1v1 on one computer, open the same lobby in two browser profiles, or use a regular window and a private window.
 
 For a phone test, connect the phone and computer to the same Wi-Fi and serve the build with `python3 -m http.server 8000 --bind 0.0.0.0 --directory dist`. Open `http://<computer-LAN-IP>:8000` on both devices, choose **Multiplayer**, and enter a display name on each device. Mark both players ready, then select **Start 1v1** on the host. PeerJS signaling requires internet access.
+
+### Reporting display or gameplay issues
+
+During solo or multiplayer play, choose **Report issue** from the game menu or Display settings. Add a description and up to four screenshots, then save or share the JSON report. The report includes a game snapshot, device and visual viewport details, loaded asset names, and tile layout measurements. Nothing is uploaded automatically; attach the saved file when reporting the problem.

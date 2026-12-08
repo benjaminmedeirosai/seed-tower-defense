@@ -227,3 +227,26 @@ html, body, #root, .game { min-height: 100dvh; }
   .game .wideNavButton { width: 44px; padding: 4px; font-size: 18px; }
   .game[data-wide-layout] .farmerDock { --game-control-width: 48px; }
 }
+
+/* Keep the document stationary; scrolling belongs to menus and panels. */
+html, body, #root { height: 100%; min-height: 0; overflow: hidden; overscroll-behavior: none; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+.phone-frame .game.gameBoard { overflow: hidden; }
+.phone-frame .game.gameBoard #boardWrap { overflow: hidden; overscroll-behavior: none; touch-action: none; }
+.game button { touch-action: manipulation; }
+.game .sheetBody, .game .farmerDockPanel, .game .orderGroup { overscroll-behavior: contain; }
+/* Explicit tracks avoid intrinsic sizing from spanning barns or tile contents. */
+.phone-frame .gameBoard #board { grid-template-columns: repeat(8, minmax(0, 1fr)); grid-template-rows: repeat(11, minmax(0, 1fr)); aspect-ratio: 8 / 11; }
+.phone-frame .gameBoard #board .tile { min-width: 0; min-height: 0; width: 100%; height: 100%; aspect-ratio: auto; }
+@supports (-webkit-touch-callout: none) {
+  @media (pointer: coarse) {
+    .game input, .game textarea, .game select { font-size: 16px !important; }
+  }
+}
+.game .issueReport { display: grid; gap: 12px; font-size: 12px; }
+.game .issueReport p, .game .issueReport figure { margin: 0; }
+.game .issueReport label { display: grid; gap: 6px; font-weight: 800; }
+.game .issueReport textarea { width: 100%; resize: vertical; padding: 8px; background: var(--g-panel2); color: var(--g-ink); border: 1px solid var(--g-line); border-radius: 8px; font: inherit; font-size: 16px; }
+.game .issueReport img { max-width: 100%; max-height: 160px; object-fit: contain; }
+.game .issueReportActions { display: flex; gap: 8px; }
+.game .issueReport button { padding: 8px 12px; background: var(--g-panel2); color: var(--g-ink); border: 1px solid var(--g-line); border-radius: 8px; font: inherit; min-height: 40px; }

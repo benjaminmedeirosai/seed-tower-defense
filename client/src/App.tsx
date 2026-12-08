@@ -6,6 +6,7 @@ import { gameTime as gameClock, readArchive, soloRun, storeRun } from "./match-h
 import { applyMatchAction, type MatchAction } from "./versus";
 import type { MatchView } from "./lobby";
 import { ScreenshotPreview, ScreenshotShare } from "./ScreenshotShare";
+import { IssueReport, captureIssueDiagnostics, type IssueSnapshot } from "./IssueReport";
 import { Tutorial, tutorialPauses } from "./Tutorial";
 import { ChallengeHub } from "./ChallengeHub";
 import { Coin } from "./Coin";
@@ -640,6 +641,7 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
   const inspectorTriggerRef = useRef<HTMLButtonElement>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [displaySettingsOpen, setDisplaySettingsOpen] = useState(false);
+  const [issueSnapshot, setIssueSnapshot] = useState<IssueSnapshot | null>(null);
   const [enemyColor, setEnemyColor] = useState(readEnemyColor);
   const [fillWindow, setFillWindow] = useState(readFillWindow);
   const [wideLayout, setWideLayout] = useState(false);
@@ -962,7 +964,7 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
 
   /* The dictionary, Strategies, Game Hub, and Match Log pause solo
      play while open. Dismissing a panel preserves the manual pause. */
-  const bigOverlayOpen = dictOpen || matchLogOpen || stratOpen || setupOpen || displaySettingsOpen;
+  const bigOverlayOpen = dictOpen || matchLogOpen || stratOpen || setupOpen || displaySettingsOpen || !!issueSnapshot;
   const running = !isOnline && !!gs && !gs.paused && !gs.gameOver && !bigOverlayOpen && !(gs.tutorial && tutorialPauses(tutorialStep));
   const speed = gs?.speed ?? 1;
   const advance = (snapshot?: GameState) => {
@@ -2261,9 +2263,16 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
   </p>;
   const inspectorId = toolbarId + "-inspector";
 
+  const openIssueReport = () => {
+    setIssueSnapshot({ gameState: JSON.parse(serializeGame(gs)),
+      context: { mode: online ? "multiplayer" : gs.tutorial ? "tutorial" : soloMode(gs), ownSide, selection: sel, drawing: draw, tutorialStep, speed: gs.speed, paused: gs.paused },
+      diagnostics: captureIssueDiagnostics() });
+    setToolbarMenu(null);
+  };
   const FarmerStatusTag = wideLayout ? "div" : "button";
   const settingsContent = (
         <>
+          <button type="button" className="wideNavButton" onClick={openIssueReport}>🐞 Report issue</button>
           <fieldset className="enemyColorSettings displayFrameSettings">
             <legend>Display</legend>
             <label className="displayFrameToggle">
@@ -2322,6 +2331,11 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
       }}
       onKeyDown={(event) => {
         if (event.key !== "Escape" || toolbarMenu || (gs.gameOver && !endDismissed)) return;
+        if (issueSnapshot) {
+          event.preventDefault();
+          setIssueSnapshot(null);
+          return;
+        }
         if (displaySettingsOpen) {
           event.preventDefault();
           setDisplaySettingsOpen(false);
@@ -2360,6 +2374,7 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
                   <button type="button" onClick={() => { setToolbarMenu(null); openStrategies(); }}>🗺️ Strategy library</button>
                   {!online && <button type="button" onClick={() => { setToolbarMenu(null); openSetup(); }}>🎮 Main menu</button>}
                   <button type="button" onClick={() => { setToolbarMenu(null); setToolbarInspector(null); setDisplaySettingsOpen(true); }}>⚙ Display settings</button>
+                  <button type="button" onClick={openIssueReport}>🐞 Report issue</button>
                 </div>
               </div>
               {wideLayout && <button type="button" className="wideNavButton" onClick={() => { setToolbarMenu(null); online ? online.returnToLobby() : openSetup(); }} aria-label="Main menu" title="Main menu">🎮<span className="wideNavLabel"> Main menu</span></button>}
@@ -2563,7 +2578,8 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
           selection={sel.type} drawing={!!draw} seedOrdered={tutorialSeedOrdered}
           launched={tutorialLaunched} onExit={exitTutorial} />
       )}
-      {displaySettingsOpen && (
+      {issueSnapshot && <IssueReport snapshot={issueSnapshot} onClose={() => setIssueSnapshot(null)} />}
+      {displaySettingsOpen && !issueSnapshot && (
         <OverlaySheet compact title="Display settings" onClose={() => {
           setDisplaySettingsOpen(false);
           document.getElementById(toolbarId + "-menu-trigger")?.focus();
