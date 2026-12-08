@@ -937,7 +937,7 @@
   z-index: 8;
   transform: translateX(-50%);
   display: grid;
-  grid-template-columns: repeat(3, 44px);
+  grid-template-columns: repeat(3, 72px);
   gap: 3px;
   width: max-content;
   padding: 3px;
@@ -1689,11 +1689,30 @@
 .game .seedChoices {
   position: absolute; bottom: calc(100% + 4px); z-index: 8;
   transform: translateX(-50%); display: grid;
-  grid-template-columns: repeat(4, 44px); gap: 3px;
-  width: max-content; padding: 3px; border: 1px solid var(--g-line);
+  grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px;
+  width: min(100%, 284px); padding: 3px; border: 1px solid var(--g-line);
   border-radius: 9px; background: var(--g-bar-bg); box-shadow: var(--g-shadow);
 }
 .game .seedChoices .iconbtn { width: 44px; height: 44px; border-width: 1px; border-radius: 6px; padding: 2px; font-size: 21px; }
+.game .iconbtn.entityChoice {
+  width: 100%; min-width: 0; height: 78px; padding: 0;
+  border-width: 1px; border-radius: 8px;
+}
+.game .entityChoice .choiceIcon { position: absolute; top: 24px; font-size: 27px; line-height: 1; }
+.game .entityChoice.priced .priceTag {
+  position: absolute; top: 4px; right: 4px;
+  display: inline-flex; align-items: center; gap: 2px;
+  padding: 0; background: none; color: var(--g-ink2); font-size: 10px;
+}
+.game .entityChoice .priceTag .coinIcon { width: 11px; }
+.game .choiceStats {
+  position: absolute; bottom: 5px; left: 4px; right: 4px;
+  display: flex; justify-content: space-between; gap: 2px;
+  font-size: 10px; line-height: 12px; font-weight: 800; font-variant-numeric: tabular-nums;
+}
+.game .iconbtn.animalChoice { height: 92px; }
+.game .animalChoice .choiceStats { bottom: 20px; }
+.game .choiceSpeed { position: absolute; bottom: 4px; font-size: 9px; line-height: 12px; color: var(--g-ink2); }
 
 /* Selection and route controls share the bottom dock and size to their content. */
 .game #context { box-sizing: border-box; }

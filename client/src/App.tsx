@@ -20,7 +20,7 @@ ANIMALS, ANIMAL_IDS, ATTACK_PERIOD, BARN_COINS_PER_TICK, BARN_UPGRADE_IDS, COIN_
 PLANTS, PLANT_IDS, REPAIR_HP_PER_UNIT, REPAIR_TICKS_PER_UNIT, ROWS, TICK_MS, UPGRADE_TICKS_PER_LEVEL,
 barnDoor, barnFrontTiles, barnSideAt, bucketCap, buyWaterDrop, callFarmerHome, canSwapFarmerWork, farmerTaskId, farmerTaskIsActive, farmerTicksPerTile, farmerUpgradePayment, farmerWorkEntries, seedWorkId,
 consumptionPer60Ticks, coordLabel, describeOrder, dist, enqueueAnimalOrder, enqueueSeedOrder, enqueueUpgradeOrder, farmerRouteTiles, findFarmer, fmtRate,
-applyFreePlay, freshGame, gameTick, gateHpAt, GATE_MAX_HP, gateLayout, gateStandingAt, injectPlantTask, isBarnTile, key, logEvent, moveQueuedOrder, orderBlockReason, orderCost, other, parseGame, parseTileKeyStrict, plantAt, plantAttackDamage, plantCoinInterval, plantEmoji, queueFenceRepair, queueRepairUnit,
+applyFreePlay, freshGame, gameTick, gateHpAt, GATE_MAX_HP, gateLayout, gateStandingAt, injectPlantTask, isBarnTile, key, logEvent, moveQueuedOrder, orderBlockReason, orderCost, other, parseGame, parseTileKeyStrict, plantAt, plantAttackDamage, plantCoinInterval, plantMatureHp, plantThornDamage, plantEmoji, queueFenceRepair, queueRepairUnit,
 plannedUpgradeLevel, plantRangeTiles, processOrderQueue, pumpRate, queuedSeedWaterDemand, removeQueuedOrder, runPlay, sanitizeRules, seedPrecedesFarmerTask, serializeGame,
 canonicalTerrain, setAutoRepair, stageOf, soilPowerApprox, terrainAt, terrainGrowthAt, TERRAIN_NAME, upgCost, upgDef, upgGainText, upgValueAt, upgValueText, WATER_BUY_PRICE, waterDropFits,
 applyWorld, WORLDS_BY_ID,
@@ -568,6 +568,7 @@ function BarnArt({ health, max }: { health: number; max: number }) {
 
 interface IconBtnProps {
   icon: string;
+  stats?: { hp: number; effect: string; speed?: string };
   badge?: string;
   price?: number;
   active?: boolean;
@@ -593,7 +594,11 @@ function IconBtn(props: IconBtnProps) {
       aria-label={props.ariaLabel}
       onClick={props.onClick}
     >
-      {props.icon}
+      {props.stats ? <span className="choiceIcon" aria-hidden="true">{props.icon}</span> : props.icon}
+      {props.stats && <>
+        <span className="choiceStats" aria-hidden="true"><span>♥{props.stats.hp}</span><span>{props.stats.effect}</span></span>
+        {props.stats.speed && <span className="choiceSpeed" aria-hidden="true">{props.stats.speed}</span>}
+      </>}
       {props.price !== undefined && <span className="priceTag"><Coin /> {props.price}</span>}
       {props.badge && <small>{props.badge}</small>}
     </button>
@@ -2466,21 +2471,33 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
               {sel.type === "animals" && !draw && !toolbarInspector && !gs.gameOver && (
                 <div id={toolbarId + "-animals"} className="animalChoices" role="group" aria-label="Animal choices"
                   style={{ gridRow: ROWS - 1 + " / span 2", gridColumn: "4 / span 2" }}>
-                  {ANIMAL_IDS.map((species) => (
-                    <IconBtn key={species} icon={ANIMALS[species].icon} price={ANIMALS[species].cost}
-                      title={ANIMALS[species].name + " · " + ANIMALS[species].cost + " coins"}
-                      ariaLabel={`Send ${ANIMALS[species].name}, ${ANIMALS[species].cost} coins`} onClick={() => doAnimal(species)} />
-                  ))}
+                  {ANIMAL_IDS.map((species) => {
+                    const animal = ANIMALS[species];
+                    const description = `${animal.name} · ${animal.cost} coins · ${animal.hp} HP · ${animal.plantDmg} damage per hit · ${animal.moveEvery} seconds per tile. ${animal.desc}`;
+                    return <IconBtn key={species} icon={animal.icon} price={animal.cost} className="entityChoice animalChoice"
+                      stats={{ hp: animal.hp, effect: `⚔${animal.plantDmg}`, speed: `🐾 ${animal.moveEvery}s/tile` }}
+                      title={description} ariaLabel={`Send ${description}`} onClick={() => doAnimal(species)} />;
+                  })}
                 </div>
               )}
               {seedPickerOpen && sel.type === "tile" && !draw && !toolbarInspector && !gs.gameOver && (
                 <div className="seedChoices" role="group" aria-label={`Seed choices for ${coordLabel(sel.r, sel.c)}`}
                   style={{ gridRow: String(boardRow(sel.r, ownSide) + 1), gridColumn: "1 / -1",
-                    left: `clamp(98px, ${(sel.c + 0.5) / COLS * 100}%, calc(100% - 98px))` }}>
-                  {PLANT_IDS.map(species => <IconBtn key={species} icon={PLANTS[species].icon}
-                    disabled={seedPickerBusy} title={`${PLANTS[species].name} · ${PLANTS[species].cost} coins`}
-                    ariaLabel={`Order ${PLANTS[species].name} seed, ${PLANTS[species].cost} coins`}
-                    onClick={() => doSeed(species)} />)}
+                    left: `clamp(min(142px, 50%), ${(sel.c + 0.5) / COLS * 100}%, max(50%, calc(100% - 142px)))` }}>
+                  {PLANT_IDS.map(species => {
+                    const plant = PLANTS[species];
+                    const soil = terrainAt(gs, sel.r, sel.c);
+                    const hp = plantMatureHp(species, soil);
+                    const output = species === "coin" ? plantCoinInterval({ drops: 3 }, soil)
+                      : species === "bramble" ? plantThornDamage({ drops: 3 }) : plantAttackDamage({ species, drops: 3 }, soil);
+                    const metric = species === "coin" ? `${fmtRate(output)} seconds per coin`
+                      : species === "bramble" ? `${output} thorn damage per bite` : `${output} damage per hit`;
+                    const description = `${plant.name} seed, ${plant.cost} coins · ${TERRAIN_NAME[soil]} · mature with 3 drops: ${hp} HP, ${metric}`;
+                    return <IconBtn key={species} icon={plant.icon} price={plant.cost} className="entityChoice seedChoice"
+                      stats={{ hp, effect: species === "coin" ? `${fmtRate(output)}s` : `⚔${output}` }}
+                      disabled={seedPickerBusy} title={description} ariaLabel={`Order ${description}`}
+                      onClick={() => doSeed(species)} />;
+                  })}
                 </div>
               )}
               <FxLayer gsRef={gsRef} animRef={animRef} ownSide={ownSide} />
