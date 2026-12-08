@@ -158,3 +158,30 @@ html, body, #root, .game { min-height: 100dvh; }
 }
 .game .screenshot-share button:disabled { opacity: .6; cursor: default; }
 .lobby-screenshot summary { cursor: pointer; font-weight: 700; }
+
+/* Fill mode keeps the same game layout and square board tiles, while
+   removing the desktop phone shell and its viewport caps. */
+.phone-frame:has(.game[data-display-frame="fill"]) {
+  position: fixed;
+  inset: 0;
+  transform: none;
+  width: 100%;
+  height: 100dvh;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  overflow: clip;
+  contain: layout;
+  container-type: inline-size;
+}
+.phone-frame .game[data-display-frame="fill"] #boardWrap,
+.phone-frame .game[data-display-frame="fill"] #topbar,
+.phone-frame .game[data-display-frame="fill"] .farmerDock,
+.phone-frame .game[data-display-frame="fill"] .farmerDockPanel,
+.phone-frame .game[data-display-frame="fill"] .toolbarInspector {
+  max-width: none;
+}
+.phone-frame .game[data-display-frame="fill"] .sheet { max-height: 100%; }
+.game .displayFrameSettings { margin-bottom: 16px; }
+.game .displayFrameToggle { display: flex; align-items: center; gap: 8px; min-height: 44px; font-weight: 800; }
+.game .displayFrameToggle input { accent-color: var(--g-accent2); }

@@ -37,6 +37,14 @@ function write(key: string, value: string) {
   }
 }
 
+export function readFillWindow(): boolean {
+  return read("fill-window") === "true";
+}
+
+export function writeFillWindow(fill: boolean): void {
+  write("fill-window", String(fill));
+}
+
 export const enemyColors = [
   { id: "crimson", label: "Crimson" },
   { id: "violet", label: "Violet" },

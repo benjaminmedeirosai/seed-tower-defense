@@ -1,7 +1,7 @@
 import { prepareTutorialScenario, tutorialScenarioProgress, tutorialGameAt } from "./tutorial-scenarios";
 import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type FocusEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { browserStorage, soloMode, enemyColors, readEnemyColor, writeEnemyColor, type GameStorage, type SoloMode } from "./game-storage";
+import { browserStorage, soloMode, enemyColors, readEnemyColor, writeEnemyColor, readFillWindow, writeFillWindow, type GameStorage, type SoloMode } from "./game-storage";
 import { gameTime as gameClock, readArchive, soloRun, storeRun } from "./match-history";
 import { applyMatchAction, type MatchAction } from "./versus";
 import type { MatchView } from "./lobby";
@@ -641,6 +641,7 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [displaySettingsOpen, setDisplaySettingsOpen] = useState(false);
   const [enemyColor, setEnemyColor] = useState(readEnemyColor);
+  const [fillWindow, setFillWindow] = useState(readFillWindow);
   const [stratOpen, setStratOpen] = useState(false);
   const [endDismissed, setEndDismissed] = useState(false);
   const [setupOpen, setSetupOpen] = useState(landing);
@@ -2259,6 +2260,18 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
   const inspectorId = toolbarId + "-inspector";
 
   const settingsContent = (
+        <>
+          <fieldset className="enemyColorSettings displayFrameSettings">
+            <legend>Display</legend>
+            <label className="displayFrameToggle">
+              <input type="checkbox" checked={fillWindow} onChange={event => {
+                setFillWindow(event.target.checked);
+                writeFillWindow(event.target.checked);
+              }} />
+              <span>Fill browser window</span>
+            </label>
+            <p className="fieldHint">Use the full window instead of the centered mobile frame. Turn off to restore the mobile frame.</p>
+          </fieldset>
           <fieldset className="enemyColorSettings">
             <legend>Enemy color</legend>
             {enemyColors.map(({ id, label }) => (
@@ -2284,12 +2297,14 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
               </label>
             ))}
           </fieldset>
+        </>
   );
 
   return (
     <div className={"game gameBoard" + (toolbarInspector ? " inspecting" : "") + (showFarmerDock ? " withFarmerDock" : "")}
       data-tutorial={gs.tutorial && !setupOpen ? tutorialStep : undefined}
       data-enemy-color={enemyColor}
+      data-display-frame={fillWindow ? "fill" : "mobile"}
       onClickCapture={(event) => {
         if (setupOpen || !(event.target instanceof Element)) return;
         const target = event.target;
