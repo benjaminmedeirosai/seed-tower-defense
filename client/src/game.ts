@@ -5652,11 +5652,11 @@ function biteBarn(gs: GameState, a: Animal, notify: Notify): void {
 
 /** RETALIATION budget: an attacker counts as cheap to reach when the
  *  shortest clear path to a biting position beside it is at most this
- *  many steps — the "~1–2 tiles of deviation" the behavior model
- *  allows. Beyond it the animal does not chase: it keeps to its route
+ *  many steps: one clear move into attack range. Beyond that the
+ *  animal does not chase: it keeps to its route
  *  and bites whatever blocks its way instead (usually the plant that
  *  was standing in front of the shooter). */
-const RETALIATE_MAX_STEPS = 4;
+const RETALIATE_MAX_STEPS = 1;
 /** A shot stays fresh for retaliation this many ticks; older shots
  *  are forgotten, so retaliation can never become a cross-map chase
  *  after a plant that shot the animal long ago and far away. */
@@ -5745,24 +5745,70 @@ function animalTick(gs: GameState, a: Animal, notify: Notify): void {
   }
   const onPath = a.path.length > 0;
 
+  // Attacks plantings directly on its path: ANY plant within reach,
+  // not just one sitting on the next route tile — the nearest enemy
+  // plant within 1 tile of where it stands, on its tile or beside it,
+  // seed, sprout or mature — stops it, and it chews until the plant
+  // is dead, then resumes its route. Passing NEXT to a plant is
+  // enough; the route never has to cross it. Reach is ADJACENCY for
+  // the biters (Manhattan ≤ 1 — fights happen from an adjacent
+  // tile, never from on the plant: there is no mounting). The Pig's
+  // reach is cardinal adjacency: it turns toward a real target
+  // directly ahead, and its frontal row receives the slam.
+  {
+    // Focus within the rule: a plant the animal is already fighting
+    // (and can still reach) keeps its teeth; otherwise the nearest.
+    const reach = (p: Plant): number => a.species === "pig" && dist(a, p) === 0 ? Infinity : dist(a, p);
+    const fighting = a.fightingKey ? (foe.plants[a.fightingKey] ?? null) : null;
+    let adj: Plant | null = fighting && reach(fighting) <= 1 ? fighting : null;
+    if (!adj && a.species === "pig" && !a.path.length && a.face) {
+      const ahead = foe.plants[key(a.r + a.face.dr, a.c + a.face.dc)];
+      if (ahead && reach(ahead) <= 1) adj = ahead;
+    }
+    if (!adj) {
+      const destination = a.path.length ? parseTileKey(a.path[0]!) : nearestBarnTile(a, foeId);
+      const next = stepTile(a, destination);
+      const blocker = foe.plants[key(next.r, next.c)];
+      if (blocker && reach(blocker) <= 1) adj = blocker;
+    }
+    if (!adj) {
+      const attackerKey = a.retaliateKey ?? (a.lastAttackerTick !== undefined
+        && gs.tick - a.lastAttackerTick <= RETALIATE_FRESH_TICKS ? a.lastAttackerKey : undefined);
+      const attacker = attackerKey ? foe.plants[attackerKey] : undefined;
+      if (attacker && reach(attacker) <= 1) adj = attacker;
+    }
+    if (!adj) {
+      let adjD = Infinity;
+      for (const k of Object.keys(foe.plants)) {
+        const p = foe.plants[k];
+        if (!p) continue;
+        const d = reach(p);
+        if (d <= 1 && d < adjD) {
+          adjD = d;
+          adj = p;
+        }
+      }
+    }
+    if (adj) {
+      if (a.retaliateKey !== key(adj.r, adj.c)) a.retaliateKey = undefined;
+      if (a.atkCd <= 0) animalBitePlants(gs, a, adj, notify);
+      return;
+    }
+  }
+
   /* RETALIATION — the one behavior model (the spawn-time attack-mode
    * toggle is retired; this is simply how animals behave):
    * an animal follows its drawn route, then the barn; it attacks
-   * plantings on its path (the adjacency rule below); and it turns
+   * plantings on its path (the adjacency rule above); and it turns
    * on whatever SHOOTS it — with discipline:
    *  - FOCUS LOCK: an animal already attacking something — a plant
    *    in bite reach, the barn under its teeth, or the attacker it
    *    is already beelining for — never re-aggroes onto a different
    *    attacker. It finishes its current target first.
-   *  - SHORT DETOUR ONLY: it beelines for a fresh attacker only
-   *    when a clear path to a biting position beside the attacker
-   *    is ≤ RETALIATE_MAX_STEPS — going around ONE Bramble to reach
-   *    the Pod Shooter behind it is cheap and it goes; circling a
-   *    wall of plants costs more than the budget, so it doesn't —
-   *    it keeps to its route and bites the plant in front of it
-   *    instead (the ordinary blocker rule below). THE BRAMBLE TEST:
-   *    Pod behind a Bramble at detour ≤ budget → the animal reaches
-   *    and fights the Pod; at detour > budget → it eats the Bramble.
+   *  - NEARBY PLANTS FIRST: a reachable plant, especially the next
+   *    route blocker, is bitten before considering a shooter elsewhere.
+   *  - ONE CLEAR STEP: retaliation may take one unoccupied step into
+   *    bite range. It never circles a plant screen to reach a shooter.
    *  - NO CROSS-MAP CHASES: a shot expires after
    *    RETALIATE_FRESH_TICKS, and the budget is re-measured from
    *    where the animal stands when it becomes free.
@@ -5777,7 +5823,7 @@ function animalTick(gs: GameState, a: Animal, notify: Notify): void {
       if (a.atkCd <= 0) animalBitePlants(gs, a, target, notify);
       return;
     } else {
-      const path = bfsSteps(gs, foe, a, biteTilesFor(a, target), RETALIATE_MAX_STEPS + 2);
+      const path = bfsSteps(gs, foe, a, biteTilesFor(a, target), RETALIATE_MAX_STEPS);
       if (!path || path.length === 0) {
         a.retaliateKey = undefined; // fenced off since — resume the route
       } else {
@@ -5822,40 +5868,6 @@ function animalTick(gs: GameState, a: Animal, notify: Notify): void {
           return;
         }
       }
-    }
-  }
-
-  // Attacks plantings directly on its path: ANY plant within reach,
-  // not just one sitting on the next route tile — the nearest enemy
-  // plant within 1 tile of where it stands, on its tile or beside it,
-  // seed, sprout or mature — stops it, and it chews until the plant
-  // is dead, then resumes its route. Passing NEXT to a plant is
-  // enough; the route never has to cross it. Reach is ADJACENCY for
-  // the biters (Manhattan ≤ 1 — fights happen from an adjacent
-  // tile, never from on the plant: there is no mounting). The Pig's
-  // reach is cardinal adjacency: it turns toward a real target
-  // directly ahead, and its frontal row receives the slam.
-  {
-    // Focus within the rule: a plant the animal is already fighting
-    // (and can still reach) keeps its teeth; otherwise the nearest.
-    const reach = (p: Plant): number => a.species === "pig" && dist(a, p) === 0 ? Infinity : dist(a, p);
-    const fighting = a.fightingKey ? (foe.plants[a.fightingKey] ?? null) : null;
-    let adj: Plant | null = fighting && reach(fighting) <= 1 ? fighting : null;
-    if (!adj) {
-      let adjD = Infinity;
-      for (const k of Object.keys(foe.plants)) {
-        const p = foe.plants[k];
-        if (!p) continue;
-        const d = reach(p);
-        if (d <= 1 && d < adjD) {
-          adjD = d;
-          adj = p;
-        }
-      }
-    }
-    if (adj) {
-      if (a.atkCd <= 0) animalBitePlants(gs, a, adj, notify);
-      return;
     }
   }
 

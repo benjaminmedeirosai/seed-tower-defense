@@ -20,7 +20,7 @@ The coin and water counters show estimated income and net water flow per 60 game
 
 All upgrades cost **10 × (current level + 1)** coins and apply immediately when paid. Pitchfork adds **5 damage** per level. Barn Health is a starting match setting, not an upgrade. Free Play and multiplayer default both barns to **200 HP** and let you choose another starting value. Campaign stages 1–6 give the enemy **200, 200, 250, 300, 350, and 400 HP** respectively; your barn starts at **200 HP**. Water purchases and barn repairs are manual only. Each click of the repair button queues one unit; click repeatedly to choose how many units to repair. The farmer tops up his bucket whenever tank water is available at the barn, at **1 second per drop**; fighting takes priority. The base bucket holds **2 drops**. Movement starts at **0.7 tiles/second**, with **+0.1 tiles/second** per Speed level.
 
-Pigs require a target directly ahead before slamming; side tiles receive splash damage. A vacant center cannot trigger a slam against separated plants. Every Bramble struck retaliates independently.
+Animals attack nearby plants before chasing shooters. Retaliation allows just one clear step into attack range, so plant screens are chewed through rather than circled. Pigs require a target directly ahead before slamming; side tiles receive splash damage. A vacant center cannot trigger a slam against separated plants. Every Bramble struck retaliates independently.
 
 Plant health, damage, and Coinflower payout intervals use explicit editable tables in `client/src/game.ts`. Water and soil percentages in the dictionary are approximate summaries, not combat rules. Coinflower payouts are one coin each; soil and water change the time between payouts.
 

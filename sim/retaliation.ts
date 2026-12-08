@@ -7,10 +7,8 @@
 //
 //  R0. Bramble thorns are NOT "being shot": biting a Bramble never
 //      marks an attacker and never triggers a beeline.
-//  R1. THE BRAMBLE TEST, cheap detour: a Pod Shooter behind a
-//      Bramble shoots a passing Chicken — the Chicken IGNORES the
-//      Bramble, goes around (detour ≤ budget), and kills the Pod
-//      with the Bramble untouched.
+//  R1. A nearby Bramble is bitten before pursuing the Pod behind it;
+//      a cheap route around the bush no longer overrides contact.
 //  R2. THE BRAMBLE TEST, expensive detour: the same Pod behind a
 //      five-wide Bramble wall — going around costs more than the
 //      budget, so the Goat never beelines; it eats the Bramble in
@@ -108,25 +106,23 @@ function run(gs: GameState, animal: Animal, ticks: number, observe?: (gs: GameSt
       ", lastAttacker: " + a.lastAttackerKey + ", retaliate: " + a.retaliateKey);
 }
 
-/* ---------- R1. the Bramble test — cheap detour: ignore the bush, kill the Pod ---------- */
+/* ---------- R1. nearby blockers protect the shooter behind them ---------- */
 {
   const gs = setup();
   addPlant(gs, "P", "pod", 9, 3);
   addPlant(gs, "P", "bramble", 8, 3);
   const a = addAnimal(gs, "chicken", 6, 2, ["7,2", "8,2", "9,2", "10,2"]);
-  let sawRetaliate = "";
-  let brambleHpAtPodDeath = -1;
+  let attackedBramble = false;
+  let bypassedBlocker = false;
   run(gs, a, 140, (g) => {
-    if (a.retaliateKey) sawRetaliate = a.retaliateKey;
-    if (!g.sides.P.plants[key(9, 3)] && brambleHpAtPodDeath < 0) {
-      brambleHpAtPodDeath = g.sides.P.plants[key(8, 3)]?.hp ?? 0;
-    }
+    const bramble = g.sides.P.plants[key(8, 3)];
+    if (bramble && bramble.hp < PLANTS.bramble.hp) attackedBramble = true;
+    if (bramble && a.retaliateKey === "9,3") bypassedBlocker = true;
   });
-  const podDead = !gs.sides.P.plants[key(9, 3)];
-  check("R1 cheap detour: the Chicken beelines AROUND the Bramble and kills the Pod behind it",
-    podDead && sawRetaliate === "9,3" && brambleHpAtPodDeath === PLANTS.bramble.hp,
-    "pod dead: " + podDead + ", retaliate target seen: " + (sawRetaliate || "none") +
-      ", bramble HP when the Pod fell: " + brambleHpAtPodDeath + "/" + PLANTS.bramble.hp);
+  const pod = gs.sides.P.plants[key(9, 3)];
+  check("R1 contact first: the Chicken attacks the Bramble rather than circling it to reach the Pod",
+    attackedBramble && !bypassedBlocker && !!pod && pod.hp === PLANTS.pod.hp,
+    "bramble attacked: " + attackedBramble + ", bypassed blocker: " + bypassedBlocker + ", pod HP: " + pod?.hp);
 }
 
 /* ---------- R2. the Bramble test — expensive detour: eat what's in front ---------- */
