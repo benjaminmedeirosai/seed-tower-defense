@@ -160,7 +160,7 @@ const grid: Record<string, { delivery: number; supply: number }> = {};
 function gridRow(layout: string, dist: number, label: string, lv: Levels): { delivery: number; supply: number } {
   const delivery = deliveryCap(dist, lv);
   const supply = supplyCap(lv.pump);
-  const binds = delivery < supply - 1 ? "delivery" : "production";
+  const binds = delivery < supply ? "delivery" : "production";
   console.log(
     layout.padEnd(7) + " " + label.padEnd(17) + " " + String(delivery).padStart(8) + "  " +
     supply.toFixed(1).padStart(6) + "  " + binds,
@@ -186,8 +186,10 @@ for (let l = 1; l <= 3; l++) {
 }
 for (let l = 2; l <= 3; l++) {
   const row = grid["FAR|equal Lv" + l]!;
-  check("FAR equal Lv" + l + ": still delivery-bound (the refill latency grows with the trip)",
-    row.delivery < row.supply - 1,
+  // Replanning from the field can now bring delivery within one plant
+  // of supply. Pin the real limits rather than a mandatory two-plant gap.
+  check("FAR equal Lv" + l + ": below supply and no better than the mid-range garden",
+    row.delivery < row.supply && row.delivery <= grid["MID|equal Lv" + l]!.delivery,
     "delivery " + row.delivery + " vs supply " + row.supply.toFixed(1));
 }
 // At close range the slower Speed upgrade keeps delivery close to

@@ -4354,6 +4354,79 @@ function interruptRepair(gs: GameState, farmer: Farmer): void {
   farmer.repairT = 0;
 }
 
+/** Replan automatic field work from the farmer's current position. Seeds
+ * are always carried; scarce water is shared between endangered plants
+ * before optional top-ups. Explicit jobs, defense and the bell still win. */
+function planFieldWork(gs: GameState, f: Farmer): boolean {
+  const side = gs.sides[f.side];
+  const limit = leashLimit(gs, f.side);
+  if (side.rules.stayHome || limit <= LEASH_BREACH_DIST || f.tasks.length) return false;
+  const claimed = claimedTiles(gs, side, f);
+  const blocked = new Set(gateBlockedTiles(gs));
+  for (const tile of barnTiles(other(f.side))) blocked.add(key(tile.r, tile.c));
+  const distances = new Map<string, number>([[key(f.r, f.c), 0]]);
+  const queue = [{ r: f.r, c: f.c }];
+  for (let i = 0; i < queue.length; i++) {
+    const from = queue[i]!;
+    for (const [dr, dc] of [[-1, 0], [1, 0], [0, -1], [0, 1]] as const) {
+      const r = from.r + dr, c = from.c + dc, k = key(r, c);
+      if (r < 0 || r >= ROWS || c < 0 || c >= COLS || blocked.has(k) || distances.has(k)) continue;
+      distances.set(k, distances.get(key(from.r, from.c))! + 1);
+      queue.push({ r, c });
+    }
+  }
+  const steps = (target: { r: number; c: number }) => Math.min(...[
+    [0, 0], [-1, 0], [1, 0], [0, -1], [0, 1],
+  ].map(([dr, dc]) => distances.get(key(target.r + dr!, target.c + dc!)) ?? Infinity));
+  const tpt = farmerTicksPerTile(side);
+  const allowed = (target: { r: number; c: number }, n: number, value: number) =>
+    Number.isFinite(n) && aiJobAllowed(gs, f, (n + Math.max(0, barnDist(f.side, target.r, target.c) - 1)) * tpt + 2, value);
+  const plants = Object.values(side.plants).filter(p => !p.wateringOff && p.drops < 3 && !claimed.has(key(p.r, p.c)))
+    .map(p => ({ p, steps: steps(p), deadline: p.drops * plantDrain(p) - p.drainT }))
+    .filter(item => (item.p.drops <= 1 || barnDist(f.side, item.p.r, item.p.c) <= limit)
+      && allowed(item.p, item.steps, waterVisitValue(item.p)));
+  plants.sort((a, b) => Number(b.p.drops <= 1) - Number(a.p.drops <= 1)
+    || (a.p.drops <= 1 && b.p.drops <= 1 ? a.deadline - b.deadline : 0)
+    || a.steps - b.steps);
+  const water = plants[0];
+  const seeds = [f.seedJob, ...side.seedQueue].filter((seed): seed is SeedJob => !!seed)
+    .map(seed => ({ seed, steps: steps(seed) }))
+    .filter(item => !claimed.has(key(item.seed.r, item.seed.c)) && !plantAt(gs, item.seed.r, item.seed.c)
+      && barnDist(f.side, item.seed.r, item.seed.c) <= limit && allowed(item.seed, item.steps, seedRunValue(item.seed.species)))
+    .sort((a, b) => a.steps - b.steps);
+  const seed = seeds[0];
+  const releaseSeed = () => {
+    if (f.seedJob) side.seedQueue.unshift(f.seedJob);
+    f.seedJob = null;
+  };
+  // One adjacent planting costs no walking. Take it en route only when
+  // it cannot consume the time needed to save the urgent plant.
+  const urgent = water && water.p.drops <= 1;
+  const quickSeed = seed?.steps === 0 && water && water.steps > 0 && water.deadline > water.steps * tpt + 3;
+  if (urgent && f.bucketDrops <= 0 && side.water >= 1 && !isOwnBarn(f.side, f.r, f.c) && !quickSeed) {
+    releaseSeed();
+    f.state = "home";
+    return true;
+  }
+  if (water && f.bucketDrops > 0 && !(quickSeed || (!urgent && seed && seed.steps <= water.steps))) {
+    releaseSeed();
+    f.route = [key(water.p.r, water.p.c)];
+    f.routeIdx = 0;
+    f.state = "water";
+    return true;
+  }
+  if (seed) {
+    if (f.seedJob !== seed.seed) {
+      releaseSeed();
+      side.seedQueue.splice(side.seedQueue.indexOf(seed.seed), 1);
+      f.seedJob = seed.seed;
+    }
+    f.state = "seed";
+    return true;
+  }
+  return false;
+}
+
 function farmerDepart(gs: GameState, f: Farmer): void {
   const side = gs.sides[f.side];
   const rules = side.rules;
@@ -4466,6 +4539,8 @@ function farmerDepart(gs: GameState, f: Farmer): void {
     return;
   }
 
+  if (planFieldWork(gs, f)) { f.bellHome = false; return; }
+
   // 2) Policy jobs: seed deliveries, repair, then watering.
   //    Every AI departure passes the Barn Threat Evaluation's TRADE
   //    (aiJobAllowed): the round trip must fit inside the return
@@ -4479,7 +4554,6 @@ function farmerDepart(gs: GameState, f: Farmer): void {
       if (aiJobAllowed(gs, f, trip, seedRunValue(next.species))) {
         f.seedJob = side.seedQueue.shift() ?? null;
         f.state = "seed";
-        f.bucketDrops = 0;
         f.bellHome = false;
         return;
       }
@@ -4803,6 +4877,11 @@ function farmerTick(gs: GameState, f: Farmer, notify: Notify): void {
       f.bucketDrops < bucketCap(side) && side.water >= 1) {
     beginBucketFill(f, Math.min(bucketCap(side), f.bucketDrops + Math.floor(side.water)), f.state);
     return;
+  }
+
+  if (!isOwnBarn(f.side, f.r, f.c) && !f.bellHome &&
+      (f.state === "seed" || f.state === "water" || f.state === "home" || f.state === "idle")) {
+    planFieldWork(gs, f);
   }
 
   if (f.state === "fence-repair") {

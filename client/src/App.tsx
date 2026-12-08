@@ -18,8 +18,8 @@ import type { SharedScreenshot } from "./screenshot";
 import {
 ANIMALS, ANIMAL_IDS, ATTACK_PERIOD, BARN_COINS_PER_TICK, BARN_UPGRADE_IDS, COIN_TICKS, COLS, FARMER_UPGRADE_IDS, MATURE_AGE, MAX_UPGRADE_LEVEL,
 PLANTS, PLANT_IDS, REPAIR_HP_PER_UNIT, REPAIR_TICKS_PER_UNIT, ROWS, TICK_MS, UPGRADE_TICKS_PER_LEVEL,
-barnDoor, barnFrontTiles, barnSideAt, bucketCap, buyWaterDrop, callFarmerHome, canSwapFarmerWork, farmerTaskId, farmerTaskIsActive, farmerTicksPerTile, farmerUpgradePayment, farmerWorkEntries, seedWorkId,
-consumptionPer60Ticks, coordLabel, describeOrder, dist, enqueueAnimalOrder, enqueueSeedOrder, enqueueUpgradeOrder, farmerRouteTiles, findFarmer, fmtRate,
+barnDoor, barnFrontTiles, bucketCap, buyWaterDrop, callFarmerHome, canSwapFarmerWork, farmerTaskId, farmerTaskIsActive, farmerTicksPerTile, farmerUpgradePayment, farmerWorkEntries, seedWorkId,
+consumptionPer60Ticks, coordLabel, describeOrder, dist, enqueueAnimalOrder, enqueueSeedOrder, enqueueUpgradeOrder, fmtRate,
 applyFreePlay, freshGame, gameTick, gateHpAt, GATE_MAX_HP, gateLayout, gateStandingAt, injectPlantTask, isBarnTile, key, logEvent, moveQueuedOrder, orderBlockReason, orderCost, other, parseGame, parseTileKeyStrict, plantAt, plantAttackDamage, plantCoinInterval, plantMatureHp, plantThornDamage, plantEmoji, queueFenceRepair, queueRepairUnit,
 plannedUpgradeLevel, plantRangeTiles, processOrderQueue, pumpRate, queuedSeedWaterDemand, removeQueuedOrder, runPlay, sanitizeRules, seedPrecedesFarmerTask, serializeGame,
 canonicalTerrain, setAutoRepair, stageOf, soilPowerApprox, terrainAt, terrainGrowthAt, TERRAIN_NAME, upgCost, upgDef, upgGainText, upgValueAt, upgValueText, WATER_BUY_PRICE, waterDropFits,
@@ -446,7 +446,6 @@ type Sel =
   | { type: "animals" }
   | { type: "upgrades" }
   | { type: "queue" }
-  | { type: "farmer"; id: number }
   | { type: "animal"; id: number };
 
 /** Upgrades grouped by the farmer and barn controls. */
@@ -568,7 +567,7 @@ function BarnArt({ health, max }: { health: number; max: number }) {
 
 interface IconBtnProps {
   icon: string;
-  stats?: { hp: number; effect: string; speed?: string };
+  stats?: { hp: number; effect: ReactNode; speed?: string };
   badge?: string;
   price?: number;
   active?: boolean;
@@ -596,7 +595,7 @@ function IconBtn(props: IconBtnProps) {
     >
       {props.stats ? <span className="choiceIcon" aria-hidden="true">{props.icon}</span> : props.icon}
       {props.stats && <>
-        <span className="choiceStats" aria-hidden="true"><span>♥{props.stats.hp}</span><span>{props.stats.effect}</span></span>
+        <span className="choiceStats" aria-hidden="true"><span>♥{props.stats.hp}</span><span className="choiceEffect">{props.stats.effect}</span></span>
         {props.stats.speed && <span className="choiceSpeed" aria-hidden="true">{props.stats.speed}</span>}
       </>}
       {props.price !== undefined && <span className="priceTag"><Coin /> {props.price}</span>}
@@ -1356,10 +1355,6 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
     if (result) toast(result);
     after();
   };
-  const toggleFarmer = (id: number) => {
-    setStratOpen(false);
-    setSel((s) => (s.type === "farmer" && s.id === id ? { type: "none" } : { type: "farmer", id }));
-  };
   /** The Strategies view: a panel like the others — opening it closes
    *  the farmer panel, and vice versa. */
   const openStrategies = () => {
@@ -1506,10 +1501,6 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
 
   /* ---------- board derivations ---------- */
   const routeSet = new Set<string>();
-  if (sel.type === "farmer") {
-    const f = findFarmer(gs, sel.id);
-    if (f && f.state !== "defend") for (const k of farmerRouteTiles(gs, f)) routeSet.add(k);
-  }
   if (sel.type === "animal") {
     const a = findAnimalById(gs, sel.id);
     if (a) for (const k of a.path) routeSet.add(k);
@@ -1617,9 +1608,6 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
       if ((a.fxT ?? 0) > 0) for (const t of a.slamTiles ?? []) slamSet.add(t);
     }
   }
-  const farmerOnTile = (r: number, c: number): Farmer | null =>
-    P.farmers.find((f) => f.r === r && f.c === c) ?? null;
-
   const toggleTileContext = (type: "plant" | "tile", r: number, c: number) => {
     setSel((current) => (current.type === "plant" || current.type === "tile") && current.r === r && current.c === c
       ? { type: "none" } : { type, r, c });
@@ -1632,12 +1620,6 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
       return;
     }
     if (queuedSeedAt(r, c) && !plantAt(gs, r, c)) { toggleTileContext("tile", r, c); return; }
-    const f = farmerOnTile(r, c);
-    if (f) {
-      if (P.plants[key(r, c)]) toggleTileContext("plant", r, c);
-      else toggleFarmer(f.id);
-      return;
-    }
     const an = [...P.animals, ...E.animals].find((a) => a.r === r && a.c === c);
     if (an) {
       setSel((current) => current.type === "animal" && current.id === an.id ? { type: "none" } : { type: "animal", id: an.id });
@@ -2085,35 +2067,22 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
         </div>
       );
     }
-    if (sel.type === "farmer") {
-      const farmer = findFarmer(gs, sel.id);
-      if (!farmer || farmer.side === ownSide) return null;
-      return (
-        <div className="farmerSummary">
-          <span>{farmerStatus(farmer)}</span>
-          <DropPips n={farmer.bucketDrops} total={bucketCap(gs.sides[farmer.side])} />
-        </div>
-      );
-    }
     return null;
   };
 
   /* ---------- board ---------- */
-  const selFarmer = sel.type === "farmer" ? findFarmer(gs, sel.id) : null;
   const barnBlock = (sideId: SideId) => {
     const s = gs.sides[sideId];
     const health = Math.max(0, Math.ceil(s.barnHP));
     const ownBarn = sideId === ownSide;
     const Surface = ownBarn ? "button" : "div";
-    const farmerHere =
-      selFarmer && isBarnTile(selFarmer.r, selFarmer.c) && barnSideAt(selFarmer.r, selFarmer.c) === sideId;
     return (
       <Surface
         id={ownBarn ? toolbarId + "-own-barn" : undefined}
         type={ownBarn ? "button" : undefined}
         className={
           "barnBlock " + (sideId === enemySide ? "enemy" : "player") +
-          (farmerHere ? " farmerSel" : "") + (ownBarn && sel.type === "animals" ? " animalPickerOpen" : "")
+          (ownBarn && sel.type === "animals" ? " animalPickerOpen" : "")
         }
         style={{
           gridRow: sideId === enemySide ? "1 / span 2" : ROWS - 1 + " / span 2",
@@ -2163,7 +2132,6 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
       const gateDmgCls = gateFrac > 2 / 3 ? "" : gateFrac > 1 / 3 ? " dmg1" : " dmg2";
       const p = plantAt(gs, r, c);
       const isSel = (sel.type === "tile" || sel.type === "plant") && sel.r === r && sel.c === c;
-      const isFarmerSel = !!selFarmer && selFarmer.r === r && selFarmer.c === c;
       // Snapper lunge: a melee plant that just bit nudges toward the
       // tile it bit — the CSS vars carry the direction and the keyframe
       // plays once when the class lands, while the bite burst plays on
@@ -2199,7 +2167,6 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
             (scarred ? " scarred" : "") +
             (gated ? " gated" : "") +
             (isSel || isDrawLast ? " sel" : "") +
-            (isFarmerSel ? " farmerSel" : "") +
             (routeSet.has(k) || drawPathSet.has(k) ? " route" : "") +
             (rangeSet.has(k) ? " range" : "") +
             (drawStartSet.has(k) ? " routeStart" : "") +
@@ -2259,7 +2226,7 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
     }
   }
 
-  const dockFarmer = selFarmer?.side === ownSide ? selFarmer : P.farmers[0];
+  const dockFarmer = P.farmers[0];
   const showFarmerDock = !setupOpen && !toolbarInspector && !gs.gameOver;
   const dockPanelOpen = sel.type === "queue" || sel.type === "upgrades";
   const seedPickerOpen = sel.type === "tile" && !gateStandingAt(gs, sel.r, sel.c) && !queuedSeedAt(sel.r, sel.c) && !plantAt(gs, sel.r, sel.c);
@@ -2334,7 +2301,7 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
         if (setupOpen || !(event.target instanceof Element)) return;
         const target = event.target;
         // Keep interactions inside the current panel, including repeated repair clicks.
-        if (target.closest(".seedChoices, .animalChoices, .farmerDockPanel")) return;
+        if (target.closest(".seedChoices, .animalChoices, .farmerDockPanel, .dockMenuBtn, .farmerDockStatus")) return;
         // Board targets replace/toggle selection themselves; route drawing also uses its gaps.
         if (drawRef.current && target.closest("#boardWrap")) return;
         if (!drawRef.current && target.closest(".tile, button.barnBlock")) return;
@@ -2494,7 +2461,7 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
                       : species === "bramble" ? `${output} thorn damage per bite` : `${output} damage per hit`;
                     const description = `${plant.name} seed, ${plant.cost} coins · ${TERRAIN_NAME[soil]} · mature with 3 drops: ${hp} HP, ${metric}`;
                     return <IconBtn key={species} icon={plant.icon} price={plant.cost} className="entityChoice seedChoice"
-                      stats={{ hp, effect: species === "coin" ? `${fmtRate(output)}s` : `⚔️${output}` }}
+                      stats={{ hp, effect: species === "coin" ? <><Coin />{fmtRate(output)}s</> : `⚔️${output}` }}
                       disabled={seedPickerBusy} title={description} ariaLabel={`Order ${description}`}
                       onClick={() => doSeed(species)} />;
                   })}

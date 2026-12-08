@@ -232,10 +232,10 @@ export function FieldDictionary({ side, onClose, ruleRequests, embedded }: {
           <section className="fieldGroup" aria-label="In the field">
             <h3>In the field</h3>
             <Entry icon="🫘" title="Plant" stats={["1s beside the plot"]}>
-              Order a seed on an empty tile. The farmer collects it at the barn and plants from an adjacent square. Growth starts afterward. On a contested tile, the first seed planted keeps the plot; other paid seeds are refunded.
+              Order a seed on an empty tile. The farmer always carries seeds and plants from an adjacent square, chaining nearby jobs without returning to the barn. Growth starts afterward. On a contested tile, the first seed planted keeps the plot; other paid seeds are refunded.
             </Entry>
             <Entry icon="🪣" title="Water a plant" stats={["1s per drop beside the plant"]}>
-              The farmer delivers bucket water to thirsty plants. Select one of your plants and choose Water to queue a specific visit. An empty bucket requires a return to the barn.
+              The farmer shares carried water among plants at one drop before optional top-ups, prioritizing earlier thirst deadlines. Nearby jobs share trips to reduce walking. Select one of your plants and choose Water to queue a specific visit. An empty bucket requires a return to the barn.
             </Entry>
             <Entry icon="🔨" title="Repair fence" stats={["+10 HP", <><Coin /> 1</>, "1s beside the fence"]}>
               Select a damaged standing section and choose Repair. Each click queues another unit. Either farmer can repair the shared fence; their own side pays when work completes. Full or destroyed sections are skipped without charge.

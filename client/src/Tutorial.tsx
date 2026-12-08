@@ -7,7 +7,7 @@ export const TUTORIAL_STEPS = [
   ["Welcome to the farm", "Grow a garden to defend your barn, earn coins, and send animals across the field. In a regular match, bring the enemy barn to zero HP before yours falls."],
   ["Meet your plants", "Choose any seed in this tutorial. Each plant has a different job. Soil affects growth and mature strength; fertile ground is especially useful."],
   ["Choose a tile", "Click an empty tile on your half of the field, below the fence. The seed picker will open."],
-  ["Plant any seed", "Choose a plant from the seed picker. The farmer collects its seed at the barn and walks to your chosen tile. Coins pay for orders; your farmer does the work."],
+  ["Plant any seed", "Choose a plant from the seed picker. The farmer always carries seeds and plants from beside your chosen tile. Nearby planting jobs can share a trip with watering. Coins pay for orders; your farmer does the work."],
   ["Your farmer is on the way", "Watch the farmer deliver your seed. Planting is a job, so it takes travel time. Keep the game playing to watch it happen."],
   ["A mystery seed", "Your seed is planted! Growing plants are fragile and cannot attack. Opponents cannot see which species you planted until it matures."],
   ["Watch for a sprout", "Let the plant grow. You can inspect it by clicking its tile. The next lesson appears when it sprouts."],
