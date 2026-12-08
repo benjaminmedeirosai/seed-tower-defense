@@ -1770,9 +1770,7 @@
   .game .upgradeCard .upgradeValue, .game .upgradeCard .upgradeGain, .game .upgradeCard .upgradeCost { font-size: 9px; }
 }
 
-.game .upgradeCard[data-upgrade="barnhealth"] .upgradeGain { font-size: 9.5px; }
 @container (max-width: 380px) {
-  .game .upgradeCard[data-upgrade="barnhealth"] .upgradeGain { font-size: 8.5px; letter-spacing: 0; }
   .game .upgradeCard .coinIcon { width: 8px; }
 }
 @container (max-width: 345px) {

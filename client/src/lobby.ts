@@ -5,10 +5,10 @@ import Peer, { type DataConnection } from "peerjs";
 import { gameTick, TICK_MS, type GameState, type SideId } from "./game";
 import { applyMatchAction, freshVersus, isObject, playerView, type MatchAction } from "./versus";
 
-import { DEFAULT_MATCH_SETTINGS, MATCH_SPEEDS, TIMEOUT_COUNTS, type DeviceStats, type MatchSettings } from "./match-settings";
+import { DEFAULT_MATCH_SETTINGS, BARN_HEALTH_OPTIONS, MATCH_SPEEDS, TIMEOUT_COUNTS, type DeviceStats, type MatchSettings } from "./match-settings";
 
-// Keep automatic-start rooms separate from older, manually started lobbies.
-const CHANNEL = "seed-tower-defense-v11";
+// Match settings and snapshots must share the same protocol on both clients.
+const CHANNEL = "seed-tower-defense-v12";
 const SIDES = ["P", "E"] as const;
 const HEARTBEAT_MS = 3000;
 const CONNECTION_LOST_MS = 15_000;
@@ -65,7 +65,8 @@ function isDevice(value: unknown): value is DeviceStats {
 
 function isSettings(value: unknown): value is MatchSettings {
   return isObject(value) && MATCH_SPEEDS.some((speed) => speed === value.speed)
-    && TIMEOUT_COUNTS.some((count) => count === value.timeouts);
+    && TIMEOUT_COUNTS.some((count) => count === value.timeouts)
+    && BARN_HEALTH_OPTIONS.some((health) => health === value.barnHealth);
 }
 
 function isPlayer(value: unknown): value is MatchPlayer {
@@ -634,7 +635,7 @@ export function openLobby(
         timeouts: settings.timeouts, wantsPlay: false,
       };
     }
-    const game = freshVersus();
+    const game = freshVersus(settings.barnHealth);
     game.speed = settings.speed;
     match = { id, game, settings, seats: { P: makeSeat(first), E: makeSeat(second) }, returned: new Set() };
     roster.set(first.id, { ...first, ready: false });

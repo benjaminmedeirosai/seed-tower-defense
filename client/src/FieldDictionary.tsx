@@ -104,14 +104,13 @@ function UpgradePath({ id, level }: { id: string; level: number }) {
   const upgrade = upgDef(id);
   const name = upgrade.name.replace(/^\+/, "");
   const tiers = Array.from({ length: MAX_UPGRADE_LEVEL + 1 }, (_, tier) => tier);
-  const metric = { pitchfork: "Damage", speed: "Tiles/sec", bucket: "Drops", tank: "Drops", pump: "Drops/min", barnhealth: "HP" }[id] ?? "Value";
+  const metric = { pitchfork: "Damage", speed: "Tiles/sec", bucket: "Drops", tank: "Drops", pump: "Drops/min" }[id] ?? "Value";
   const description = {
     pitchfork: "Strengthens the farmer’s attacks while defending the barn.",
     speed: "Reduces travel time for planting, watering, and fence repairs.",
     bucket: "Carries more water per trip, reducing trips back to the barn.",
     pump: "Produces free water for the barn tank.",
     tank: "Stores more water at the barn, ready for bucket refills.",
-    barnhealth: "Raises the barn’s maximum health. Repairs restore any missing health.",
   }[id];
   const valueAt = (tier: number) => fmtRate(id === "speed" ? farmerSpeedAt(tier) : parseFloat(upgValueAt(id, tier)));
 
@@ -156,8 +155,8 @@ export function FieldDictionary({ side, onClose, ruleRequests, embedded }: {
   const requests = ruleRequests?.filter(({ kind }) => kind === "rule").slice(0, 6);
   const standardGate = STANDARD_GATE.cols.map((col) => coordLabel(STANDARD_GATE.row, col));
   return (
-    <OverlaySheet embedded={embedded} title="Field dictionary" onClose={onClose} bodyKey={tab} toolbar={
-      <div className="dictTabs" role="tablist" aria-label="Dictionary categories">
+    <OverlaySheet embedded={embedded} title="Game Guide" onClose={onClose} bodyKey={tab} toolbar={
+      <div className="dictTabs" role="tablist" aria-label="Game Guide categories">
         {TABS.map(([id, label, icon]) => (
           <button key={id} id={`dictionary-tab-${id}`} type="button" role="tab"
             aria-selected={tab === id} aria-controls="dictionary-content" aria-label={label}
@@ -293,9 +292,9 @@ export function FieldDictionary({ side, onClose, ruleRequests, embedded }: {
           </section>
         </>}
         {tab === "upgrades" && <>
-          <p className="fieldHint">Every upgrade costs 10 × (n + 1) coins, where n is its current level. Upgrades take effect immediately when paid; no farmer work or installation time.</p>
+          <p className="fieldHint">Barn health is a starting match setting (200 HP by default), not an upgrade. Every upgrade costs 10 × (n + 1) coins, where n is its current level. Upgrades take effect immediately when paid; no farmer work or installation time.</p>
           <table className="upgradeCostTable" aria-label="Shared upgrade costs">
-            <caption>Cost per upgrade · applies to all six upgrades</caption>
+            <caption>Cost per upgrade · applies to all five upgrades</caption>
             <thead><tr><th scope="col">New level</th>{[1,2,3,4,5].map(level => <th scope="col" key={level}>{level}</th>)}</tr></thead>
             <tbody><tr><th scope="row"><Coin /> Coins</th>{[10,20,30,40,50].map(cost => <td key={cost}>{cost}</td>)}</tr></tbody>
           </table>

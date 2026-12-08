@@ -13,11 +13,12 @@
 // a world's difficulty is the FIELD DEFICIT it deals — enemy
 // plants already mature in forward positions, an economy already
 // growing, animals already advanced. Perks are BANNED: no coin
-// grants, no free upgrades, no stat boosts — every world starts
+// grants and no free upgrades — every world starts
 // both purses at the standard 🪙 45, and the worlds are graded
 // easy→hard by worldGrantValue (what the standing enemy assets
 // would have cost). This suite pins all of that: the purse rule,
-// the grading order, and each world's deficit priced exactly.
+// the grading order, and each world's deficit priced exactly. Enemy barn
+// health is an independent stage setting, covered by sim/barn-health.ts.
 //
 // Run with: bun sim/worlds.ts   (exit code 1 if any check fails)
 
@@ -64,7 +65,7 @@ function startWorld(id: string): GameState {
       bad.push(w.name + " deals the PLAYER standing assets");
     }
   }
-  check("no perks anywhere: all six worlds start both purses at the standard 🪙 45, and the player always starts with an empty field",
+  check("equal starting purses: all six worlds start both purses at the standard 🪙 45, and the player always starts with an empty field",
     bad.length === 0,
     bad.length ? bad.join(" · ") : "purses 45/45 in all six worlds; every deficit is enemy field presence");
 }

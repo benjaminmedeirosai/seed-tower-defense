@@ -3,7 +3,7 @@ import {
   barnFrontTiles, buyWaterDrop, callFarmerHome, cancelFarmerWork, clearFarmerWork, clearOrderQueue,
   enqueueAnimalOrder, enqueueSeedOrder, enqueueUpgradeOrder, freshGame, injectPlantTask,
   isBarnTile, key, moveFarmerWork, moveQueuedOrder, other, parseTileKeyStrict, processOrderQueue,
-  queueFenceRepair, queueRepairUnit, removeQueuedOrder, runPlay, setAutoRepair, setPlantWatering, stageOf,
+  queueFenceRepair, queueRepairUnit, removeQueuedOrder, runPlay, setAutoRepair, setPlantWatering, setStartingBarnHealth, stageOf,
   type AnimalId, type GameState, type PlantId, type SideId,
 } from "./game";
 import { PLAYS_BY_ID } from "./library";
@@ -22,8 +22,9 @@ export type MatchAction =
   | { kind: "set-auto-repair"; on: boolean }
   | { kind: "clear-orders" | "clear-farmer-work" | "clear-queue" | "water" };
 
-export function freshVersus(): GameState {
+export function freshVersus(barnHealth = 200): GameState {
   const game = freshGame();
+  setStartingBarnHealth(game, barnHealth);
   game.versus = true;
   game.oppLoadout = "";
   game.log = [];

@@ -24,7 +24,7 @@ export const TUTORIAL_STEPS = [
   ["Water at the top", "Click the water counter to inspect the tank, refill rate, and demand. Your farmer carries drops from the barn in a bucket to water plants. Tank water and bucket water are separate."],
   ["Time, log, and speed", "The clock opens the match log, which records important events. Pause stops time, and the speed control changes how fast the simulation runs. Open panels pause solo play too."],
   ["The Queue button", "Open Queue at the bottom left. It shows purchases and farmer jobs, including planting, watering, repairs, and upgrades. You can reorder or cancel waiting work."],
-  ["Barn and farmer upgrades", "Click the farmer readout beside Queue to open upgrades. Improve your economy, water supply, farmer, or barn. Every upgrade costs 10 × (current level + 1) coins and takes effect immediately when paid."],
+  ["Barn and farmer upgrades", "Click the farmer readout beside Queue to open upgrades. Improve your water supply, bucket, movement speed, or pitchfork damage. Barn health is chosen before a match, not upgraded. Every upgrade costs 10 × (current level + 1) coins and takes effect immediately when paid."],
   ["Farmer actions", "These are manual actions: the bell calls your farmer home, the hammer queues one barn repair, and the water button buys one drop for your tank. Use them when you want to give a specific order."],
   ["A pig at your barn", "Practice setup: your farmer is home, automatic repair is off, and a pig has arrived beside your barn. Watch its slams damage the barn. We’ll stop the attack so you can practice repairs safely."],
   ["Queue a manual repair", "The pig is gone, but your barn is damaged. Click the bottom hammer once to queue one repair: 10 HP for 1 coin, taking 10 game seconds. Manual repair lets you choose exactly how many units to order."],
@@ -40,7 +40,7 @@ export const TUTORIAL_STEPS = [
   ["More water, fewer return trips", "The same trip watered both Coinflowers: two drops to one, one to the other. Your practice bucket has one upgrade, raising its base capacity from two to three drops. Further Bucket upgrades can carry more water and serve more plants before returning, provided the tank has enough water. Tank adds storage; Pump supplies water faster."],
   ["Buy a Pump upgrade", "Open Barn and Farmer upgrades by clicking the farmer readout next to Queue. Buy the Pump upgrade at the displayed coin price. It raises the rate of free water production immediately when paid. No farmer work is needed."],
   ["Faster free water", "Your Pump is upgraded! The tank now refills faster for free. Pump improves supply, Tank holds more water, and Bucket carries more per trip. Buying individual drops remains a useful paid shortcut when the garden cannot wait."],
-  ["You know the basics", "Keep practicing here, replay the tutorial from the main menu, or return to choose a campaign stage or Free Play opponent. The Game menu also holds the full Field dictionary and Strategy library."],
+  ["You know the basics", "Keep practicing here, replay the tutorial from the main menu, or return to choose a campaign stage or Free Play opponent. The Game menu also holds the full Game Guide and Strategy library."],
 ] as const;
 
 export const tutorialPauses = (step: number) => [1, 2, 6, 8, 10, 12, 24, 26, 28, 29, 31, 32, 34, 35, 36].includes(step);

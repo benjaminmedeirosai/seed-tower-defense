@@ -3,6 +3,7 @@ import { ANIMALS, COLS, PLANTS, PLANT_IDS, ROWS, STANDARD_GATE, WORLDS, WORLDS_B
 import type { WorldResult, SoloMode } from "./game-storage";
 import { LOADOUTS, LOADOUTS_BY_ID, LOADOUT_ASPECTS } from "./library";
 import { gameTime, historyProfile, stageLeaderboard, type MatchRun } from "./match-history";
+import { BARN_HEALTH_OPTIONS } from "./match-settings";
 import { MatchHistory, StageLeaderboard } from "./MatchHistory";
 import { FieldDictionary } from "./FieldDictionary";
 import { StrategyLibrary } from "./StrategyLibrary";
@@ -58,7 +59,7 @@ export function ChallengeHub({ game, results, archive, landing, saves, onResume,
   settingsContent: ReactNode;
   multiplayerContent?: ReactNode;
   onTutorial(): void;
-  onStart(loadout: string, worldId?: string, freePlay?: { terrain: string; headStart: string }): void;
+  onStart(loadout: string, worldId?: string, freePlay?: { terrain: string; headStart: string; barnHealth: number }): void;
   openLobby?: () => void;
 }) {
   const currentWorld = WORLDS_BY_ID[game.worldId];
@@ -67,6 +68,7 @@ export function ChallengeHub({ game, results, archive, landing, saves, onResume,
   const [opponent, setOpponent] = useState(game.oppLoadout);
   const [terrain, setTerrain] = useState(WORLDS[0]!.id);
   const [headStart, setHeadStart] = useState("");
+  const [barnHealth, setBarnHealth] = useState(200);
   const campaignSave = saves.campaign && !saves.campaign.gameOver ? saves.campaign : undefined;
   const freePlaySave = saves["free-play"] && !saves["free-play"].gameOver ? saves["free-play"] : undefined;
   const freePlay = view === "free-play";
@@ -97,7 +99,7 @@ export function ChallengeHub({ game, results, archive, landing, saves, onResume,
             <span aria-hidden="true">🌾</span>Free Play
           </button>
           <button type="button" aria-pressed={view === "dictionary"} onClick={() => setView("dictionary")}>
-            <span aria-hidden="true">📖</span>Dictionary
+            <span aria-hidden="true">📖</span>Game Guide
           </button>
           <button type="button" aria-pressed={view === "strategies"} onClick={() => setView("strategies")}><span aria-hidden="true">🗺️</span>Strategies</button>
         </nav>
@@ -149,8 +151,11 @@ export function ChallengeHub({ game, results, archive, landing, saves, onResume,
               <option value="">Empty field</option>
               {WORLDS.filter(world => world.enemyPlants.length || world.enemyAnimals.length).map(world => <option key={world.id} value={world.id}>{world.name} — {startingForces(world)}</option>)}
             </select></label>
+            <label>Starting barn HP<select value={barnHealth} onChange={event => setBarnHealth(Number(event.target.value))}>
+              {BARN_HEALTH_OPTIONS.map(hp => <option key={hp} value={hp}>{hp} HP</option>)}
+            </select></label>
           </div>
-          <button type="button" className="restartBtn" onClick={() => onStart(opponent, undefined, { terrain, headStart })}>Start Free Play</button>
+          <button type="button" className="restartBtn" onClick={() => onStart(opponent, undefined, { terrain, headStart, barnHealth })}>Start Free Play</button>
         </section>
       ) : (
         <section className="hubContent" aria-label="Campaign">
@@ -197,6 +202,7 @@ export function ChallengeHub({ game, results, archive, landing, saves, onResume,
                   {CAMPAIGN_TACTICS[stage.oppLoadout] && <span>{CAMPAIGN_TACTICS[stage.oppLoadout]}</span>}
                 </dd>
               </div>
+              <div><dt>Barn health</dt><dd>Yours 200 HP · Enemy {stage.enemyBarnHP ?? 200} HP</dd></div>
               <div><dt>Terrain</dt><dd>{terrainSummary(stage)}</dd></div>
               <div><dt>Enemy head start</dt><dd>{startingForces(stage)}</dd></div>
             </dl>

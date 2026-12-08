@@ -79,6 +79,7 @@ html, body, #root, .game { min-height: 100dvh; }
   border: 0;
 }
 .game .match-options legend { margin-bottom: 8px; }
+.game .match-options .match-health { grid-column: 1 / -1; }
 .game .match-options label { font-size: 12px; }
 .game .match-device-stats { display: grid; gap: 4px; font-size: 12px; }
 .game .match-device-stats h3 { font-size: 13px; font-weight: 800; }

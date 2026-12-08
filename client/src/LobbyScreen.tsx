@@ -3,7 +3,7 @@ import { App } from "./App";
 import { OverlaySheet } from "./OverlaySheet";
 import { ScreenshotPreview, ScreenshotShare } from "./ScreenshotShare";
 import { browserStorage } from "./game-storage";
-import { MATCH_SPEEDS, TIMEOUT_COUNTS, isPhoneViewport, readDeviceStats, type DeviceStats } from "./match-settings";
+import { BARN_HEALTH_OPTIONS, MATCH_SPEEDS, TIMEOUT_COUNTS, isPhoneViewport, readDeviceStats, type DeviceStats } from "./match-settings";
 import { other } from "./game";
 import { lobbyRoom, openLobby, sessionToken, type LobbyState } from "./lobby";
 
@@ -202,8 +202,13 @@ export default function LobbyScreen({ onHub, onPhone, menuShell }: {
                       {TIMEOUT_COUNTS.map((count) => <option key={count} value={count}>{count}</option>)}
                     </select>
                   </label>
+                  <label className="match-health">Starting barn HP
+                    <select value={state.settings.barnHealth} onChange={event => session.current?.configure({ ...state.settings, barnHealth: Number(event.target.value) })}>
+                      {BARN_HEALTH_OPTIONS.map(hp => <option key={hp} value={hp}>{hp} HP</option>)}
+                    </select>
+                  </label>
                 </fieldset>
-              ) : <p>Speed {state.settings.speed}× · {state.settings.timeouts} timeouts per player</p>}
+              ) : <p>Speed {state.settings.speed}× · {state.settings.timeouts} timeouts per player · Barns {state.settings.barnHealth} HP</p>}
             </>
           ) : (
             <>

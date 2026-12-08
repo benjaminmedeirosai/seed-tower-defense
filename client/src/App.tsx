@@ -1465,7 +1465,7 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
     setToolbarInspector(null); setToolbarMenu(null); setDictOpen(false); setStratOpen(false);
     setSetupOpen(false); setEndDismissed(false);
   };
-  const newGame = (loadoutId: string, worldId?: string, freePlay?: { terrain: string; headStart: string }) => {
+  const newGame = (loadoutId: string, worldId?: string, freePlay?: { terrain: string; headStart: string; barnHealth: number }) => {
     void (async () => {
       // The new match claims the next game number (server-side
       // counter — a wiped match's number is never reused). If the
@@ -1480,7 +1480,7 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
       const world = worldId ? WORLDS_BY_ID[worldId] : undefined;
       const g = freshGame(world ? world.oppLoadout : loadoutId, n);
       if (world) applyWorld(g, world.id);
-      else if (freePlay) applyFreePlay(g, freePlay.terrain, freePlay.headStart);
+      else if (freePlay) applyFreePlay(g, freePlay.terrain, freePlay.headStart, freePlay.barnHealth);
       gsRef.current = g;
       animRef.current = freshAnim();
       setSel({ type: "none" });
@@ -1641,7 +1641,7 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
     const cost = upgCost(def, plannedLevel);
     const canBuyNow = P.farmers.length > 0 && P.orderQueue.length === 0 && P.coins >= cost;
     const gain = upgGainText(id);
-    const current = id === "barnhealth" ? `${P.barnMax} HP` : upgValueText(P, id);
+    const current = upgValueText(P, id);
     const allQueued = plannedLevel >= MAX_UPGRADE_LEVEL;
     const label = atMax ? `${name} is at max level` : allQueued ? `${name}: all remaining levels are ordered`
       : `${canBuyNow ? "Buy" : "Queue"} ${name} upgrade to level ${plannedLevel + 1}, ${gain}, ${cost} coins`;
@@ -1654,10 +1654,9 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
     const compactValue = id === "pump" ? <>{fmtRate(pumpRate(P) * 60)}{dropIcon}</>
       : id === "tank" ? <>{P.tankCap}{dropIcon}</>
       : id === "bucket" ? <>{bucketCap(P)}{dropIcon}</>
-      : id === "barnhealth" ? P.barnMax
       : id === "pitchfork" ? <>⚔️{current.replace(" DMG", "")}</> : <>🐾{current.replace(" tiles/s", "")}</>;
     const compactGain = id === "pump" || id === "tank" || id === "bucket" ? <>+{dropIcon}</>
-      : id === "barnhealth" || id === "pitchfork" ? gainNumber : `+${parseFloat(gainNumber)}`;
+      : id === "pitchfork" ? gainNumber : `+${parseFloat(gainNumber)}`;
     return (
       <div className="upgradeItem" key={id}>
       <button
@@ -1678,7 +1677,7 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
         <span className="upgradeLevel" aria-label={`Level ${level}`}><span className="upgradeLevelPrefix" aria-hidden="true">LVL</span> {level}</span>
         <span className="upgradeCost">{atMax ? "Max" : allQueued ? "Ordered" : <><Coin /> {cost}</>}</span>
       </button>
-      <span className="upgradeCaption">{{ pump: "Pump", tank: "Tank", barnhealth: "Barn HP", pitchfork: "Pitchfork", speed: "Speed", bucket: "Bucket" }[id] ?? name}</span>
+      <span className="upgradeCaption">{{ pump: "Pump", tank: "Tank", pitchfork: "Pitchfork", speed: "Speed", bucket: "Bucket" }[id] ?? name}</span>
       </div>
     );
   };
@@ -2337,7 +2336,7 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
                   <span aria-hidden="true">☰</span>
                 </button>
                 <div id={toolbarId + "-game"} className="toolPanel gameMenu" role="group" aria-label="Game menu" hidden={toolbarMenu !== "game"}>
-                  <button type="button" onClick={() => { setToolbarMenu(null); setToolbarInspector(null); setDictOpen(true); }}>📖 Field dictionary</button>
+                  <button type="button" onClick={() => { setToolbarMenu(null); setToolbarInspector(null); setDictOpen(true); }}>📖 Game Guide</button>
                   <button type="button" onClick={() => { setToolbarMenu(null); openStrategies(); }}>🗺️ Strategy library</button>
                   {!online && <button type="button" onClick={() => { setToolbarMenu(null); openSetup(); }}>🎮 Main menu</button>}
                   <button type="button" onClick={() => { setToolbarMenu(null); setToolbarInspector(null); setDisplaySettingsOpen(true); }}>⚙ Display settings</button>
@@ -2688,7 +2687,7 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
 
       {online && settingsOpen && (
         <OverlaySheet title="Match settings" onClose={() => setSettingsOpen(false)}>
-            <p>Speed {online.settings.speed}× · {online.settings.timeouts} timeouts per player</p>
+            <p>Speed {online.settings.speed}× · {online.settings.timeouts} timeouts per player · Barns {online.settings.barnHealth} HP</p>
             {online.host
               ? <ScreenshotPreview screenshot={online.screenshot} />
               : <ScreenshotShare send={online.sendScreenshot} />}

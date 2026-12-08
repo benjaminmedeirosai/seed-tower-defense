@@ -609,8 +609,7 @@ export interface UpgradeDef {
 
 export const MAX_UPGRADE_LEVEL = 5;
 export const UPGRADE_TICKS_PER_LEVEL = 0; // Compatibility for legacy paid jobs; new purchases apply immediately.
-const BARN_BASE_HP = 200;
-const BARN_HP_PER_LEVEL = 25;
+export const BARN_BASE_HP = 200;
 const PITCHFORK_DAMAGE_PER_LEVEL = 5;
 export const FARMER_BASE_TILES_PER_SECOND = 0.7;
 const FARMER_SPEED_PER_LEVEL = 0.10;
@@ -623,11 +622,10 @@ export const UPGRADES: UpgradeDef[] = [
   { id: "pump", icon: "🚰", name: "+Pump", base: 10, desc: `+${PUMP_UPGRADE_DROPS_PER_MINUTE} drop per 60 seconds per level.` },
   { id: "tank", icon: "🛢️", name: "+Tank", base: 10, desc: "+1 drop of water storage per level." },
   { id: "bucket", icon: "🪣", name: "+Bucket Size", base: 10, desc: "+1 drop carried per trip." },
-  { id: "barnhealth", icon: "🧱", name: "+Barn Health", base: 10, desc: `+${BARN_HP_PER_LEVEL} max barn HP per level. Restoring HP takes a repair.` },
 ];
 export const WATER_UPGRADE_IDS = ["pump", "tank"];
 export const FARMER_UPGRADE_IDS = ["pitchfork", "speed", "bucket"];
-export const BARN_UPGRADE_IDS = [...WATER_UPGRADE_IDS, "barnhealth"];
+export const BARN_UPGRADE_IDS = WATER_UPGRADE_IDS;
 
 export function upgDef(id: string): UpgradeDef {
   return UPGRADES.find((u) => u.id === id) ?? UPGRADES[0]!;
@@ -1020,7 +1018,7 @@ export interface Side {
    *  ranked priorities list; the baseline watering behavior lives here
    *  as `rules.watering`. */
   rules: BarnRules;
-  upg: { pitchfork: number; speed: number; pump: number; tank: number; bucket: number; barnhealth: number };
+  upg: { pitchfork: number; speed: number; pump: number; tank: number; bucket: number };
   plants: Record<string, Plant>;
   animals: Animal[];
   farmers: Farmer[];
@@ -1734,7 +1732,7 @@ function makeSide(): Side {
     barnHP: BARN_BASE_HP,
     barnMax: BARN_BASE_HP,
     rules: { ...DEFAULT_RULES },
-    upg: { pitchfork: 0, speed: 0, pump: 0, tank: 0, bucket: 0, barnhealth: 0 },
+    upg: { pitchfork: 0, speed: 0, pump: 0, tank: 0, bucket: 0 },
     plants: {},
     animals: [],
     farmers: [],
@@ -1998,7 +1996,6 @@ export function parseGame(json: string): GameState | null {
           pump: lvl("pump"),
           tank: lvl("tank"),
           bucket: lvl("bucket"),
-          barnhealth: lvl("barnhealth"),
         };
       }
       // Tank capacity is DERIVED from the Tank level (3 + 1/level,
@@ -2006,7 +2003,9 @@ export function parseGame(json: string): GameState | null {
       // model keeps its level and its match — only the cap is
       // recomputed from the level, and stored water clamps to it.
       const side = data.sides[sideId];
-      side.barnMax = BARN_BASE_HP + BARN_HP_PER_LEVEL * side.upg.barnhealth;
+      // Barn maximum is a match setting; preserve configured and legacy saves.
+      side.barnMax = Number.isFinite(side.barnMax) && side.barnMax >= 1
+        ? Math.min(10_000, Math.floor(side.barnMax)) : BARN_BASE_HP;
       side.barnHP = Math.min(side.barnHP, side.barnMax);
       for (const farmer of side.farmers) farmer.bucketDrops = Math.min(farmer.bucketDrops, bucketCap(side));
       data.sides[sideId].tankCap = tankCapacity(data.sides[sideId].upg.tank);
@@ -3074,9 +3073,6 @@ function installUpgrade(gs: GameState, sideId: SideId, upgId: string): void {
     side.tankCap = tankCapacity(side.upg.tank);
   } else if (upgId === "bucket") {
     detail = ", " + bucketCap(side) + " drops/trip";
-  } else if (upgId === "barnhealth") {
-    side.barnMax += BARN_HP_PER_LEVEL;
-    detail = ", barn max " + side.barnMax + " HP";
   }
   logEvent(gs, sideId, "upgrade", def.icon + " " + def.name + " upgraded → Lv " + side.upg[id] + detail + " (🪙 " + cost + " coins)");
   if (sideId === "P") recordPlayer(gs, { type: "upgrade", id: upgId });
@@ -6199,7 +6195,7 @@ function mirrorOpponentTick(gs: GameState): void {
   }
 }
 
-const IMPROV_UPGRADE_IDS = ["pump", "tank", "bucket", "pitchfork", "speed", "barnhealth"] as const;
+const IMPROV_UPGRADE_IDS = ["pump", "tank", "bucket", "pitchfork", "speed"] as const;
 
 /** The upgrades Improvisation may buy right now: the ones it can pay
  *  for OUT OF SURPLUS — after the purchase a seed's price (🪙 10)
@@ -7321,35 +7317,11 @@ export function drivePlayRush(gs: GameState, side: SideId, st: PlayRushState): v
   if (me.coins >= 60) drivePressureChicken(gs, side);
 }
 
-/* ================= CHALLENGE HUB — WORLDS =================
-   Preset challenge matches (the player's framing, 2026-12-05):
-   each WORLD is a data-defined permutation of the standard game —
-   gate placement/size, fertile-band amount/placement, preset
-   starting assets per side, a named defending loadout, and a
-   difficulty label. Worlds are DATA, not code: this table is the
-   one definition, the hub renders it as a map (nodes on a winding
-   path; the detail shows on tap), and the sim harness loads the
-   same rows to run AI-vs-AI handicap matches on a world.
-   DIFFICULTY = FIELD PRESENCE, NOT PERKS (the player's call,
-   2026-12-05): a world's difficulty is the FIELD DEFICIT it deals
-   the player — enemy plants already mature in forward positions,
-   an enemy economy already growing, enemy animals already
-   advanced past the midline. Things standing on the field that he
-   must overturn by playing ("can I turn the tide of the field").
-   Coin grants, free upgrades and stat boosts are BANNED from
-   world definitions: every world starts both purses at the
-   standard 🪙 45, and any value a perk would have granted is
-   converted into equivalent on-field presence instead. Worlds
-   are graded easy→hard by the size of the deficit, priced in
-   coins by worldGrantValue (what the standing enemy assets would
-   have cost to put there); each world's `deficit` line states it
-   plainly for the hub's detail view. Difficulty labels are
-   PROVISIONAL ESTIMATES derived from those deficits — they get
-   re-ranked from the player's recorded results (the hub tracks
-   wins/losses per world) and from lab runs.
-   The player's standing framing, recorded with the feature:
-   strategy adjustments are free (the AI is player emulation);
-   balance changes serve fairness of feel only. */
+/* ================= CAMPAIGN — WORLDS =================
+   Campaign stages define terrain, fences, standing enemy forces and
+   the defending loadout. Harder stages also raise enemy barn health.
+   Both purses still start at 45 coins; no free upgrades are granted.
+   worldGrantValue measures only the starting forces, not barn health. */
 export interface WorldPlantGrant {
   species: PlantId;
   r: number;
@@ -7364,6 +7336,8 @@ export interface WorldAnimalGrant {
   c: number;
 }
 export interface WorldDef {
+  /** Campaign enemy barn maximum, independent of upgrades. */
+  enemyBarnHP?: number;
   id: string;
   /** World number (display order in the hub — the map's path runs
    *  easy→hard, so this is also the difficulty order). */
@@ -7442,6 +7416,7 @@ export const WORLDS: WorldDef[] = [
   {
     id: "the-long-fence",
     n: 3,
+    enemyBarnHP: 250,
     icon: "🧱",
     name: "The Long Fence",
     mapName: "Long Fence",
@@ -7463,6 +7438,7 @@ export const WORLDS: WorldDef[] = [
   {
     id: "pod-line-head-start",
     n: 4,
+    enemyBarnHP: 300,
     icon: "🫛",
     name: "Pod Line Head Start",
     mapName: "Pod Line",
@@ -7488,6 +7464,7 @@ export const WORLDS: WorldDef[] = [
   {
     id: "rich-enemy",
     n: 5,
+    enemyBarnHP: 350,
     icon: "🌊",
     name: "The First Wave",
     mapName: "First Wave",
@@ -7511,6 +7488,7 @@ export const WORLDS: WorldDef[] = [
   {
     id: "fortress",
     n: 6,
+    enemyBarnHP: 400,
     icon: "🏰",
     name: "Fortress",
     mapName: "Fortress",
@@ -7540,9 +7518,8 @@ export const WORLDS_BY_ID: Record<string, WorldDef> = Object.fromEntries(WORLDS.
 /** The FIELD DEFICIT a world deals, in coins — what the standing
  *  enemy assets would have cost to put there (their maturity, full
  *  water and forward positions come free on top). This is the
- *  number the worlds are graded by: difficulty is the size of the
- *  deficit, and nothing else — no purse, upgrade or stat perks
- *  exist in a world definition to price. */
+ *  field-deficit metric. Enemy barn health is a separate stage setting;
+ *  no purse grants or free upgrades are included in this price. */
 export function worldGrantValue(w: WorldDef, sideId: SideId): number {
   const plants = sideId === "E" ? w.enemyPlants : w.playerPlants;
   const animals = sideId === "E" ? w.enemyAnimals : [];
@@ -7577,12 +7554,22 @@ export function applyWorld(gs: GameState, worldId: string): boolean {
   return applyWorldSetup(gs, WORLDS_BY_ID[worldId], true);
 }
 
+/** Configure a fresh match's current and maximum barn health together. */
+export function setStartingBarnHealth(gs: GameState, health: number, sideId?: SideId): void {
+  const value = Number.isInteger(health) && health > 0 && health <= 10_000 ? health : BARN_BASE_HP;
+  for (const id of sideId ? [sideId] : ["P", "E"] as const) {
+    gs.sides[id].barnMax = value;
+    gs.sides[id].barnHP = value;
+  }
+}
+
 /** Free Play combines a map and an independent enemy head start, keeping the chosen AI. */
-export function applyFreePlay(gs: GameState, terrainId: string, headStartId: string): boolean {
+export function applyFreePlay(gs: GameState, terrainId: string, headStartId: string, barnHealth = BARN_BASE_HP): boolean {
   const terrain = WORLDS_BY_ID[terrainId];
   if (!terrain) return false;
   const head = WORLDS_BY_ID[headStartId];
   gs.freePlayTerrainId = terrainId;
+  setStartingBarnHealth(gs, barnHealth);
   return applyWorldSetup(gs, {
     ...terrain,
     name: terrain.mapName,
@@ -7596,7 +7583,11 @@ export function applyFreePlay(gs: GameState, terrainId: string, headStartId: str
 function applyWorldSetup(gs: GameState, w: WorldDef | undefined, campaign: boolean): boolean {
   if (!w) return false;
   gs.worldId = campaign ? w.id : "";
-  if (campaign) gs.oppLoadout = w.oppLoadout;
+  if (campaign) {
+    gs.oppLoadout = w.oppLoadout;
+    setStartingBarnHealth(gs, BARN_BASE_HP, "P");
+    setStartingBarnHealth(gs, w.enemyBarnHP ?? BARN_BASE_HP, "E");
+  }
   gs.gateHp = freshGate(w.gate);
   gs.gateMaxHp = w.gate?.hp ?? 0;
   if (w.terrainRows) {
@@ -7960,7 +7951,6 @@ export function upgValueText(side: Side, id: string): string {
   if (id === "pump") return fmtRate(pumpRate(side) * 60) + "/60s";
   if (id === "tank") return side.tankCap + " drops";
   if (id === "bucket") return bucketCap(side) + " drops";
-  if (id === "barnhealth") return side.barnMax + " max HP";
   return "";
 }
 
@@ -7970,7 +7960,6 @@ export function upgValueAt(id: string, lvl: number): string {
   if (id === "pump") return (BASE_PUMP_DROPS_PER_MINUTE + lvl * PUMP_UPGRADE_DROPS_PER_MINUTE) + " drops/60s";
   if (id === "tank") return tankCapacity(lvl) + " drops";
   if (id === "bucket") return (2 + lvl) + " drops/trip";
-  if (id === "barnhealth") return (BARN_BASE_HP + BARN_HP_PER_LEVEL * lvl) + " max HP";
   return "";
 }
 
@@ -7980,7 +7969,6 @@ export function upgGainText(id: string, compact = false): string {
   if (id === "pump") return `+${PUMP_UPGRADE_DROPS_PER_MINUTE}${compact ? "/60s" : " drop / 60s"}`;
   if (id === "tank") return "+1 storage";
   if (id === "bucket") return compact ? "+1 drop" : "+1 drop per trip";
-  if (id === "barnhealth") return `+${BARN_HP_PER_LEVEL}${compact ? " HP" : " max HP"}`;
   return "";
 }
 
