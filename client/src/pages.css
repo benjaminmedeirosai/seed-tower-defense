@@ -189,15 +189,41 @@ html, body, #root, .game { min-height: 100dvh; }
 /* Use actual game width, so the mobile frame retains its compact controls. */
 .game[data-wide-layout] .compactGameMenu { display: none; }
 .game[data-wide-layout] .gameTools { flex-wrap: nowrap; gap: 8px; }
-.game[data-wide-layout] .gameTools .stat { flex: 0 0 auto; min-width: 108px; padding: 6px 12px; }
-.game[data-wide-layout] .gameTools .coinStat,
-.game[data-wide-layout] .gameTools .waterStat { min-width: 136px; }
-.game[data-wide-layout] .coinIncome,
-.game[data-wide-layout] .waterNet { position: static; margin-left: 6px; font-size: 10px; line-height: 14px; }
-.game[data-wide-layout] .coinIncome .coinIcon { width: 10px; }
 .game .wideToolbarLinks { display: flex; align-items: center; gap: 6px; }
 .game .wideNavButton { min-height: 44px; padding: 6px 10px; border: 1px solid var(--g-line); border-radius: 8px; background: var(--g-panel); color: var(--g-ink); font-size: 12px; font-weight: 800; white-space: nowrap; }
 .game[data-wide-layout] .farmerDock { gap: 10px; }
 .game[data-wide-layout] .farmerDockGap { flex: 1; }
 .game[data-wide-layout] .farmerDock .inlineUpgrades { flex: 0 0 332px; width: 332px; margin: 0; }
 .game[data-wide-layout] .farmerDockStatus { flex: 0 0 112px; width: 112px; cursor: default; }
+
+/* Stats adapt before the navigation expands. Spare width belongs to
+   the gaps around the group, rather than stretched resource pills. */
+.game .gameTools { flex-wrap: nowrap; gap: 4px; }
+.game .compactGameMenu, .game .toolbarPlayback { flex: none; }
+.game .toolbarPlayback { margin-inline-start: 0; }
+.game .headerStats { display: flex; flex: 0 1 330px; min-width: 0; gap: 4px; margin-inline: auto; }
+.game .headerStats .stat { flex: 1 1 0; min-width: 0; max-width: 116px; padding-inline: 4px; }
+.game .gameTools .toolIcon,
+.game .gameTools .toolbarPlayback .toolIcon { width: clamp(32px, var(--grid-tile-width, 44px), 52px); height: clamp(32px, var(--grid-tile-width, 44px), 52px); min-height: 32px; }
+.game .gameTools .toolbarPlayback .quitTool { width: auto; min-width: 32px; }
+.game .gameTools .speedTool { font-size: 12px; gap: 1px; }
+.game .gameTools .speedTool span { font-size: 9px; }
+.game .compactOverlay { align-items: center; padding: 12px; }
+.phone-frame .game .compactOverlay .panelSheet { width: min(100%, 440px); height: auto; max-height: min(90dvh, 640px); border: 1px solid var(--g-line); border-radius: 14px; }
+@container (min-width: 520px) {
+  .game .headerStats { flex-basis: 360px; }
+  .game .headerStats .stat { max-width: 128px; min-height: 44px; padding: 6px 8px; }
+  .game .headerStats .coinIncome, .game .headerStats .waterNet { position: static; margin-left: 5px; font-size: 10px; line-height: 14px; }
+  .game .headerStats .coinIncome .coinIcon { width: 10px; }
+}
+@container (max-width: 359px) {
+  .game .gameTools, .game .headerStats, .game .toolbarPlayback { gap: 2px; }
+  .game .headerStats .stat { font-size: 11px; padding-inline: 2px; gap: 2px; }
+  .game .gameTools .ringWrap { width: 16px; height: 16px; }
+  .game .gameTools .toolIcon, .game .gameTools .toolbarPlayback .toolIcon { width: 32px; height: 32px; }
+}
+@container (min-width: 760px) and (max-width: 999px) {
+  .game .wideNavLabel { display: none; }
+  .game .wideNavButton { width: 44px; padding: 4px; font-size: 18px; }
+  .game[data-wide-layout] .farmerDock { --game-control-width: 48px; }
+}

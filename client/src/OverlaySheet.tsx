@@ -1,12 +1,13 @@
 import type { ReactNode } from "react";
 
-export function OverlaySheet({ title, onClose, closeLabel = "Close " + title, screen, docked, embedded, id, toolbar, headerActions, bodyKey, children }: {
+export function OverlaySheet({ title, onClose, closeLabel = "Close " + title, screen, docked, embedded, compact, id, toolbar, headerActions, bodyKey, children }: {
   title: string;
   onClose?(): void;
   closeLabel?: string;
   screen?: boolean;
   docked?: boolean;
   embedded?: boolean;
+  compact?: boolean;
   id?: string;
   toolbar?: ReactNode;
   headerActions?: ReactNode;
@@ -15,7 +16,7 @@ export function OverlaySheet({ title, onClose, closeLabel = "Close " + title, sc
 }) {
   const Surface = screen ? "main" : "div";
   return (
-    <Surface id={id} className={embedded ? "embeddedSheet" : docked ? "toolbarInspector" : "overlay open"} role={screen || embedded ? undefined : "dialog"}
+    <Surface id={id} className={embedded ? "embeddedSheet" : docked ? "toolbarInspector" : compact ? "overlay open compactOverlay" : "overlay open"} role={screen || embedded ? undefined : "dialog"}
       aria-modal={screen || docked || embedded ? undefined : true} aria-label={title}>
       <div className="sheet panelSheet">
         {(!embedded || toolbar) && <div className="sheetHeader">

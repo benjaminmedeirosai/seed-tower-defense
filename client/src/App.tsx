@@ -707,7 +707,7 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
     const measure = () => {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
-        setWideLayout(game.clientWidth >= 1000);
+        setWideLayout(game.clientWidth >= 760);
         const tile = board.querySelector<HTMLElement>(".tile");
         const width = tile?.getBoundingClientRect().width ?? 0;
         if (width > 0) game.style.setProperty("--grid-tile-width", `${width}px`);
@@ -2362,8 +2362,8 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
                   <button type="button" onClick={() => { setToolbarMenu(null); setToolbarInspector(null); setDisplaySettingsOpen(true); }}>⚙ Display settings</button>
                 </div>
               </div>
-              {wideLayout && <button type="button" className="wideNavButton" onClick={() => { setToolbarMenu(null); online ? online.returnToLobby() : openSetup(); }}>🎮 Main menu</button>}
-              <>
+              {wideLayout && <button type="button" className="wideNavButton" onClick={() => { setToolbarMenu(null); online ? online.returnToLobby() : openSetup(); }} aria-label="Main menu" title="Main menu">🎮<span className="wideNavLabel"> Main menu</span></button>}
+              <div className="headerStats" role="group" aria-label="Resources and elapsed time">
                   <button type="button" className="stat coinStat" title="Coin breakdown" aria-label={`Coins, ${Math.floor(P.coins)}. Estimated income ${fmtRate(totalIncome)} per 60 game seconds. Open coin breakdown`}
                     aria-haspopup="dialog" aria-expanded={toolbarInspector === "coins"} aria-controls={inspectorId}
                     onClick={(event) => toggleToolbarInspector("coins", event.currentTarget)}>
@@ -2381,7 +2381,7 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
                     aria-label={`Open Match Log · Elapsed time ${gameClock(gs.tick)}`}
                     aria-expanded={matchLogOpen} aria-controls={inspectorId}
                     onClick={(event) => toggleToolbarInspector("log", event.currentTarget)}>⏱ {gameClock(gs.tick)}</button>
-              </>
+              </div>
               {online && localPlayer && remotePlayer ? (
                 <div className="toolbarPlayback">
                   <button type="button" className="toolIcon" title="Settings" aria-label="Settings"
@@ -2431,9 +2431,9 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
                 </div>
               )}
               {wideLayout && <div className="wideToolbarLinks">
-                <button type="button" className="wideNavButton" onClick={() => { setToolbarMenu(null); setToolbarInspector(null); setDisplaySettingsOpen(true); }}>⚙ Display</button>
-                <button type="button" className="wideNavButton" onClick={() => { setToolbarMenu(null); setToolbarInspector(null); setDictOpen(true); }}>📖 Game Guide</button>
-                <button type="button" className="wideNavButton" onClick={() => { setToolbarMenu(null); openStrategies(); }}>🗺️ Strategies</button>
+                <button type="button" className="wideNavButton" onClick={() => { setToolbarMenu(null); setToolbarInspector(null); setDisplaySettingsOpen(true); }} aria-label="Display settings" title="Display settings">⚙<span className="wideNavLabel"> Display</span></button>
+                <button type="button" className="wideNavButton" onClick={() => { setToolbarMenu(null); setToolbarInspector(null); setDictOpen(true); }} aria-label="Game Guide" title="Game Guide">📖<span className="wideNavLabel"> Game Guide</span></button>
+                <button type="button" className="wideNavButton" onClick={() => { setToolbarMenu(null); openStrategies(); }} aria-label="Strategies" title="Strategies">🗺️<span className="wideNavLabel"> Strategies</span></button>
               </div>}
             </div>
             {!toolbarInspector && matchNotice}
@@ -2564,7 +2564,7 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
           launched={tutorialLaunched} onExit={exitTutorial} />
       )}
       {displaySettingsOpen && (
-        <OverlaySheet title="Display settings" onClose={() => {
+        <OverlaySheet compact title="Display settings" onClose={() => {
           setDisplaySettingsOpen(false);
           document.getElementById(toolbarId + "-menu-trigger")?.focus();
         }}>
