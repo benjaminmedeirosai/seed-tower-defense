@@ -2,13 +2,13 @@ import assert from "node:assert/strict";
 import { freshGame, gameTick, key, serializeGame, parseGame, callFarmerHome, setAutoBuyWater, enqueueSeedOrder, spawnAnimal, bucketCap } from "../client/src/game";
 import { tutorialGameAt } from "../client/src/tutorial-scenarios";
 for(const drops of [1,2,3]){
- let g=tutorialGameAt(33);g.sides.P.water=drops;const f=g.sides.P.farmers[0]!;
+ let g=tutorialGameAt(31);g.sides.P.water=drops;const f=g.sides.P.farmers[0]!;
  gameTick(g);assert.equal(f.state,"fill");assert.equal(f.bucketDrops,0);
  for(let second=1;second<=drops;second++){const r=f.r,c=f.c;gameTick(g);assert.equal(f.bucketDrops,second);assert.equal(f.r,r);assert.equal(f.c,c);assert.equal(f.state,second===drops?"idle":"fill");}
  if(drops===3){g=parseGame(serializeGame(g))!;assert.equal(g.sides.P.farmers[0]!.bucketDrops,3);}
 }
 {
- const g=tutorialGameAt(33);gameTick(g);gameTick(g);const saved=parseGame(serializeGame(g))!;const f=saved.sides.P.farmers[0]!;assert.equal(f.state,"fill");assert.equal(f.bucketDrops,1);gameTick(saved);assert.equal(f.bucketDrops,2);gameTick(saved);assert.equal(f.bucketDrops,3);assert.equal(f.state,"idle");gameTick(saved);assert.equal(f.state,"water");
+ const g=tutorialGameAt(31);gameTick(g);gameTick(g);const saved=parseGame(serializeGame(g))!;const f=saved.sides.P.farmers[0]!;assert.equal(f.state,"fill");assert.equal(f.bucketDrops,1);gameTick(saved);assert.equal(f.bucketDrops,2);gameTick(saved);assert.equal(f.bucketDrops,3);assert.equal(f.state,"idle");gameTick(saved);assert.equal(f.state,"water");
 }
 {
  const g=freshGame();g.tutorial=true;const side=g.sides.P;side.autoRepair=false;side.water=3;const f=side.farmers[0]!;callFarmerHome(g,"P",f.id);gameTick(g);assert.equal(f.state,"fill");for(let i=0;i<2;i++)gameTick(g);assert.equal(f.bucketDrops,2);gameTick(g);assert.equal(f.bucketDrops,2,"called-home full bucket stays full rather than endlessly refilling");

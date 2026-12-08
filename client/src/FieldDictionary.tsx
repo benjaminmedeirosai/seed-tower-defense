@@ -284,15 +284,12 @@ export function FieldDictionary({ side, onClose, ruleRequests, embedded }: {
               Use the skull button to stop watering a plant and let it die. Missing water drops become skulls. Toggle it again to resume watering.
             </Entry>
           </section>
-          <section className="fieldGroup" aria-label="Automation and rules">
-            <h3>Automation &amp; rules</h3>
-            <Entry icon="🔨" title="Auto-repair" stats={[side.autoRepair ? "On" : "Off"]}>
-              The looping hammer beside Queue keeps requesting barn repairs while health is missing. Each unit still costs a coin and takes farmer time. Queued work goes first unless a Barn Rule gives repairs priority below a health threshold.
-            </Entry>
+          <section className="fieldGroup" aria-label="Barn rules">
+            <h3>Barn rules</h3>
             <details className="fieldDetails">
               <summary>Active Barn Rules</summary>
               {side.rules.note.trim() && <p className="rulesNote">“{side.rules.note.trim()}”</p>}
-              <ul className="fieldSteps">{rulesSummary(side.rules, side.autoRepair).map((line) => <li key={line}>{line}</li>)}</ul>
+              <ul className="fieldSteps">{rulesSummary(side.rules).map((line) => <li key={line}>{line}</li>)}</ul>
             </details>
             {requests && <details className="fieldDetails">
               <summary>Rule requests</summary>

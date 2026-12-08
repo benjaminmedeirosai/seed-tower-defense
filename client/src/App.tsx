@@ -19,10 +19,10 @@ import {
 ANIMALS, ANIMAL_IDS, ATTACK_PERIOD, BARN_COINS_PER_TICK, COIN_TICKS, COLS, MATURE_AGE, MAX_UPGRADE_LEVEL,
 PLANTS, PLANT_IDS, REPAIR_HP_PER_UNIT, REPAIR_TICKS_PER_UNIT, ROWS, TICK_MS, UPGRADE_TICKS_PER_LEVEL,
 barnDoor, barnFrontTiles, bucketCap, buyWaterDrop, callFarmerHome, canSwapFarmerWork, farmerTaskId, farmerTaskIsActive, farmerTicksPerTile, farmerUpgradePayment, farmerWorkEntries, seedWorkId,
-consumptionPer60Ticks, coordLabel, describeOrder, dist, enqueueAnimalOrder, enqueueSeedOrder, enqueueUpgradeOrder, fmtRate,
+coordLabel, describeOrder, dist, enqueueAnimalOrder, enqueueSeedOrder, enqueueUpgradeOrder, fmtRate,
 applyFreePlay, freshGame, gameTick, gateHpAt, GATE_MAX_HP, gateLayout, gateStandingAt, injectPlantTask, isBarnTile, key, logEvent, moveQueuedOrder, orderBlockReason, orderCost, other, parseGame, parseTileKeyStrict, plantAt, plantAttackDamage, plantCoinInterval, plantMatureHp, plantThornDamage, plantEmoji, queueFenceRepair, queueRepairUnit,
 plannedUpgradeLevel, plantRangeTiles, processOrderQueue, pumpRate, queuedSeedWaterDemand, removeQueuedOrder, runPlay, sanitizeRules, seedPrecedesFarmerTask, serializeGame,
-canonicalTerrain, setAutoRepair, stageOf, soilPowerApprox, terrainAt, terrainGrowthAt, TERRAIN_NAME, upgCost, upgDef, upgGainText, upgValueAt, upgValueText, WATER_BUY_PRICE, waterDropFits,
+canonicalTerrain, stageOf, soilPowerApprox, terrainAt, terrainGrowthAt, TERRAIN_NAME, upgCost, upgDef, upgGainText, upgValueAt, upgValueText, WATER_BUY_PRICE, waterDropFits, waterSummary,
 applyWorld, WORLDS_BY_ID,
 type Animal, type AnimalId, type Farmer, type GameState, type PlantId, type SeedJob,
 type Side, type SideId,
@@ -567,7 +567,7 @@ function BarnArt({ health, max }: { health: number; max: number }) {
 
 interface IconBtnProps {
   icon: string;
-  stats?: { hp: number; effect: ReactNode; speed?: string };
+  stats?: { hp: number; effect: ReactNode; timing?: string };
   badge?: string;
   price?: number;
   active?: boolean;
@@ -596,7 +596,7 @@ function IconBtn(props: IconBtnProps) {
       {props.stats ? <span className="choiceIcon" aria-hidden="true">{props.icon}</span> : props.icon}
       {props.stats && <>
         <span className="choiceStats" aria-hidden="true"><span>♥{props.stats.hp}</span><span className="choiceEffect">{props.stats.effect}</span></span>
-        {props.stats.speed && <span className="choiceSpeed" aria-hidden="true">{props.stats.speed}</span>}
+        {props.stats.timing && <span className="choiceTiming" aria-hidden="true">{props.stats.timing}</span>}
       </>}
       {props.price !== undefined && <span className="priceTag"><Coin /> {props.price}</span>}
       {props.badge && <small>{props.badge}</small>}
@@ -1371,17 +1371,10 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
     if (!g) return;
     if (online) return online.act({ kind: "water" });
     if (buyWaterDrop(g, ownSide, true, notify)) {
-      if (g.tutorialScenario && tutorialStepRef.current === 29) g.tutorialScenario.waterBought = true;
-      if (g.tutorialScenario && tutorialStepRef.current === 32) g.tutorialScenario.dropsBought = (g.tutorialScenario.dropsBought ?? 0) + 1;
+      if (g.tutorialScenario && tutorialStepRef.current === 27) g.tutorialScenario.waterBought = true;
+      if (g.tutorialScenario && tutorialStepRef.current === 30) g.tutorialScenario.dropsBought = (g.tutorialScenario.dropsBought ?? 0) + 1;
       toast("💧 +1 drop");
     }
-    after();
-  };
-  const doSetAutoRepair = (on: boolean) => {
-    const g = gsRef.current;
-    if (!g) return;
-    if (online) return online.act({ kind: "set-auto-repair", on });
-    setAutoRepair(g, ownSide, on);
     after();
   };
   const doQueueUpgrade = (id: string) => {
@@ -2226,14 +2219,22 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
   const seedPickerBusy = sel.type === "tile" && (pending.has(key(sel.r, sel.c)) || P.orderQueue.some(order => order.kind === "seed" && order.r === sel.r && order.c === sel.c));
   const ownPlantSelected = (sel.type === "plant" || sel.type === "tile") && P.plants[key(sel.r, sel.c)];
 
-  const consumption = consumptionPer60Ticks(P);
+  const waterOverview = waterSummary(P);
+  const consumption = waterOverview.demand;
+  const waterHistory = P.waterStats;
+  const waterSeconds = waterHistory?.waterTicks.reduce((sum, seconds) => sum + seconds, 0) ?? 0;
   const prodPer60 = pumpRate(P) * 60;
   const seedDemand = toolbarInspector === "water" ? queuedSeedWaterDemand(P) : null;
   const projectedFlow = prodPer60 - consumption - (seedDemand?.perMinute ?? 0);
   const coinflowers = Object.values(P.plants).filter((plant) => plant.species === "coin" && stageOf(plant) === "mature");
-  const flowerIncome = toolbarInspector === "coins" ? 60 * coinflowers.reduce((rate, plant) =>
-    rate + 1 / plantCoinInterval(plant, terrainAt(gs, plant.r, plant.c)), 0) : 0;
+  const flowerIncome = 60 * coinflowers.reduce((rate, plant) =>
+    rate + 1 / plantCoinInterval(plant, terrainAt(gs, plant.r, plant.c)), 0);
   const barnIncome = BARN_COINS_PER_TICK * 60;
+  const totalIncome = barnIncome + flowerIncome;
+  const flowerHistory = P.coinflowerStats;
+  const flowerSeconds = flowerHistory?.waterTicks.reduce((sum, seconds) => sum + seconds, 0) ?? 0;
+  const historyElapsed = gs.tick - (flowerHistory?.since ?? gs.tick);
+  const flowerAverage = historyElapsed > 0 ? (flowerHistory?.earned ?? 0) * 60 / historyElapsed : 0;
   const spending = P.coinSpending;
   const spendingRows = [
     ["Seeds", spending?.seeds ?? 0],
@@ -2343,16 +2344,18 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
                 </div>
               </div>
               <>
-                  <button type="button" className="stat" title="Coin breakdown" aria-label={`Coins, ${Math.floor(P.coins)}. Open coin breakdown`}
+                  <button type="button" className="stat coinStat" title="Coin breakdown" aria-label={`Coins, ${Math.floor(P.coins)}. Estimated income ${fmtRate(totalIncome)} per 60 game seconds. Open coin breakdown`}
                     aria-haspopup="dialog" aria-expanded={toolbarInspector === "coins"} aria-controls={inspectorId}
                     onClick={(event) => toggleToolbarInspector("coins", event.currentTarget)}>
                     <ProgressRing frac={P.coinFrac} tone="coin"><Coin /></ProgressRing> {Math.floor(P.coins)}
+                    <small className="coinIncome" aria-hidden="true">≈{fmtRate(totalIncome)}/60s</small>
                   </button>
-                  <button type="button" className="stat" title="Water tank" aria-label={`Water tank ${Math.floor(P.water)} of ${P.tankCap}`}
+                  <button type="button" className="stat waterStat" title="Water tank" aria-label={`Water tank ${Math.floor(P.water)} of ${P.tankCap}. Estimated net flow ${fmtRate(waterOverview.net)} drops per 60 game seconds`}
                     aria-haspopup="dialog" aria-expanded={toolbarInspector === "water"} aria-controls={inspectorId}
                     onClick={(event) => toggleToolbarInspector("water", event.currentTarget)}>
                     <ProgressRing frac={P.water >= P.tankCap ? 1 : P.water - Math.floor(P.water)} tone="water">💧</ProgressRing>
                     {Math.floor(P.water)}/{P.tankCap}
+                    <small className="waterNet" data-negative={waterOverview.net < 0 || undefined} aria-hidden="true">≈{waterOverview.net >= 0 ? "+" : ""}{fmtRate(waterOverview.net)}/60s</small>
                   </button>
                   <button type="button" className="stat" title="Elapsed game time · Match log" aria-haspopup="dialog"
                     aria-label={`Open Match Log · Elapsed time ${gameClock(gs.tick)}`}
@@ -2434,7 +2437,7 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
                     const animal = ANIMALS[species];
                     const description = `${animal.name} · ${animal.cost} coins · ${animal.hp} HP · ${animal.plantDmg} damage per hit · ${animal.moveEvery} seconds per tile. ${animal.desc}`;
                     return <IconBtn key={species} icon={animal.icon} price={animal.cost} className="entityChoice animalChoice"
-                      stats={{ hp: animal.hp, effect: `⚔️${animal.plantDmg}`, speed: `🐾${animal.moveEvery}s` }}
+                      stats={{ hp: animal.hp, effect: `⚔️${animal.plantDmg}`, timing: `🐾${animal.moveEvery}s` }}
                       title={description} ariaLabel={`Send ${description}`} onClick={() => doAnimal(species)} />;
                   })}
                 </div>
@@ -2451,9 +2454,9 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
                       : species === "bramble" ? plantThornDamage({ drops: 3 }) : plantAttackDamage({ species, drops: 3 }, soil);
                     const metric = species === "coin" ? `${fmtRate(output)} seconds per coin`
                       : species === "bramble" ? `${output} thorn damage per bite` : `${output} damage per hit`;
-                    const description = `${plant.name} seed, ${plant.cost} coins · ${TERRAIN_NAME[soil]} · mature with 3 drops: ${hp} HP, ${metric}`;
+                    const description = `${plant.name} seed, ${plant.cost} coins · ${TERRAIN_NAME[soil]} · mature with 3 drops: ${hp} HP, ${metric}; uses 1 drop every ${plant.drain} seconds when mature`;
                     return <IconBtn key={species} icon={plant.icon} price={plant.cost} className="entityChoice seedChoice"
-                      stats={{ hp, effect: species === "coin" ? <><Coin />{fmtRate(output)}s</> : `⚔️${output}` }}
+                      stats={{ hp, timing: `💧${plant.drain}s`, effect: species === "coin" ? <><Coin />{fmtRate(output)}s</> : `⚔️${output}` }}
                       disabled={seedPickerBusy} title={description} ariaLabel={`Order ${description}`}
                       onClick={() => doSeed(species)} />;
                   })}
@@ -2475,7 +2478,7 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
           )}
           {showFarmerDock && (
             <div className="farmerDock" role="group" aria-label="Farmer controls">
-              <div className="farmerDockLeft" role="group" aria-label="Queue and automation">
+              <div className="farmerDockLeft" role="group" aria-label="Queue">
                 <button type="button" className="dockMenuBtn" id={toolbarId + "-dock-queue"}
                   aria-label={`Queue, ${queueCount} items`} aria-expanded={sel.type === "queue" && !draw}
                   aria-controls={toolbarId + "-dock-panel"} disabled={!!draw}
@@ -2483,13 +2486,6 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
                   <span aria-hidden="true">📋</span><span className="farmActionLabel">Queue</span>
                   {queueCount > 0 && <span className="controlBadge" aria-hidden="true">{queueCount}</span>}
                 </button>
-                <div className="farmerDockAuto" role="group" aria-label="Automation">
-                  <button type="button" className="farmerAutoToggle" title={`Auto-repair: ${P.autoRepair ? "On" : "Off"}`}
-                    aria-label="Auto-repair" aria-pressed={P.autoRepair} onClick={() => doSetAutoRepair(!P.autoRepair)}>
-                    <span aria-hidden="true">🔨<small>↻</small></span>
-                  </button>
-
-                </div>
               </div>
               <span className="farmerDockGap" aria-hidden="true" />
                 <button type="button" className="farmerDockStatus" id={toolbarId + "-dock-upgrades"}
@@ -2580,8 +2576,17 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
           <dl className="economyRows">
             <dt>Barn</dt><dd>{barnIncome.toFixed(1)}</dd>
             <dt>Coinflowers ({coinflowers.length} mature)</dt><dd>{flowerIncome.toFixed(1)}</dd>
-            <dt>Estimated total</dt><dd>{(barnIncome + flowerIncome).toFixed(1)}</dd>
+            <dt>Estimated total</dt><dd>{totalIncome.toFixed(1)}</dd>
           </dl>
+          <h3>{flowerHistory?.since ? `Coinflower performance since ${gameClock(flowerHistory.since)}` : "Coinflower performance"}</h3>
+          <dl className="economyRows">
+            <dt>Coins earned</dt><dd>{flowerHistory?.earned ?? 0}</dd>
+            <dt>Average per 60s</dt><dd>{flowerAverage.toFixed(1)}</dd>
+          </dl>
+          <div className="flowerWaterHistory" aria-label="Coinflower time at each water level">
+            {[3, 2, 1].map(drops => <span key={drops}>{drops}💧 <b>{flowerSeconds > 0 ? `${Math.round((flowerHistory?.waterTicks[drops - 1] ?? 0) / flowerSeconds * 100)}%` : "—"}</b></span>)}
+          </div>
+          <p className="waterHint">Water levels are shares of mature Coinflower time, across all plants, including ones lost. Average income covers elapsed game time{flowerHistory?.since ? ` since ${gameClock(flowerHistory.since)}` : ""}.</p>
           <h3>{spending?.since ? `Spending recorded since ${gameClock(spending.since)}` : "Spending this match"}</h3>
           <dl className="economyRows">
             {spendingRows.map(([label, amount]) => (
@@ -2605,10 +2610,13 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
               <span className="tankbar"><i style={{ width: Math.min(100, (P.water / P.tankCap) * 100) + "%" }} /></span>
             </span>
           </div>
+          <div className="waterPressure" role="status">
+            <strong>{waterOverview.label}</strong><p>{waterOverview.detail}</p>
+          </div>
           <h3>Drops per 60 game seconds</h3>
           <dl className="economyRows">
             <dt>Barn produces</dt><dd>{prodPer60.toFixed(1)}</dd>
-            <dt>Plants consume ({Object.keys(P.plants).length})</dt><dd>{consumption.toFixed(1)}</dd>
+            <dt>Plants consume ({waterOverview.plants})</dt><dd>{consumption.toFixed(1)}</dd>
             <dt>Net flow</dt><dd>{prodPer60 - consumption >= 0 ? "+" : ""}{(prodPer60 - consumption).toFixed(1)}</dd>
             {seedDemand && <>
               <dt>Queued seeds add ({seedDemand.count})</dt><dd>{seedDemand.perMinute.toFixed(1)}</dd>
@@ -2616,6 +2624,18 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
             </>}
           </dl>
           <p className="waterHint">Buy individual drops in the bottom toolbar. The pump refills the tank for free; loading a bucket takes 1 second per drop.</p>
+          <h3>{waterHistory?.since ? `Water history since ${gameClock(waterHistory.since)}` : "Water history"}</h3>
+          <dl className="economyRows">
+            <dt>Drops bought</dt><dd>{waterHistory?.bought ?? 0}</dd>
+            <dt>Pump overflow (drops)</dt><dd>{(waterHistory?.wasted ?? 0).toFixed(1)}</dd>
+            <dt>Drops delivered</dt><dd>{waterHistory?.delivered ?? 0}</dd>
+            <dt>Plants lost to thirst</dt><dd>{waterHistory?.thirstDeaths ?? 0}</dd>
+            <dt>Farmer waiting for tank</dt><dd>{gameClock(waterHistory?.waitingTicks ?? 0)}</dd>
+          </dl>
+          <div className="flowerWaterHistory" aria-label="Plant time at each water level">
+            {[3, 2, 1].map(drops => <span key={drops}>{drops}💧 <b>{waterSeconds > 0 ? `${Math.round((waterHistory?.waterTicks[drops - 1] ?? 0) / waterSeconds * 100)}%` : "—"}</b></span>)}
+          </div>
+          <p className="waterHint">Water-level shares combine all plant time. Plants with watering disabled are excluded from demand, shares, and thirst losses. Pump overflow is free water lost while the tank has no room.</p>
           <h3>Farmer &amp; bucket</h3>
           <div className="statRows">
             {P.farmers.map((f) => (

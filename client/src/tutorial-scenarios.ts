@@ -33,7 +33,6 @@ export function prepareTutorialScenario(game: GameState, step: number) {
     game.paused = false;
     game.speed = 1;
     side.coins = Math.max(side.coins, 80);
-    side.autoRepair = false;
     side.autoBuyWater = false;
     side.barnHP = side.barnMax;
     side.animals = [];
@@ -47,7 +46,7 @@ export function prepareTutorialScenario(game: GameState, step: number) {
       path: [], pathFull: [], face: { dr: 1, dc: 0 }, attackMode: "enroute", barnTold: false }];
     game.tutorialScenario = { pigId, damagedHP: side.barnHP, repairOrdered: false, waterBought: false, waterKey: key(7, 1) };
   }
-  if (step === 28) {
+  if (step === 26) {
     game.paused = false;
     game.speed = 1;
     game.sides.E.animals = [];
@@ -62,14 +61,14 @@ export function prepareTutorialScenario(game: GameState, step: number) {
     side.plants = { [key(7, 1)]: practicePlant(7, 1, 1), [key(7, 6)]: practicePlant(7, 6, 1) };
     game.tutorialScenario = { damagedHP: side.barnHP, repairOrdered: false, waterBought: false, waterKey: key(7, 1) };
   }
-  if (step === 31) {
+  if (step === 29) {
     // Replaying this lesson starts from the base bucket, including via Previous.
     side.upg.bucket = 0;
     for (const farmer of side.farmers) farmer.bucketDrops = Math.min(farmer.bucketDrops, 2);
     side.coins = Math.max(side.coins, upgCost(upgDef("bucket"), side.upg.bucket));
     if (game.tutorialScenario) game.tutorialScenario.bucketLevel = side.upg.bucket;
   }
-  if (step === 32) {
+  if (step === 30) {
     // Pause on this lesson while the player buys all three drops, so the
     // farmer cannot depart early and accidentally repeat the one-drop trip.
     homeFarmer(game);
@@ -81,7 +80,7 @@ export function prepareTutorialScenario(game: GameState, step: number) {
     side.plants = { [key(7, 1)]: practicePlant(7, 1, 1), [key(7, 6)]: practicePlant(7, 6, 1) };
     if (game.tutorialScenario) game.tutorialScenario.dropsBought = 0;
   }
-  if (step === 35) {
+  if (step === 33) {
     homeFarmer(game);
     side.coins = Math.max(side.coins, upgCost(upgDef("pump"), side.upg.pump));
     if (game.tutorialScenario) game.tutorialScenario.pumpLevel = side.upg.pump;
@@ -102,16 +101,14 @@ export function tutorialScenarioProgress(game: GameState, step: number): number 
   }
   if (step === 24 && scenario.repairOrdered) return 25;
   if (step === 25 && side.barnHP >= scenario.damagedHP + 10) return 26;
-  if (step === 26 && side.autoRepair) return 27;
-  if (step === 27 && side.barnHP >= side.barnMax) return 28;
-  if (step === 29 && scenario.waterBought) return 30;
-  if (step === 30 && Object.values(side.plants).some(plant => plant.drops >= 2)) return 31;
-  if (step === 31 && side.upg.bucket > (scenario.bucketLevel ?? 0)) return 32;
-  if (step === 32 && (scenario.dropsBought ?? 0) >= 3 && side.water >= 3) return 33;
-  if (step === 33 && Object.values(side.plants).every(plant => plant.drops >= 2)
-    && Object.values(side.plants).some(plant => plant.drops === 3)) return 34;
+  if (step === 27 && scenario.waterBought) return 28;
+  if (step === 28 && Object.values(side.plants).some(plant => plant.drops >= 2)) return 29;
+  if (step === 29 && side.upg.bucket > (scenario.bucketLevel ?? 0)) return 30;
+  if (step === 30 && (scenario.dropsBought ?? 0) >= 3 && side.water >= 3) return 31;
+  if (step === 31 && Object.values(side.plants).every(plant => plant.drops >= 2)
+    && Object.values(side.plants).some(plant => plant.drops === 3)) return 32;
   const pumpLevel = scenario.pumpLevel ?? 0;
-  if (step === 35 && side.upg.pump > pumpLevel) return 36;
+  if (step === 33 && side.upg.pump > pumpLevel) return 34;
   return null;
 }
 
@@ -140,34 +137,32 @@ export function tutorialGameAt(step: number): GameState {
       queueRepairUnit(game, "P", game.sides.P.farmers[0]!.id);
       game.tutorialScenario!.repairOrdered = true;
     }
-    if (step >= 26) game.sides.P.barnHP += 10;
-    if (step === 27) game.sides.P.autoRepair = true;
-    if (step >= 28) prepareTutorialScenario(game, 28);
-    if (step === 30) {
+    if (step >= 26) prepareTutorialScenario(game, 26);
+    if (step === 28) {
       buyWaterDrop(game, "P", true);
       game.tutorialScenario!.waterBought = true;
     }
-    if (step === 31) {
+    if (step === 29) {
       Object.values(game.sides.P.plants)[0]!.drops = 2;
       game.sides.P.farmers[0]!.state = "home";
-      prepareTutorialScenario(game, 31);
+      prepareTutorialScenario(game, 29);
     }
-    if (step >= 32) {
+    if (step >= 30) {
       // Chapter jumps replay the earlier purchase; normal progression requires the player's click.
       buyUpgrade(game, "P", "bucket", true);
-      prepareTutorialScenario(game, 32);
+      prepareTutorialScenario(game, 30);
     }
-    if (step === 33) {
+    if (step === 31) {
       for (let i = 0; i < 3; i++) buyWaterDrop(game, "P", true);
       game.tutorialScenario!.dropsBought = 3;
     }
-    if (step >= 34) {
+    if (step >= 32) {
       const plants = Object.values(game.sides.P.plants);
       plants[0]!.drops = 3; plants[1]!.drops = 2;
       game.sides.P.water = 0;
     }
-    if (step >= 35) prepareTutorialScenario(game, 35);
-    if (step >= 36) buyUpgrade(game, "P", "pump", true);
+    if (step >= 33) prepareTutorialScenario(game, 33);
+    if (step >= 34) buyUpgrade(game, "P", "pump", true);
   }
   return game;
 }

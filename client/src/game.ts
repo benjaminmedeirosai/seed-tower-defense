@@ -414,7 +414,7 @@ export function policyDef(id: string): PolicyDef {
                     the closest enemy animal (a wilting plant is the one
                     exception), and hurries home when an enemy comes
                     within 2 tiles of the barn
-   - autoRepairPct: when auto-repair is on, this % of barn health gives
+   - autoRepairPct: for the solo opponent only, this % of barn health gives
                     repairs priority over seed deliveries. At 0,
                     repairs wait for the farmer's queued work to finish
    - autoQueue:     LEGACY — the retired Chicken Spam standing order
@@ -536,14 +536,11 @@ export function sanitizeRules(r: unknown): BarnRules {
 
 /** The posted Barn Rules, generated from the settings data — one plain
  *  sentence per rule, always in sync with what the engine will do. */
-export function rulesSummary(rules: BarnRules, autoRepair: boolean): string[] {
+export function rulesSummary(rules: BarnRules): string[] {
   const watering = policyDef(rules.watering);
-  const repair = rules.autoRepairPct > 0
-    ? `🔨 Repairs after queued work, or before seed deliveries below ${rules.autoRepairPct}% barn HP.`
-    : "🔨 Repairs the barn when queued work is done.";
   return [
     `💧 ${watering.name} · ${watering.blurb}.`,
-    autoRepair ? repair : "🔨 Automatic repairs are off.",
+    "🔨 Barn repairs happen only when you queue them.",
     rules.partialBucket ? "🪣 Partial buckets allowed." : "🪣 Waits for a full bucket.",
     rules.stayHome ? "🏠 Stays at the barn." : "🏠 Leaves the barn for field work.",
     rules.bell === "drop" ? "🔔 Drops the current job when the barn is threatened." : "🔔 Finishes the current job before answering a threat.",
@@ -905,7 +902,7 @@ export type FarmerState = "idle" | "seed" | "water" | "home" | "defend" | "repai
  *  - "repair": one repair unit at the barn — REPAIR_HP_PER_UNIT HP for
  *              1 coin, charged when work begins.
  *  - "upgrade": a paid level, installed at the barn over ten ticks.
- *  The farmer queues automatic repairs here too, one unit at a time. */
+ *  The solo opponent queues its own repairs here, one unit at a time. */
 export type FarmerTask = { queueId?: string } & (
   | { kind: "plant"; key: string; workOrder?: number }
   | { kind: "fence-repair"; key: string; workOrder?: number }
@@ -996,10 +993,36 @@ function refundPurchase(gs: GameState, side: Side, amount: number) {
   (side.coinSpending ??= freshCoinSpending(gs.tick)).refunds += amount;
 }
 
+export interface WaterStats {
+  since: number;
+  bought: number;
+  wasted: number;
+  delivered: number;
+  thirstDeaths: number;
+  waitingTicks: number;
+  deliveryStreak: number;
+  waterTicks: [number, number, number];
+}
+function freshWaterStats(since: number): WaterStats {
+  return { since, bought: 0, wasted: 0, delivered: 0, thirstDeaths: 0, waitingTicks: 0, deliveryStreak: 0, waterTicks: [0, 0, 0] };
+}
+
+export interface CoinflowerStats {
+  since: number;
+  earned: number;
+  /** Mature production seconds at one, two and three drops, summed across plants. */
+  waterTicks: [number, number, number];
+}
+function freshCoinflowerStats(since: number): CoinflowerStats {
+  return { since, earned: 0, waterTicks: [0, 0, 0] };
+}
+
 export interface Side {
   coins: number;
   coinFrac: number;
   coinSpending?: CoinSpending;
+  coinflowerStats?: CoinflowerStats;
+  waterStats?: WaterStats;
   water: number;
   tankCap: number;
   /** BUY WATER auto-buy toggle (the player's switch, default OFF):
@@ -1009,8 +1032,6 @@ export interface Side {
    *  on his side — no AI path reads or sets it, so no loadout can
    *  buy water. parseGame defaults it OFF for older saves. */
   autoBuyWater: boolean;
-  /** Whether a player-controlled farmer starts automatic repairs. */
-  autoRepair: boolean;
   barnHP: number;
   barnMax: number;
   /** The side's Barn Rules — plain data the engine reads (see the
@@ -1496,6 +1517,7 @@ export function buyWaterDrop(
   }
   spendCoins(gs, side, "water", WATER_BUY_PRICE);
   side.water = Math.min(side.tankCap, side.water + 1);
+  (side.waterStats ??= freshWaterStats(gs.tick)).bought++;
   logEvent(gs, sideId, "water", "💧 Bought water: +1 drop for 🪙 " + WATER_BUY_PRICE);
   return true;
 }
@@ -1662,6 +1684,35 @@ export function consumptionPer60Ticks(side: Side): number {
   return total;
 }
 
+/** A current estimate and observable delivery pressure, not a capacity guarantee. */
+export function waterSummary(side: Side) {
+  const plants = Object.values(side.plants).filter(plant => !plant.wateringOff);
+  const demand = plants.reduce((sum, plant) => sum + 60 / plantDrain(plant)
+    * (plant.drops >= 3 && plant.hp < plant.maxHp ? 3 : 1), 0);
+  const net = pumpRate(side) * 60 - demand;
+  const urgent = plants.filter(plant => plant.drops <= 1).length;
+  const available = side.water >= 1 || side.farmers.some(farmer => farmer.bucketDrops > 0);
+  let label = "Watering is keeping up";
+  let detail = "No plants are at one drop. Keep an eye on the net flow as your garden grows.";
+  if (!plants.length) {
+    label = "No watering demand";
+    detail = "There are no plants with watering enabled.";
+  } else if (urgent && available && (side.waterStats?.deliveryStreak ?? 0) >= 10) {
+    label = "Delivery backlog";
+    detail = `${urgent} plants are at one drop while water is available. This has continued for ${side.waterStats!.deliveryStreak}s; travel or other farmer jobs are delaying delivery.`;
+  } else if (net < -1e-9) {
+    label = "Pump below demand";
+    detail = `Current plant use exceeds free production by ${fmtRate(-net)} drops per 60 game seconds.`;
+  } else if (urgent && !available) {
+    label = "Waiting for tank refill";
+    detail = `${urgent} plants are at one drop, with no full drop in the tank or a farmer's bucket.`;
+  } else if (urgent) {
+    label = "Urgent watering in progress";
+    detail = `${urgent} plants are at one drop and water is available. A short wait can be normal while the farmer travels.`;
+  }
+  return { plants: plants.length, demand, net, urgent, label, detail };
+}
+
 export function queuedSeedWaterDemand(side: Side): { count: number; perMinute: number } {
   const tiles = new Set<string>();
   const add = (seed: { r: number; c: number }) => {
@@ -1725,10 +1776,11 @@ function makeSide(): Side {
     coins: 45,
     coinFrac: 0,
     coinSpending: freshCoinSpending(0),
+    coinflowerStats: freshCoinflowerStats(0),
+    waterStats: freshWaterStats(0),
     water: 3,
     tankCap: tankCapacity(0),
     autoBuyWater: false,
-    autoRepair: true,
     barnHP: BARN_BASE_HP,
     barnMax: BARN_BASE_HP,
     rules: { ...DEFAULT_RULES },
@@ -1883,6 +1935,21 @@ export function parseGame(json: string): GameState | null {
     // barn-bound, attacks en route) and old farmers can defend.
     for (const sideId of ["P", "E"] as SideId[]) {
       data.sides[sideId].coinSpending ??= freshCoinSpending(data.tick);
+      const history = data.sides[sideId].coinflowerStats;
+      const count = (value: number) => Number.isFinite(value) && value >= 0 ? Math.floor(value) : 0;
+      data.sides[sideId].coinflowerStats = history && Number.isInteger(history.since)
+        && history.since >= 0 && history.since <= data.tick && Array.isArray(history.waterTicks) && history.waterTicks.length === 3
+        ? { since: history.since, earned: count(history.earned), waterTicks: history.waterTicks.map(count) as [number, number, number] }
+        : freshCoinflowerStats(data.tick);
+      const waterHistory = data.sides[sideId].waterStats;
+      const safeWater = freshWaterStats(data.tick);
+      if (waterHistory && Number.isInteger(waterHistory.since) && waterHistory.since >= 0 && waterHistory.since <= data.tick) {
+        safeWater.since = waterHistory.since;
+        for (const field of ["bought", "delivered", "thirstDeaths", "waitingTicks", "deliveryStreak"] as const) safeWater[field] = count(waterHistory[field]);
+        safeWater.wasted = Number.isFinite(waterHistory.wasted) ? Math.max(0, waterHistory.wasted) : 0;
+        if (Array.isArray(waterHistory.waterTicks) && waterHistory.waterTicks.length === 3) safeWater.waterTicks = waterHistory.waterTicks.map(count) as [number, number, number];
+      }
+      data.sides[sideId].waterStats = safeWater;
       const plants = data.sides[sideId].plants;
       for (const k of Object.keys(plants)) {
         const p = plants[k];
@@ -2014,8 +2081,8 @@ export function parseGame(json: string): GameState | null {
       }
       for (const plant of Object.values(side.plants)) plant.wateringOff = plant.wateringOff === true;
       side.autoBuyWater = false;
-      // Existing barns keep repairing when they run out of farm work.
-      if (typeof side.autoRepair !== "boolean") side.autoRepair = true;
+      // Retired player automation cannot reactivate when an old match resumes.
+      delete (side as Side & { autoRepair?: boolean }).autoRepair;
       // Saves from before Barn Rules: a side's old watering policy
       // carries over into the rules; everything else takes the defaults.
       const raw = data.sides[sideId] as unknown as Record<string, unknown>;
@@ -4051,10 +4118,6 @@ export function queueFenceRepair(gs: GameState, sideId: SideId, farmerId: number
   return true;
 }
 
-export function setAutoRepair(gs: GameState, sideId: SideId, on: boolean): void {
-  gs.sides[sideId].autoRepair = on;
-}
-
 function nextFarmerWorkOrder(side: Side): number {
   side.farmerWorkSequence = (side.farmerWorkSequence ?? 0) + 1;
   return side.farmerWorkSequence;
@@ -4439,7 +4502,7 @@ function farmerDepart(gs: GameState, f: Farmer): void {
   // done, so the queue never floods). During a leash breach he stays
   // ready instead — no fresh repair work.
   if (
-    (!playerControlled || side.autoRepair) &&
+    !playerControlled &&
     rules.autoRepairPct > 0 &&
     side.barnHP < side.barnMax &&
     side.barnHP < (side.barnMax * rules.autoRepairPct) / 100 &&
@@ -4554,12 +4617,6 @@ function farmerDepart(gs: GameState, f: Farmer): void {
         return;
       }
     }
-  }
-
-  if (playerControlled && side.autoRepair && !breach && f.tasks.length === 0 && side.barnHP < side.barnMax) {
-    f.tasks.push({ kind: "repair" });
-    startFarmerRepair(f);
-    return;
   }
 
   if (!stayHome) {
@@ -5060,6 +5117,7 @@ function farmerTick(gs: GameState, f: Farmer, notify: Notify): void {
         const give = Math.min(1, 3 - tp.drops, f.bucketDrops);
         tp.drops += give;
         f.bucketDrops -= give;
+        (side.waterStats ??= freshWaterStats(gs.tick)).delivered += give;
         if (tp.drops >= 3) {
           f.tasks.shift();
           if (f.route[f.routeIdx] === head.key) f.routeIdx++;
@@ -5094,6 +5152,7 @@ function farmerTick(gs: GameState, f: Farmer, notify: Notify): void {
       const give = Math.min(1, 3 - tp.drops, f.bucketDrops);
       tp.drops += give;
       f.bucketDrops -= give;
+      (side.waterStats ??= freshWaterStats(gs.tick)).delivered += give;
       if (tp.drops >= 3) f.routeIdx++;
       if (f.bucketDrops <= 0) f.state = "home";
       return;
@@ -5981,6 +6040,7 @@ function plantTick(gs: GameState, p: Plant): void {
     p.drainT = 0;
     p.drops--;
     if (p.drops <= 0) {
+      if (!p.wateringOff) (side.waterStats ??= freshWaterStats(gs.tick)).thirstDeaths++;
       damagePlant(gs, p, 9999, undefined, "thirst");
       return;
     }
@@ -6001,12 +6061,15 @@ function plantTick(gs: GameState, p: Plant): void {
   }
   if (stageOf(p) !== "mature") return;
   if (p.species === "coin") {
+    const history = side.coinflowerStats ??= freshCoinflowerStats(gs.tick);
+    history.waterTicks[Math.max(0, Math.min(2, p.drops - 1))]!++;
     p.coinT += COIN_TICKS / plantCoinInterval(p, mult);
     if (p.coinT >= COIN_TICKS - 1e-9) {
       const coins = Math.floor((p.coinT + 1e-9) / COIN_TICKS);
       p.coinT = Math.max(0, p.coinT - coins * COIN_TICKS);
       side.coinFrac += coins;
       p.coinsGen = (p.coinsGen ?? 0) + coins;
+      history.earned += coins;
     }
     return;
   }
@@ -7846,7 +7909,9 @@ export function runOpponentLoadout(gs: GameState): void {
 
 /* ============================== MAIN TICK ============================== */
 
-function sideEconomy(side: Side): void {
+function sideEconomy(side: Side, tick: number): void {
+  const history = side.waterStats ??= freshWaterStats(tick - 1);
+  history.wasted += Math.max(0, side.water + pumpRate(side) - side.tankCap);
   side.coinFrac += BARN_COINS_PER_TICK; // passive: 1 coin / 4 ticks
   side.water = Math.min(side.tankCap, side.water + pumpRate(side));
   const whole = Math.floor(side.coinFrac);
@@ -7908,8 +7973,8 @@ export function gameTick(gs: GameState, notify: Notify = silent): void {
       }
     }
   }
-  sideEconomy(gs.sides.P);
-  sideEconomy(gs.sides.E);
+  sideEconomy(gs.sides.P, gs.tick);
+  sideEconomy(gs.sides.E, gs.tick);
   // The player's order queue runs: a head order that just became
   // affordable executes this tick, in strict FIFO order. NOTHING
   // adds to the player's queue but the player — player-side
@@ -7925,6 +7990,14 @@ export function gameTick(gs: GameState, notify: Notify = silent): void {
   }
   for (const sideId of sides) {
     const s = gs.sides[sideId];
+    const history = s.waterStats!;
+    const activePlants = Object.values(s.plants).filter(plant => !plant.wateringOff);
+    for (const plant of activePlants) history.waterTicks[Math.max(0, Math.min(2, plant.drops - 1))]!++;
+    const urgent = activePlants.some(plant => plant.drops <= 1);
+    const available = s.water >= 1 || s.farmers.some(farmer => farmer.bucketDrops > 0);
+    history.deliveryStreak = urgent && available ? history.deliveryStreak + 1 : 0;
+    if (activePlants.some(plant => plant.drops < 3) && !available && !s.rules.stayHome
+      && s.farmers.some(farmer => isOwnBarn(sideId, farmer.r, farmer.c) && farmer.state === "idle")) history.waitingTicks++;
     const plants = Object.keys(s.plants).map((k) => s.plants[k]!);
     for (const p of plants) {
       if (s.plants[key(p.r, p.c)] === p) plantTick(gs, p);

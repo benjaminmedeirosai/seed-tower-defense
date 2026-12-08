@@ -26,11 +26,9 @@ export const TUTORIAL_STEPS = [
   ["The Queue button", "Open Queue at the bottom left. It shows purchases and farmer jobs, including planting, watering, repairs, and upgrades. You can reorder or cancel waiting work."],
   ["Barn and farmer upgrades", "Click the farmer readout beside Queue to open upgrades. Improve your water supply, bucket, movement speed, or pitchfork damage. Barn health is chosen before a match, not upgraded. Every upgrade costs 10 × (current level + 1) coins and takes effect immediately when paid."],
   ["Farmer actions", "These are manual actions: the bell calls your farmer home, the hammer queues one barn repair, and the water button buys one drop for your tank. Use them when you want to give a specific order."],
-  ["A pig at your barn", "Practice setup: your farmer is home, automatic repair is off, and a pig has arrived beside your barn. Watch its slams damage the barn. We’ll stop the attack so you can practice repairs safely."],
+  ["A pig at your barn", "Practice setup: your farmer is home and a pig has arrived beside your barn. Watch its slams damage the barn. We’ll stop the attack so you can practice repairs safely."],
   ["Queue a manual repair", "The pig is gone, but your barn is damaged. Click the bottom hammer once to queue one repair: 10 HP for 1 coin, taking 10 game seconds. Manual repair lets you choose exactly how many units to order."],
   ["Watch the repair", "Your farmer is repairing the barn. One click orders one repair unit; it does not repair everything automatically. Watch the barn’s HP rise. In a normal match, click again to queue more units, or manage them in Queue."],
-  ["Turn on auto-repair", "Some damage remains. Turn on the looping hammer immediately to the right of Queue. Auto-repair keeps your farmer repairing while the barn needs it and he can do the work. Each repair still costs coins; turn it off when you want manual control."],
-  ["Automatic repairs", "Watch your farmer keep repairing without more clicks. Manual repair orders a specific number of units; auto-repair is an ongoing setting. We’ll continue once the barn is fully repaired."],
   ["An empty water tank", "New practice setup: your plants have only one drop, your tank is empty, and your farmer is at the barn with an empty bucket. The pump produces water for free, but he has to wait until there is a drop to carry."],
   ["Buy a drop now", "Click the bottom water-drop button to buy one drop for 5 coins. This gets water into the tank immediately. Pump water is free; buying water spends coins to avoid the wait. The setup is paused while you choose."],
   ["Water reaches the garden", "Watch your farmer load one drop at the barn (1 second), then carry it to a thirsty plant. Buying water fills the tank; your farmer still has to deliver it. We’ll continue when a plant receives a drop."],
@@ -43,7 +41,7 @@ export const TUTORIAL_STEPS = [
   ["You know the basics", "Keep practicing here, replay the tutorial from the main menu, or return to choose a campaign stage or Free Play opponent. The Game menu also holds the full Game Guide and Strategy library."],
 ] as const;
 
-export const tutorialPauses = (step: number) => [1, 2, 6, 8, 10, 12, 24, 26, 28, 29, 31, 32, 34, 35, 36].includes(step);
+export const tutorialPauses = (step: number) => [1, 2, 6, 8, 10, 12, 24, 26, 27, 29, 30, 32, 33, 34].includes(step);
 
 export function Tutorial({ game, step, setStep, selection, drawing, seedOrdered, launched, onExit, onJump }: {
   game: GameState; step: number; setStep(step: number): void; selection: string; drawing: boolean;
@@ -85,7 +83,7 @@ export function Tutorial({ game, step, setStep, selection, drawing, seedOrdered,
   }, [game, step, selection, drawing, seedOrdered, launched, setStep]);
   useEffect(() => { heading.current?.focus({ preventScroll: true }); }, [step]);
   const [title, body] = TUTORIAL_STEPS[step]!;
-  const waiting = [0, 3, 4, 5, 7, 9, 11, 13, 14, 15, 23, 24, 25, 26, 27, 29, 30, 31, 32, 33, 35].includes(step);
+  const waiting = [0, 3, 4, 5, 7, 9, 11, 13, 14, 15, 23, 24, 25, 27, 28, 29, 30, 31, 33].includes(step);
   const collapseButton = <button type="button" className="tutorialCollapse" ref={collapseRef}
     aria-label={plantReference ? (plantCompact ? "Expand plant reference" : "Collapse plant reference") : (collapsed ? "Expand tutorial" : "Collapse tutorial")}
     aria-expanded={plantReference ? overhanging : !collapsed} aria-controls={bodyId}
@@ -105,11 +103,11 @@ export function Tutorial({ game, step, setStep, selection, drawing, seedOrdered,
       </div>
       <div className="tutorialBody" id={bodyId} hidden={collapsed && !plantReference}>
         <p aria-live="polite">{body}</p>
-        {step === 32 && <p role="status">Purchased: {game.tutorialScenario?.dropsBought ?? 0} / 3 drops · Tank: {Math.floor(game.sides.P.water)} · Bucket: 0 / 3</p>}
+        {step === 30 && <p role="status">Purchased: {game.tutorialScenario?.dropsBought ?? 0} / 3 drops · Tank: {Math.floor(game.sides.P.water)} · Bucket: 0 / 3</p>}
         {step === 2 && <div className="tutorialPlantList">{PLANT_IDS.map(id => <PlantReference key={id} species={id} />)}</div>}
       </div>
       {(!collapsed || plantReference) && <div className="tutorialActions">
-        {!waiting && step > 1 && step !== 16 && <button type="button" onClick={() => setStep(({ 6: 2, 8: 6, 10: 8, 12: 10, 28: 22, 31: 28, 34: 31, 36: 34 } as Record<number, number>)[step] ?? step - 1)}>Previous</button>}
+        {!waiting && step > 1 && step !== 16 && <button type="button" onClick={() => setStep(({ 6: 2, 8: 6, 10: 8, 12: 10, 26: 22, 29: 26, 32: 29, 34: 32 } as Record<number, number>)[step] ?? step - 1)}>Previous</button>}
         {collapseButton}
         {!waiting && <button type="button" className="tutorialNext" onClick={() => step === TUTORIAL_STEPS.length - 1 ? onExit() : setStep(step + 1)}>{step === 16 ? "Ready to learn more" : step === TUTORIAL_STEPS.length - 1 ? "Finish tutorial" : "Next"}</button>}
       </div>}

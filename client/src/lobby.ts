@@ -8,7 +8,7 @@ import { applyMatchAction, freshVersus, isObject, playerView, type MatchAction }
 import { DEFAULT_MATCH_SETTINGS, BARN_HEALTH_OPTIONS, MATCH_SPEEDS, TIMEOUT_COUNTS, type DeviceStats, type MatchSettings } from "./match-settings";
 
 // Match settings and snapshots must share the same protocol on both clients.
-const CHANNEL = "seed-tower-defense-v12";
+const CHANNEL = "seed-tower-defense-v13";
 const SIDES = ["P", "E"] as const;
 const HEARTBEAT_MS = 3000;
 const CONNECTION_LOST_MS = 15_000;

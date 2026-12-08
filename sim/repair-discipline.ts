@@ -96,7 +96,7 @@ function setup(): GameState {
     "barn HP " + gs.sides.E.barnHP + "/200 after the save");
 }
 
-/* ---------- C. the player-controlled farmer repairs after queued work ---------- */
+/* ---------- C. the player-controlled farmer waits for manual repair orders ---------- */
 {
   const gs = freshGame();
   gs.sides.E.coins = 0;
@@ -108,8 +108,8 @@ function setup(): GameState {
     const f = gs.sides.P.farmers[0]!;
     if (f.state === "repair" || f.tasks.some((x) => x.kind === "repair")) repaired = true;
   }
-  check("C: the player's barn is repaired after queued work with default rules",
-    repaired && gs.sides.P.barnHP > 120,
+  check("C: the player's barn stays damaged until manual repair orders",
+    !repaired && gs.sides.P.barnHP === 120,
     "player barn HP " + gs.sides.P.barnHP + "/200, repair observed: " + repaired);
 }
 

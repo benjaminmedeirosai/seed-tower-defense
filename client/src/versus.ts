@@ -3,7 +3,7 @@ import {
   barnFrontTiles, buyWaterDrop, callFarmerHome, cancelFarmerWork, clearFarmerWork, clearOrderQueue,
   enqueueAnimalOrder, enqueueSeedOrder, enqueueUpgradeOrder, freshGame, injectPlantTask,
   isBarnTile, key, moveFarmerWork, moveQueuedOrder, other, parseTileKeyStrict, processOrderQueue,
-  queueFenceRepair, queueRepairUnit, removeQueuedOrder, runPlay, setAutoRepair, setPlantWatering, setStartingBarnHealth, stageOf,
+  queueFenceRepair, queueRepairUnit, removeQueuedOrder, runPlay, setPlantWatering, setStartingBarnHealth, stageOf,
   type AnimalId, type GameState, type PlantId, type SideId,
 } from "./game";
 import { PLAYS_BY_ID } from "./library";
@@ -19,7 +19,6 @@ export type MatchAction =
   | { kind: "repair" | "call-home"; farmerId: number }
   | { kind: "water-plant" | "repair-fence"; farmerId: number; r: number; c: number }
   | { kind: "set-plant-watering"; r: number; c: number; enabled: boolean }
-  | { kind: "set-auto-repair"; on: boolean }
   | { kind: "clear-orders" | "clear-farmer-work" | "clear-queue" | "water" };
 
 export function freshVersus(barnHealth = 200): GameState {
@@ -128,10 +127,6 @@ export function applyMatchAction(game: GameState, sideId: SideId, action: unknow
         return setPlantWatering(game, sideId, action.r, action.c, action.enabled) ? action.enabled ? "Watering enabled." : "Watering stopped." : "Select one of your plants.";
       }
       break;
-    case "set-auto-repair":
-      if (typeof action.on !== "boolean") break;
-      setAutoRepair(game, sideId, action.on);
-      return "";
     case "repair":
     case "call-home":
     case "repair-fence":
@@ -170,6 +165,8 @@ export function playerView(game: GameState, viewer: SideId): GameState {
         coins: 0,
         coinFrac: 0,
         coinSpending: undefined,
+        coinflowerStats: undefined,
+        waterStats: undefined,
         rules: { ...DEFAULT_RULES, watering: enemy.rules.watering },
         orderQueue: [],
         seedQueue: [],
