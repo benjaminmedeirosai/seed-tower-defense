@@ -185,3 +185,19 @@ html, body, #root, .game { min-height: 100dvh; }
 .game .displayFrameSettings { margin-bottom: 16px; }
 .game .displayFrameToggle { display: flex; align-items: center; gap: 8px; min-height: 44px; font-weight: 800; }
 .game .displayFrameToggle input { accent-color: var(--g-accent2); }
+
+/* Use actual game width, so the mobile frame retains its compact controls. */
+.game[data-wide-layout] .compactGameMenu { display: none; }
+.game[data-wide-layout] .gameTools { flex-wrap: nowrap; gap: 8px; }
+.game[data-wide-layout] .gameTools .stat { flex: 0 0 auto; min-width: 108px; padding: 6px 12px; }
+.game[data-wide-layout] .gameTools .coinStat,
+.game[data-wide-layout] .gameTools .waterStat { min-width: 136px; }
+.game[data-wide-layout] .coinIncome,
+.game[data-wide-layout] .waterNet { position: static; margin-left: 6px; font-size: 10px; line-height: 14px; }
+.game[data-wide-layout] .coinIncome .coinIcon { width: 10px; }
+.game .wideToolbarLinks { display: flex; align-items: center; gap: 6px; }
+.game .wideNavButton { min-height: 44px; padding: 6px 10px; border: 1px solid var(--g-line); border-radius: 8px; background: var(--g-panel); color: var(--g-ink); font-size: 12px; font-weight: 800; white-space: nowrap; }
+.game[data-wide-layout] .farmerDock { gap: 10px; }
+.game[data-wide-layout] .farmerDockGap { flex: 1; }
+.game[data-wide-layout] .farmerDock .inlineUpgrades { flex: 0 0 332px; width: 332px; margin: 0; }
+.game[data-wide-layout] .farmerDockStatus { flex: 0 0 112px; width: 112px; cursor: default; }

@@ -642,6 +642,7 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
   const [displaySettingsOpen, setDisplaySettingsOpen] = useState(false);
   const [enemyColor, setEnemyColor] = useState(readEnemyColor);
   const [fillWindow, setFillWindow] = useState(readFillWindow);
+  const [wideLayout, setWideLayout] = useState(false);
   const [stratOpen, setStratOpen] = useState(false);
   const [endDismissed, setEndDismissed] = useState(false);
   const [setupOpen, setSetupOpen] = useState(landing);
@@ -706,13 +707,14 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
     const measure = () => {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
+        setWideLayout(game.clientWidth >= 1000);
         const tile = board.querySelector<HTMLElement>(".tile");
         const width = tile?.getBoundingClientRect().width ?? 0;
         if (width > 0) game.style.setProperty("--grid-tile-width", `${width}px`);
       });
     };
     const observer = new ResizeObserver(measure);
-    observer.observe(board); measure();
+    observer.observe(board); observer.observe(game); measure();
     return () => { observer.disconnect(); cancelAnimationFrame(frame); };
   }, [setupOpen, gs !== null, toolbarInspector]);
 
@@ -2214,7 +2216,7 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
 
   const dockFarmer = P.farmers[0];
   const showFarmerDock = !setupOpen && !toolbarInspector && !gs.gameOver;
-  const dockPanelOpen = sel.type === "queue" || sel.type === "upgrades";
+  const dockPanelOpen = sel.type === "queue" || (sel.type === "upgrades" && !wideLayout);
   const seedPickerOpen = sel.type === "tile" && !gateStandingAt(gs, sel.r, sel.c) && !queuedSeedAt(sel.r, sel.c) && !plantAt(gs, sel.r, sel.c);
   const selectionPanelOpen = !!draw || (!dockPanelOpen && !seedPickerOpen && sel.type !== "none" && sel.type !== "animals");
   const seedPickerBusy = sel.type === "tile" && (pending.has(key(sel.r, sel.c)) || P.orderQueue.some(order => order.kind === "seed" && order.r === sel.r && order.c === sel.c));
@@ -2259,6 +2261,7 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
   </p>;
   const inspectorId = toolbarId + "-inspector";
 
+  const FarmerStatusTag = wideLayout ? "div" : "button";
   const settingsContent = (
         <>
           <fieldset className="enemyColorSettings displayFrameSettings">
@@ -2305,11 +2308,12 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
       data-tutorial={gs.tutorial && !setupOpen ? tutorialStep : undefined}
       data-enemy-color={enemyColor}
       data-display-frame={fillWindow ? "fill" : "mobile"}
+      data-wide-layout={wideLayout || undefined}
       onClickCapture={(event) => {
         if (setupOpen || !(event.target instanceof Element)) return;
         const target = event.target;
         // Keep interactions inside the current panel, including repeated repair clicks.
-        if (target.closest(".seedChoices, .animalChoices, .farmerDockPanel, .dockMenuBtn, .farmerDockStatus")) return;
+        if (target.closest(".seedChoices, .animalChoices, .farmerDockPanel, .dockMenuBtn, .farmerDockStatus, .inlineUpgrades")) return;
         // Board targets replace/toggle selection themselves; route drawing also uses its gaps.
         if (drawRef.current && target.closest("#boardWrap")) return;
         if (!drawRef.current && target.closest(".tile, button.barnBlock")) return;
@@ -2345,7 +2349,7 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
         <>
           <header id="topbar">
             <div className="gameTools" role="group" aria-label="Game controls and status">
-              <div ref={toolbarMenu === "game" ? toolbarMenuRef : undefined} onBlur={closeToolbarOnBlur}>
+              <div className="compactGameMenu" ref={toolbarMenu === "game" ? toolbarMenuRef : undefined} onBlur={closeToolbarOnBlur}>
                 <button type="button" className="toolIcon" title="Game menu" aria-label="Game menu" id={toolbarId + "-menu-trigger"}
                   aria-controls={toolbarId + "-game"} aria-expanded={toolbarMenu === "game"}
                   onClick={() => setToolbarMenu((current) => current === "game" ? null : "game")}>
@@ -2358,6 +2362,7 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
                   <button type="button" onClick={() => { setToolbarMenu(null); setToolbarInspector(null); setDisplaySettingsOpen(true); }}>⚙ Display settings</button>
                 </div>
               </div>
+              {wideLayout && <button type="button" className="wideNavButton" onClick={() => { setToolbarMenu(null); online ? online.returnToLobby() : openSetup(); }}>🎮 Main menu</button>}
               <>
                   <button type="button" className="stat coinStat" title="Coin breakdown" aria-label={`Coins, ${Math.floor(P.coins)}. Estimated income ${fmtRate(totalIncome)} per 60 game seconds. Open coin breakdown`}
                     aria-haspopup="dialog" aria-expanded={toolbarInspector === "coins"} aria-controls={inspectorId}
@@ -2425,6 +2430,11 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
                     }}>{gs.paused || bigOverlayOpen ? "▶" : "⏸"}</button>
                 </div>
               )}
+              {wideLayout && <div className="wideToolbarLinks">
+                <button type="button" className="wideNavButton" onClick={() => { setToolbarMenu(null); setToolbarInspector(null); setDisplaySettingsOpen(true); }}>⚙ Display</button>
+                <button type="button" className="wideNavButton" onClick={() => { setToolbarMenu(null); setToolbarInspector(null); setDictOpen(true); }}>📖 Game Guide</button>
+                <button type="button" className="wideNavButton" onClick={() => { setToolbarMenu(null); openStrategies(); }}>🗺️ Strategies</button>
+              </div>}
             </div>
             {!toolbarInspector && matchNotice}
           </header>
@@ -2503,11 +2513,11 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
                 </button>
               </div>
               <span className="farmerDockGap" aria-hidden="true" />
-                <button type="button" className="farmerDockStatus" id={toolbarId + "-dock-upgrades"}
-                  title="Barn and Farmer upgrades"
-                  aria-label={dockFarmer ? `Barn and Farmer upgrades · ${farmerStatus(dockFarmer)} · ${dockFarmer.bucketDrops} of ${bucketCap(P)} drops` : "Barn and Farmer upgrades"}
-                  aria-expanded={sel.type === "upgrades" && !draw} aria-controls={toolbarId + "-dock-panel"} disabled={!!draw}
-                  onClick={() => setSel(sel.type === "upgrades" ? { type: "none" } : { type: "upgrades" })}>
+                <FarmerStatusTag className="farmerDockStatus" id={toolbarId + "-dock-upgrades"}
+                  title={wideLayout ? "Farmer status" : "Barn and Farmer upgrades"}
+                  aria-label={dockFarmer ? `${wideLayout ? "Farmer status" : "Barn and Farmer upgrades"} · ${farmerStatus(dockFarmer)} · ${dockFarmer.bucketDrops} of ${bucketCap(P)} drops` : "No farmer"}
+                  aria-expanded={wideLayout ? undefined : sel.type === "upgrades" && !draw} aria-controls={wideLayout ? undefined : toolbarId + "-dock-panel"}
+                  onClick={wideLayout || draw ? undefined : () => setSel(sel.type === "upgrades" ? { type: "none" } : { type: "upgrades" })}>
                   {dockFarmer ? (
                     <>
                       <span className="farmerDockIcon" aria-hidden="true">🧑‍🌾</span>
@@ -2517,7 +2527,10 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
                       </span>
                     </>
                   ) : <small>No farmer</small>}
-                </button>
+                </FarmerStatusTag>
+              {wideLayout && <div className="inlineUpgrades dockUpgradeList" role="group" aria-label="Upgrades">
+                {["pump", "tank", "pitchfork", "speed", "bucket"].map(upgradeBtn)}
+              </div>}
               <span className="farmerDockGap" aria-hidden="true" />
               <div className="farmerDockRight">
                 <div className="farmerDockActions" role="group" aria-label="Farmer actions">
