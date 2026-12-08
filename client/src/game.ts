@@ -4799,14 +4799,18 @@ function farmerTick(gs: GameState, f: Farmer, notify: Notify): void {
       }
     }
     const target = best!.kind === "animal" ? best!.a : best!.p;
+    const guard = barnTiles(f.side).sort((a, b) => dist(a, target) - dist(b, target) || dist(f, a) - dist(f, b))[0]!;
     if (attackTargets.length === 0) {
-      // APPROACH only: close in and hold beside the intruder,
-      // pitchfork ready but down — he strikes nothing that hasn't
-      // hit the barn.
-      if (bestD > 1) farmerStep(gs, f, target);
+      // Prepare INSIDE the barn at its nearest tile, including corners.
+      // He still waits for the animal's first barn hit before striking.
+      farmerStep(gs, f, guard);
       return;
     }
-    if (bestD <= 1) {
+    // A farmer inside the barn can defend its diagonal corners too.
+    // Field pursuit keeps ordinary orthogonal melee range.
+    const defendingCorner = best!.kind === "animal" && isOwnBarn(f.side, f.r, f.c)
+      && Math.max(Math.abs(f.r - target.r), Math.abs(f.c - target.c)) <= 1;
+    if (bestD <= 1 || defendingCorner) {
       if (f.defCd <= 0) {
         f.defCd = ATTACK_PERIOD; // the shared beat, like every attack
         // Record the pitchfork hit as an attack fx on the TARGET's tile
@@ -4818,7 +4822,7 @@ function farmerTick(gs: GameState, f: Farmer, notify: Notify): void {
         else damagePlant(gs, best!.p, farmerDefenseDmg(side), undefined, "killed by a defending farmer");
       }
     } else {
-      farmerStep(gs, f, target);
+      farmerStep(gs, f, best!.kind === "animal" && inDefenseZone(f.side, target.r, target.c) ? guard : target);
     }
     return;
   }

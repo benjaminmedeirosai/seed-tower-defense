@@ -2348,14 +2348,14 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
                     aria-haspopup="dialog" aria-expanded={toolbarInspector === "coins"} aria-controls={inspectorId}
                     onClick={(event) => toggleToolbarInspector("coins", event.currentTarget)}>
                     <ProgressRing frac={P.coinFrac} tone="coin"><Coin /></ProgressRing> {Math.floor(P.coins)}
-                    <small className="coinIncome" aria-hidden="true">≈{fmtRate(totalIncome)}/60s</small>
+                    <small className="coinIncome" aria-hidden="true">+{fmtRate(totalIncome)}<Coin /></small>
                   </button>
                   <button type="button" className="stat waterStat" title="Water tank" aria-label={`Water tank ${Math.floor(P.water)} of ${P.tankCap}. Estimated net flow ${fmtRate(waterOverview.net)} drops per 60 game seconds`}
                     aria-haspopup="dialog" aria-expanded={toolbarInspector === "water"} aria-controls={inspectorId}
                     onClick={(event) => toggleToolbarInspector("water", event.currentTarget)}>
                     <ProgressRing frac={P.water >= P.tankCap ? 1 : P.water - Math.floor(P.water)} tone="water">💧</ProgressRing>
                     {Math.floor(P.water)}/{P.tankCap}
-                    <small className="waterNet" data-negative={waterOverview.net < 0 || undefined} aria-hidden="true">≈{waterOverview.net >= 0 ? "+" : ""}{fmtRate(waterOverview.net)}/60s</small>
+                    <small className="waterNet" data-negative={waterOverview.net < 0 || undefined} aria-hidden="true">{waterOverview.net >= 0 ? "+" : ""}{fmtRate(waterOverview.net)}💧</small>
                   </button>
                   <button type="button" className="stat" title="Elapsed game time · Match log" aria-haspopup="dialog"
                     aria-label={`Open Match Log · Elapsed time ${gameClock(gs.tick)}`}
