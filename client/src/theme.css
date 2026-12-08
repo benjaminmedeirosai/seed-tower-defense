@@ -1757,7 +1757,7 @@
 .game .upgradeCard .upgradeCenter { position: absolute; inset: 14px 0 13px; display: grid; place-items: center; }
 .game .upgradeCard .upgradeGain { position: absolute; top: 3px; right: 2px; font-size: 10px; }
 .game .upgradeCard .upgradeCost { position: absolute; bottom: 3px; right: 2px; font-size: 10px; }
-.game .upgradeCard .upgradeIcon { font-size: 18px; }
+.game .upgradeCard .upgradeIcon { font-size: 27px; }
 .game .upgradeCard .coinIcon { width: 10px; }
 .game .upgradeCaption { font-size: 10px; line-height: 12px; white-space: nowrap; }
 

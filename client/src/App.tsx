@@ -1655,7 +1655,7 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
       : id === "tank" ? <>{P.tankCap}{dropIcon}</>
       : id === "bucket" ? <>{bucketCap(P)}{dropIcon}</>
       : id === "barnhealth" ? P.barnMax
-      : id === "pitchfork" ? current.replace(" DMG", "") : current.replace(" tiles/s", "");
+      : id === "pitchfork" ? <>⚔️{current.replace(" DMG", "")}</> : <>🐾{current.replace(" tiles/s", "")}</>;
     const compactGain = id === "pump" || id === "tank" || id === "bucket" ? <>+{dropIcon}</>
       : id === "barnhealth" || id === "pitchfork" ? gainNumber : `+${parseFloat(gainNumber)}`;
     return (
