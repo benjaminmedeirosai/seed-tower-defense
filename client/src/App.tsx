@@ -2475,7 +2475,7 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
                     const animal = ANIMALS[species];
                     const description = `${animal.name} · ${animal.cost} coins · ${animal.hp} HP · ${animal.plantDmg} damage per hit · ${animal.moveEvery} seconds per tile. ${animal.desc}`;
                     return <IconBtn key={species} icon={animal.icon} price={animal.cost} className="entityChoice animalChoice"
-                      stats={{ hp: animal.hp, effect: `⚔${animal.plantDmg}`, speed: `🐾 ${animal.moveEvery}s/tile` }}
+                      stats={{ hp: animal.hp, effect: `⚔️${animal.plantDmg}`, speed: `🐾${animal.moveEvery}s` }}
                       title={description} ariaLabel={`Send ${description}`} onClick={() => doAnimal(species)} />;
                   })}
                 </div>
@@ -2483,7 +2483,7 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
               {seedPickerOpen && sel.type === "tile" && !draw && !toolbarInspector && !gs.gameOver && (
                 <div className="seedChoices" role="group" aria-label={`Seed choices for ${coordLabel(sel.r, sel.c)}`}
                   style={{ gridRow: String(boardRow(sel.r, ownSide) + 1), gridColumn: "1 / -1",
-                    left: `clamp(min(142px, 50%), ${(sel.c + 0.5) / COLS * 100}%, max(50%, calc(100% - 142px)))` }}>
+                    left: `clamp(min(136.5px, 50%), ${(sel.c + 0.5) / COLS * 100}%, max(50%, calc(100% - 136.5px)))` }}>
                   {PLANT_IDS.map(species => {
                     const plant = PLANTS[species];
                     const soil = terrainAt(gs, sel.r, sel.c);
@@ -2494,7 +2494,7 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
                       : species === "bramble" ? `${output} thorn damage per bite` : `${output} damage per hit`;
                     const description = `${plant.name} seed, ${plant.cost} coins · ${TERRAIN_NAME[soil]} · mature with 3 drops: ${hp} HP, ${metric}`;
                     return <IconBtn key={species} icon={plant.icon} price={plant.cost} className="entityChoice seedChoice"
-                      stats={{ hp, effect: species === "coin" ? `${fmtRate(output)}s` : `⚔${output}` }}
+                      stats={{ hp, effect: species === "coin" ? `${fmtRate(output)}s` : `⚔️${output}` }}
                       disabled={seedPickerBusy} title={description} ariaLabel={`Order ${description}`}
                       onClick={() => doSeed(species)} />;
                   })}
