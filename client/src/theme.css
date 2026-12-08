@@ -1256,7 +1256,7 @@
 .game .sheetHeader .dictTabs {
   grid-column: 1 / -1;
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   position: static;
   gap: 4px;
   margin: 0;
@@ -1269,10 +1269,10 @@
   justify-content: center;
   gap: 2px;
   min-height: 42px;
-  padding: 4px 2px;
+  padding: 4px 1px;
   border-width: 1px;
   border-radius: 8px;
-  font-size: 11px;
+  font-size: 10px;
   line-height: 1.1;
 }
 .game .dictTabIcon { font-size: 16px; line-height: 1; }

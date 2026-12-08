@@ -13,6 +13,7 @@ import { gameTime } from "./match-history";
 import { OverlaySheet } from "./OverlaySheet";
 
 const TABS = [
+  ["overview", "Overview", "📖"],
   ["plants", "Plants", "🌱"],
   ["animals", "Animals", "🐾"],
   ["terrain", "Terrain", "🌿"],
@@ -151,7 +152,7 @@ export function FieldDictionary({ side, onClose, ruleRequests, embedded }: {
   onClose(): void;
   ruleRequests?: RuleRequest[];
 }) {
-  const [tab, setTab] = useState<(typeof TABS)[number][0]>("plants");
+  const [tab, setTab] = useState<(typeof TABS)[number][0]>("overview");
   const requests = ruleRequests?.filter(({ kind }) => kind === "rule").slice(0, 6);
   const standardGate = STANDARD_GATE.cols.map((col) => coordLabel(STANDARD_GATE.row, col));
   return (
@@ -168,6 +169,22 @@ export function FieldDictionary({ side, onClose, ruleRequests, embedded }: {
       </div>
     }>
       <div className="fieldDictionary" role="tabpanel" id="dictionary-content" aria-labelledby={`dictionary-tab-${tab}`}>
+        {tab === "overview" && <>
+          <section className="fieldGroup" aria-label="How to play">
+            <h3>Defend your barn. Bring theirs down.</h3>
+            <p className="fieldHint">Build your farm while the other farmer builds theirs. Protect your barn and reduce the enemy barn to zero HP to win. The game runs in real time.</p>
+            <Entry icon="🌱" title="Grow your garden">
+              Tap an empty tile and choose a seed. Your farmer plants it, then keeps the garden watered. Growing plants become defenders or produce coins.
+            </Entry>
+            <Entry icon="🐾" title="Send animals">
+              Tap your barn to choose an animal. Launch it freely or draw a route to guide its attack on the enemy garden and barn.
+            </Entry>
+            <Entry icon="🧑‍🌾" title="Keep the farm running">
+              Spend coins on seeds, animals, and upgrades. Your pump supplies free water; buy extra drops or queue repairs when needed. Queue shows pending work.
+            </Entry>
+          </section>
+          <p className="fieldHint">The other tabs explain the details. For hands-on practice, choose Settings → Start tutorial from the main menu.</p>
+        </>}
         {tab === "plants" && <>
           <section className="fieldGroup" aria-label="Mature plants">
             <h3>Mature plants</h3>
