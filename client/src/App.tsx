@@ -16,7 +16,7 @@ import { StrategyLibrary } from "./StrategyLibrary";
 import { SOLO_SPEEDS } from "./match-settings";
 import type { SharedScreenshot } from "./screenshot";
 import {
-ANIMALS, ANIMAL_IDS, ATTACK_PERIOD, BARN_COINS_PER_TICK, BARN_UPGRADE_IDS, COIN_TICKS, COLS, FARMER_UPGRADE_IDS, MATURE_AGE, MAX_UPGRADE_LEVEL,
+ANIMALS, ANIMAL_IDS, ATTACK_PERIOD, BARN_COINS_PER_TICK, COIN_TICKS, COLS, MATURE_AGE, MAX_UPGRADE_LEVEL,
 PLANTS, PLANT_IDS, REPAIR_HP_PER_UNIT, REPAIR_TICKS_PER_UNIT, ROWS, TICK_MS, UPGRADE_TICKS_PER_LEVEL,
 barnDoor, barnFrontTiles, bucketCap, buyWaterDrop, callFarmerHome, canSwapFarmerWork, farmerTaskId, farmerTaskIsActive, farmerTicksPerTile, farmerUpgradePayment, farmerWorkEntries, seedWorkId,
 consumptionPer60Ticks, coordLabel, describeOrder, dist, enqueueAnimalOrder, enqueueSeedOrder, enqueueUpgradeOrder, fmtRate,
@@ -1992,15 +1992,8 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
     }
     if (sel.type === "upgrades") {
       return (
-        <div className="dockUpgradeList">
-          <section aria-labelledby={toolbarId + "-barn-heading"}>
-            <h2 id={toolbarId + "-barn-heading"}>Barn upgrades</h2>
-            <div className="upgradeGroup">{BARN_UPGRADE_IDS.map(upgradeBtn)}</div>
-          </section>
-          <section aria-labelledby={toolbarId + "-farmer-heading"}>
-            <h2 id={toolbarId + "-farmer-heading"}>Farmer upgrades</h2>
-            <div className="upgradeGroup">{FARMER_UPGRADE_IDS.map(upgradeBtn)}</div>
-          </section>
+        <div className="dockUpgradeList" role="group" aria-label="Upgrades">
+          {["pump", "tank", "pitchfork", "speed", "bucket"].map(upgradeBtn)}
         </div>
       );
     }
