@@ -203,7 +203,7 @@ export function FieldDictionary({ side, onClose, ruleRequests, embedded }: {
         {tab === "animals" && <>
           <section className="fieldGroup" aria-label="Animals">
             <h3>Animals</h3>
-            <p className="fieldHint">Select your barn on the board to send an animal. Animals chew nearby plants first. They turn toward a shooter only if one clear step puts it in attack range, and finish their current fight before changing targets.</p>
+            <p className="fieldHint">Select your barn on the board to send an animal. After their drawn route ends, animals head toward the enemy barn using varied direct paths. Animals chew nearby plants first. They turn toward a shooter only if one clear step puts it in attack range, and finish their current fight before changing targets.</p>
             {ANIMAL_IDS.map((id) => {
               const animal = ANIMALS[id];
               return (

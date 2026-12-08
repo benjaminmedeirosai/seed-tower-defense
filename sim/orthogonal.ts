@@ -128,28 +128,22 @@ function walkFixture(seed: number): { visited: string[]; barnHP: number } {
   check("determinism: the chicken walks the drawn route tile for tile, in order",
     JSON.stringify(prefix) === JSON.stringify(drawn),
     "visited " + runA.visited.slice(0, 8).join(" → "));
-  check("determinism: the whole trajectory is identical under a different RNG seed",
-    JSON.stringify(runA.visited) === JSON.stringify(runB.visited),
+  check("determinism: the drawn route is identical under a different RNG seed",
+    JSON.stringify(prefix) === JSON.stringify(runB.visited.slice(0, drawn.length)),
     "seed 11: " + runA.visited.length + " tiles, seed 999: " + runB.visited.length + " tiles");
-  check("determinism: after the route, loose + homing still reaches and bites the barn",
+  check("determinism: after the route, varied homing still reaches and bites the barn",
     runA.barnHP < 200,
     "enemy barn HP " + runA.barnHP + " after the walk");
 }
 
-/* ---------- §3 loose: the final arrow's direction, then home ---------- */
+/* ---------- §3 route end: ignore the final arrow and go home ---------- */
 {
   Math.random = mulberry32(7);
   const gs = freshGame();
   gs.sides.P.coins = 500;
   gs.sides.E.coins = 0;
-  // Route: four tiles out of the barn's front door, ending heading
-  // WEST at (7,4). (Front-door recalibration, 2026-12-05: the
-  // original two-tile route started mid-field at (7,5) — launches
-  // now exit through the front doors, so the route starts at the
-  // door (8,4) and reaches the same westward ending.) Loose should
-  // carry it one more tile west to (7,3) — same distance to the
-  // barn — and no farther (west of the barn's columns only gets
-  // farther away), then it homes up column 3 and bites the barn.
+  // The westward final arrow must not carry the animal sideways
+  // once it is already aligned with the barn.
   spawnAnimal(gs, "P", "goat", true, undefined, { path: [key(8, 4), key(8, 5), key(7, 5), key(7, 4)] });
   const visited: string[] = [key(8, 4)];
   let last = key(8, 4);
@@ -169,14 +163,14 @@ function walkFixture(seed: number): { visited: string[]; barnHP: number } {
     if (gs.sides.E.barnHP < 200) break;
   }
   const i4 = visited.indexOf(key(7, 4));
-  const i3 = visited.indexOf(key(7, 3));
-  check("loose: after the route ends heading west, the animal steps west once more (7,4 → 7,3)",
+  const i3 = visited.indexOf(key(6, 4));
+  check("homing: after the route ends heading west, the animal turns toward the barn (7,4 → 6,4)",
     i4 >= 0 && i3 === i4 + 1,
     "visited " + visited.slice(0, 8).join(" → "));
-  check("loose: it does NOT keep walking west away from the barn (no 7,2 / 7,1 on the way)",
+  check("homing: it does NOT continue west past the barn",
     !visited.slice(0, Math.max(i3, 0) + 3).includes(key(7, 2)),
     "visited " + visited.slice(0, 8).join(" → "));
-  check("loose: then it homes and bites the barn",
+  check("homing: then it reaches and bites the barn",
     gs.sides.E.barnHP < 200,
     "enemy barn HP " + gs.sides.E.barnHP);
 }

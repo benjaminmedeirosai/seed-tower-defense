@@ -5894,31 +5894,16 @@ function animalTick(gs: GameState, a: Animal, notify: Notify): void {
   // and it simply follows its route like every other animal, faster.)
   const moveTarget = onPath ? parseTileKey(a.path[0]!) : nearestBarnTile(a, foeId);
   const headingToBarn = !onPath;
+  // Once the drawn route ends, mix row and column moves along a
+  // shortest approach to the nearest barn tile. Weighting by remaining
+  // distance gives varied staircases and straight runs without wandering
+  // or carrying the last route arrow all the way to the board edge.
   let next = stepTile(a, moveTarget);
-  // LOOSE: the route is spent and the animal is barn-bound — it is
-  // off the rails but not random. It keeps stepping in its route's
-  // final direction (looseDir) while that step is enterable and does
-  // not take it FARTHER from the enemy barn; otherwise it homes on
-  // the barn with the ordinary step above. (The distance condition
-  // is what keeps a sideways final arrow from walking it past the
-  // barn, and a backward one from walking it home: both fall back
-  // to homing instead.) Retaliation above still preempts all of
-  // this — loose is only how an unprovoked animal drifts.
-  if (headingToBarn && a.looseDir) {
-    const cand = { r: a.r + a.looseDir.dr, c: a.c + a.looseDir.dc };
-    if (
-      cand.r >= 0 && cand.r < ROWS && cand.c >= 0 && cand.c < COLS &&
-      !isBarnTile(cand.r, cand.c) &&
-      !gateStandingAt(gs, cand.r, cand.c) &&
-      !foe.plants[key(cand.r, cand.c)] &&
-      // Distance is measured to the barn as a whole — the nearest
-      // barn tile FROM EACH POSITION — not to the one tile this
-      // animal happens to be homing on: a sideways step along the
-      // barn's front swaps which tile is nearest without moving
-      // away from the barn at all.
-      dist(cand, nearestBarnTile(cand, foeId)) <= dist(a, moveTarget)
-    ) {
-      next = cand;
+  if (headingToBarn && a.moveCd <= 0) {
+    const rowsLeft = Math.abs(moveTarget.r - a.r);
+    const colsLeft = Math.abs(moveTarget.c - a.c);
+    if (rowsLeft && colsLeft && Math.random() < colsLeft / (rowsLeft + colsLeft)) {
+      next = stepTileAlt(a, moveTarget);
     }
   }
   const nextIsBarn = isOwnBarn(foeId, next.r, next.c);
@@ -5971,7 +5956,7 @@ function animalTick(gs: GameState, a: Animal, notify: Notify): void {
   // player's word: a drawn route is a contract, broken only when
   // something attacks the animal and the retaliation rules answer).
   // Every step in this engine is a single orthogonal tile — stepTile,
-  // the retaliation BFS, the loose step above — and sim/orthogonal.ts
+  // the retaliation BFS, the barn approach above — and sim/orthogonal.ts
   // asserts across full games that no unit ever changes both axes in
   // one step. (The old wander drift was the one diagonal step in the
   // game: it advanced a row AND slid a column in the same tick.)
