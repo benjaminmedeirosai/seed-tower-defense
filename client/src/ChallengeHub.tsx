@@ -1,12 +1,13 @@
 import { useState, type ReactNode } from "react";
-import { ANIMALS, COLS, PLANTS, PLANT_IDS, ROWS, STANDARD_GATE, WORLDS, WORLDS_BY_ID, coordLabel, worldTerrain, type GameState, type WorldDef } from "./game";
-import type { WorldResult, SoloMode } from "./game-storage";
+import { ANIMALS, MATCH_MAPS, MATCH_MAPS_BY_ID, mapForWorld, PLANTS, PLANT_IDS, WORLDS, WORLDS_BY_ID, coordLabel, type GameState, type WorldDef } from "./game";
+import { soloMode, type WorldResult, type SoloMode } from "./game-storage";
 import { LOADOUTS, LOADOUTS_BY_ID, LOADOUT_ASPECTS } from "./library";
 import { gameTime, historyProfile, stageLeaderboard, type MatchRun } from "./match-history";
 import { BARN_HEALTH_OPTIONS } from "./match-settings";
 import { MatchHistory, StageLeaderboard } from "./MatchHistory";
 import { FieldDictionary } from "./FieldDictionary";
 import { StrategyLibrary } from "./StrategyLibrary";
+import { MapPreview } from "./MapPreview";
 import { OverlaySheet } from "./OverlaySheet";
 
 const CAMPAIGN_TACTICS: Record<string, string> = {
@@ -17,25 +18,6 @@ const CAMPAIGN_TACTICS: Record<string, string> = {
   "long-garden": "Builds a large Coinflower economy before sending waves.",
 };
 
-function terrainSummary(world?: WorldDef) {
-  const gate = world ? world.gate : STANDARD_GATE;
-  const terrain = worldTerrain(world?.terrainRows ?? null);
-  const fertileRows = Array.from({ length: ROWS }, (_, row) => row)
-    .filter((row) => terrain.slice(row * COLS, (row + 1) * COLS).includes("f"))
-    .map((row) => row + 1);
-  const first = fertileRows[0];
-  const last = fertileRows[fertileRows.length - 1];
-  let soil = "No fertile soil";
-  if (first !== undefined && last !== undefined) {
-    if (first === last) soil = `Fertile row ${first}`;
-    else if (last - first + 1 === fertileRows.length) soil = `Fertile rows ${first}–${last}`;
-    else soil = `Fertile rows ${fertileRows.join(", ")}`;
-  }
-  const fence = gate && gate.cols.length
-    ? `${gate.cols.length} fence sections on row ${gate.row + 1}`
-    : "No fence";
-  return `${soil} · ${fence}`;
-}
 
 function startingForces(world: WorldDef) {
   const plants = PLANT_IDS.flatMap((id) => {
@@ -48,7 +30,7 @@ function startingForces(world: WorldDef) {
   return [...plants, ...animals].join(" · ") || "Empty field";
 }
 
-export function ChallengeHub({ game, results, archive, landing, saves, onResume, onDismiss, onStart, openLobby, settingsContent, multiplayerContent, onTutorial }: {
+export function ChallengeHub({ game, results, archive, landing, saves, onResume, onDismiss, onStart, openLobby, settingsContent, multiplayerContent, onTutorial, onFeedback, multiplayerStatus, initialMultiplayer }: {
   game: GameState;
   results?: Record<string, WorldResult>;
   archive?: readonly MatchRun[];
@@ -58,19 +40,25 @@ export function ChallengeHub({ game, results, archive, landing, saves, onResume,
   onDismiss(): void;
   settingsContent: ReactNode;
   multiplayerContent?: ReactNode;
+  multiplayerStatus?: "connecting" | "online" | "error";
+  initialMultiplayer?: boolean;
   onTutorial(): void;
+  onFeedback(): void;
   onStart(loadout: string, worldId?: string, freePlay?: { terrain: string; headStart: string; barnHealth: number }): void;
   openLobby?: () => void;
 }) {
   const currentWorld = WORLDS_BY_ID[game.worldId];
   const [stageId, setStageId] = useState(currentWorld?.id ?? WORLDS[0]!.id);
-  const [view, setView] = useState<"campaign" | "free-play" | "history" | "multiplayer" | "dictionary" | "strategies" | "settings">(multiplayerContent ? "multiplayer" : "campaign");
+  const [view, setView] = useState<"campaign" | "free-play" | "history" | "multiplayer" | "dictionary" | "strategies" | "settings">(initialMultiplayer ? "multiplayer" : "campaign");
   const [opponent, setOpponent] = useState(game.oppLoadout);
-  const [terrain, setTerrain] = useState(WORLDS[0]!.id);
+  const [terrain, setTerrain] = useState("crossroads");
   const [headStart, setHeadStart] = useState("");
   const [barnHealth, setBarnHealth] = useState(200);
-  const campaignSave = saves.campaign && !saves.campaign.gameOver ? saves.campaign : undefined;
-  const freePlaySave = saves["free-play"] && !saves["free-play"].gameOver ? saves["free-play"] : undefined;
+  const resumeSave = Object.values(saves).filter((saved): saved is GameState => !!saved && !saved.gameOver && !saved.tutorial)
+    .sort((a, b) => b.gameNumber - a.gameNumber)[0];
+  const resumeMode = resumeSave ? soloMode(resumeSave) : undefined;
+  const resumeLabel = resumeMode === "campaign" ? "Campaign" : "Free Play";
+  const solo = view === "campaign" || view === "free-play" || view === "history";
   const freePlay = view === "free-play";
   const [profile] = useState(() => archive ? historyProfile() : undefined);
   const rankings = stageLeaderboard(archive ?? [], stageId);
@@ -83,50 +71,55 @@ export function ChallengeHub({ game, results, archive, landing, saves, onResume,
   const stage = WORLDS_BY_ID[stageId]!;
   const record = results?.[stage.id];
   const defender = LOADOUTS_BY_ID[stage.oppLoadout];
+  const chosenMap = MATCH_MAPS_BY_ID[terrain]!;
+  const campaignMap = mapForWorld(stage.id);
+  const chosenOpponent = LOADOUTS_BY_ID[opponent];
 
   return (
     <OverlaySheet
       title="🌱 Seed Tower Defense"
       screen={landing}
       onClose={landing ? undefined : onDismiss}
-      headerActions={<button type="button" className="hubSettings" aria-pressed={view === "settings"} onClick={() => setView("settings")}>⚙ Settings</button>}
+      headerActions={<><button type="button" className="hubSettings hubHeaderUtility" onClick={onFeedback}>💬 Feedback</button><button type="button" className="hubSettings hubHeaderUtility" aria-pressed={view === "settings"} onClick={() => setView("settings")}>⚙ Settings</button></>}
       bodyKey={view}
       toolbar={
         <nav className="hubModes" aria-label="Game modes">
-          <button type="button" aria-pressed={view === "campaign" || view === "history"} onClick={() => setView("campaign")}><span aria-hidden="true">🌱</span>Campaign</button>
-          {openLobby && <button type="button" aria-pressed={view === "multiplayer"} onClick={() => { if (multiplayerContent) setView("multiplayer"); else openLobby?.(); }}><span aria-hidden="true">👥</span>Multiplayer</button>}
-          <button type="button" aria-pressed={freePlay} onClick={() => setView("free-play")}>
-            <span aria-hidden="true">🌾</span>Free Play
-          </button>
+          <button type="button" aria-pressed={solo} onClick={() => setView("campaign")}><span aria-hidden="true">🌱</span>Solo</button>
+          {openLobby && <button type="button" aria-pressed={view === "multiplayer"} onClick={() => { if (multiplayerContent) setView("multiplayer"); else openLobby?.(); }}><span className="multiplayerNavIcon" aria-hidden="true">👥<i className="connectionLight" data-status={multiplayerStatus ?? "offline"} /></span>Multiplayer<span className="sr-only"> · {multiplayerStatus === "online" ? "Lobby connected" : multiplayerStatus === "connecting" ? "Connecting to lobby" : "Lobby disconnected"}</span></button>}
           <button type="button" aria-pressed={view === "dictionary"} onClick={() => setView("dictionary")}>
             <span aria-hidden="true">📖</span>Game Guide
           </button>
+          <button type="button" onClick={onTutorial}><span aria-hidden="true">🎓</span>Tutorial</button>
           <button type="button" aria-pressed={view === "strategies"} onClick={() => setView("strategies")}><span aria-hidden="true">🗺️</span>Strategies</button>
+          <button type="button" className="hubNavUtility" aria-pressed={view === "settings"} onClick={() => setView("settings")}><span aria-hidden="true">⚙</span>Settings</button>
+          <button type="button" className="hubNavUtility" onClick={onFeedback}><span aria-hidden="true">💬</span>Feedback</button>
         </nav>
       }
     >
+      {solo && <nav className={"hubSoloNav" + (resumeSave ? " hasResume" : "")} aria-label="Solo options">
+        {resumeSave && resumeMode && <button type="button" className="hubResume" onClick={() => onResume(resumeMode)}
+          aria-label={`Resume ${resumeLabel} · ${resumeMode === "campaign" ? WORLDS_BY_ID[resumeSave.worldId]?.name ?? "Campaign" : LOADOUTS_BY_ID[resumeSave.oppLoadout]?.name ?? "Opponent"} · ${gameTime(resumeSave.tick)}`}>
+          <strong>▶ Resume</strong><small>{resumeLabel} · {gameTime(resumeSave.tick)}</small>
+        </button>}
+        <button type="button" className="hubBack" aria-pressed={view === "campaign"} onClick={() => setView("campaign")}>Campaign</button>
+        <button type="button" className="hubBack" aria-pressed={freePlay} onClick={() => setView("free-play")}>Free Play</button>
+        <button type="button" className="hubBack" aria-pressed={view === "history"} onClick={() => setView("history")}>History</button>
+      </nav>}
       {view === "settings" ? <section aria-label="Settings">
-        <section className="settingsTutorial" aria-label="Tutorial">
-          <h4>Guided tutorial</h4><p className="hubCopy">Practice planting, animal routes, watering, and repairs.</p>
-          <button type="button" className="hubResume" onClick={onTutorial}>🎓 Start tutorial</button>
-        </section>
         {settingsContent}</section> : view === "multiplayer" ? <section aria-label="Multiplayer">{multiplayerContent}</section> : view === "dictionary" ? (
         <FieldDictionary embedded side={game.sides.P} onClose={() => setView("campaign")} />
       ) : view === "strategies" ? (
         <StrategyLibrary embedded gs={game} ownSide="P" onClose={() => setView("campaign")} doRunPlay={() => {}} />
-      ) : view === "history" && archive && profile ? (
+      ) : view === "history" ? (
         <section className="hubContent" aria-label="Match history">
           <div className="hubHeading">
             <h3>Match history</h3>
           </div>
-          <MatchHistory runs={archive} playerId={profile.id} />
+          {profile ? <MatchHistory runs={archive ?? []} playerId={profile.id} /> : <p className="hubCopy">No completed matches yet.</p>}
         </section>
       ) : freePlay ? (
-        <section className="hubContent" aria-label="Free Play">
-          <button type="button" className="hubResume" disabled={!freePlaySave} onClick={() => onResume("free-play")}>
-            ▶ Resume Free Play{freePlaySave ? ` · ${LOADOUTS_BY_ID[freePlaySave.oppLoadout]?.name ?? "Opponent"} · ${gameTime(freePlaySave.tick)}` : " · No saved match"}
-          </button>
-          {freePlaySave && <p className="hubCopy">Starting replaces your Free Play save.</p>}
+        <section className="hubContent hubFreePlayLayout" aria-label="Free Play">
+          <div className="hubOpponentSelection">
           <h3 className="hubFieldLabel">Opponent</h3>
           <div className="hubOpponents">
             {LOADOUTS.map((loadout) => (
@@ -143,28 +136,30 @@ export function ChallengeHub({ game, results, archive, landing, saves, onResume,
               </button>
             ))}
           </div>
+          </div>
+          <section className="hubFreePlaySetup" aria-label="Free Play setup">
+          <div className="hubOpponentSummary">
+            <h3>{chosenOpponent?.icon} {chosenOpponent?.name ?? "Opponent"}</h3>
+            <p className="hubCopy">{chosenOpponent?.line}</p>
+          </div>
           <div className="hubSetupFields">
-            <label>Terrain<select value={terrain} onChange={event => setTerrain(event.target.value)}>
-              {WORLDS.filter((world, index) => WORLDS.findIndex(other => terrainSummary(other) === terrainSummary(world)) === index).map(world => <option key={world.id} value={world.id}>{world.mapName} — {terrainSummary(world)}</option>)}
-            </select></label>
-            <label>Enemy head start<select value={headStart} onChange={event => setHeadStart(event.target.value)}>
+            <label><span>Map</span><span className="setupFieldValue"><select aria-label="Map" value={terrain} onChange={event => setTerrain(event.target.value)}>
+              {MATCH_MAPS.map(map => <option key={map.id} value={map.id}>{map.name} · {map.basics}</option>)}
+            </select><span className="mapSummary"><MapPreview map={chosenMap} /><small>{chosenMap.description}</small></span></span></label>
+            <label><span>Enemy head start</span><select value={headStart} onChange={event => setHeadStart(event.target.value)}>
               <option value="">Empty field</option>
               {WORLDS.filter(world => world.enemyPlants.length || world.enemyAnimals.length).map(world => <option key={world.id} value={world.id}>{world.name} — {startingForces(world)}</option>)}
             </select></label>
-            <label>Starting barn HP<select value={barnHealth} onChange={event => setBarnHealth(Number(event.target.value))}>
+            <label><span>Starting barn HP</span><select value={barnHealth} onChange={event => setBarnHealth(Number(event.target.value))}>
               {BARN_HEALTH_OPTIONS.map(hp => <option key={hp} value={hp}>{hp} HP</option>)}
             </select></label>
           </div>
-          <button type="button" className="restartBtn" onClick={() => onStart(opponent, undefined, { terrain, headStart, barnHealth })}>Start Free Play</button>
+          <button type="button" className={"restartBtn" + (resumeSave ? " hubStartSecondary" : "")} onClick={() => onStart(opponent, undefined, { terrain, headStart, barnHealth })}>Start Free Play</button>
+          {resumeSave && <p className="hubFooter">Starting replaces your solo save.</p>}
+          </section>
         </section>
       ) : (
-        <section className="hubContent" aria-label="Campaign">
-          <div className="hubCampaignActions">
-          <button type="button" className="hubResume" disabled={!campaignSave} onClick={() => onResume("campaign")}>
-            ▶ Resume Campaign{campaignSave ? ` · ${WORLDS_BY_ID[campaignSave.worldId]?.name ?? "Campaign"} · ${gameTime(campaignSave.tick)}` : " · No saved match"}
-          </button>
-          {archive && <button type="button" className="hubBack" aria-label="Match history" onClick={() => setView("history")}>History</button>}
-          </div>
+        <section className="hubContent hubCampaignLayout" aria-label="Campaign">
           <ol className="hubStages" aria-label="Campaign stages">
             {WORLDS.map((world) => {
               const best = bestByStage.get(world.id);
@@ -189,6 +184,7 @@ export function ChallengeHub({ game, results, archive, landing, saves, onResume,
             })}
           </ol>
 
+          <div className="hubCampaignDetailColumn">
           <section className="hubStageDetail" aria-label={`Stage ${stage.n} details`}>
             <div className="hubDetailHeading">
               <h4>{stage.n}. {stage.name}</h4>
@@ -203,23 +199,24 @@ export function ChallengeHub({ game, results, archive, landing, saves, onResume,
                 </dd>
               </div>
               <div><dt>Barn health</dt><dd>Yours 200 HP · Enemy {stage.enemyBarnHP ?? 200} HP</dd></div>
-              <div><dt>Terrain</dt><dd>{terrainSummary(stage)}</dd></div>
+              <div><dt>Map</dt><dd className="mapSummary"><MapPreview map={campaignMap} /><span><strong>{campaignMap.name}</strong>{campaignMap.description}</span></dd></div>
               <div><dt>Enemy head start</dt><dd>{startingForces(stage)}</dd></div>
             </dl>
             <button
               type="button"
-              className="restartBtn"
+              className={"restartBtn" + (resumeSave ? " hubStartSecondary" : "")}
               aria-label={`Start stage ${stage.n}, ${stage.name}`}
               onClick={() => onStart(stage.oppLoadout, stage.id)}
             >
               Start stage {stage.n}
             </button>
-            {(record || campaignSave) && <p className="hubFooter">
+            {(record || resumeSave) && <p className="hubFooter">
               {record && <span>{record.w}W · {record.l}L</span>}
-              {campaignSave && <span>Starting replaces your Campaign save.</span>}
+              {resumeSave && <span>Starting replaces your solo save.</span>}
             </p>}
           </section>
           {profile && <StageLeaderboard key={stage.id} rankings={rankings} playerId={profile.id} />}
+          </div>
         </section>
       )}
     </OverlaySheet>

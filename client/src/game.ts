@@ -148,34 +148,43 @@ export interface GateLayout {
   row: number;
   cols: number[];
   hp: number;
+  /** Optional sections for fences spanning several rows. */
+  tiles?: { r: number; c: number }[];
 }
 export const STANDARD_GATE: GateLayout = { row: GATE_ROW, cols: [...GATE_COLS], hp: GATE_MAX_HP };
 
 /** The gate layout THIS match plays under (its world's, or the
  *  standard fence). Null when the world has no gate. */
 export function gateLayout(gs: GameState): GateLayout | null {
+  if (gs.mapId && Object.hasOwn(MATCH_MAPS_BY_ID, gs.mapId)) return MATCH_MAPS_BY_ID[gs.mapId]!.gate;
   const w = WORLDS_BY_ID[gs.worldId || gs.freePlayTerrainId || ""];
   if (w) return w.gate;
   return STANDARD_GATE;
 }
 
+export function gateTiles(layout: GateLayout | null): { r: number; c: number }[] {
+  return layout ? layout.tiles ?? layout.cols.map(c => ({ r: layout.row, c })) : [];
+}
+function gateIndex(layout: GateLayout, r: number, c: number): number {
+  return layout.tiles ? layout.tiles.findIndex(tile => tile.r === r && tile.c === c) : r === layout.row ? layout.cols.indexOf(c) : -1;
+}
 export function isGateTile(gs: GameState, r: number, c: number): boolean {
   const layout = gateLayout(gs);
-  return layout !== null && r === layout.row && layout.cols.includes(c);
+  return layout !== null && gateIndex(layout, r, c) >= 0;
 }
 
 /** A fresh match's gate under a layout: every section standing at
  *  full HP (an empty array when the world has no gate). */
 export function freshGate(layout: GateLayout | null = STANDARD_GATE): number[] {
-  return layout ? layout.cols.map(() => layout.hp) : [];
+  return gateTiles(layout).map(() => layout!.hp);
 }
 
 /** The HP of the gate section on (r, c) — 0 when the tile is not a
  *  gate tile or its section is destroyed. */
 export function gateHpAt(gs: GameState, r: number, c: number): number {
   const layout = gateLayout(gs);
-  if (!layout || r !== layout.row) return 0;
-  const i = layout.cols.indexOf(c);
+  if (!layout) return 0;
+  const i = gateIndex(layout, r, c);
   if (i < 0) return 0;
   const hp = Array.isArray(gs.gateHp) ? gs.gateHp[i] : undefined;
   return typeof hp === "number" && hp > 0 ? hp : 0;
@@ -192,7 +201,7 @@ export function gateBlockedTiles(gs: GameState): Set<string> {
   const out = new Set<string>();
   const layout = gateLayout(gs);
   if (!layout) return out;
-  for (const c of layout.cols) if (gateStandingAt(gs, layout.row, c)) out.add(key(layout.row, c));
+  for (const { r, c } of gateTiles(layout)) if (gateStandingAt(gs, r, c)) out.add(key(r, c));
   return out;
 }
 
@@ -202,7 +211,7 @@ function damageGate(gs: GameState, side: SideId, r: number, c: number, dmg: numb
   const layout = gateLayout(gs);
   if (!layout) return;
   if (!Array.isArray(gs.gateHp)) gs.gateHp = freshGate(layout);
-  const i = layout.cols.indexOf(c);
+  const i = gateIndex(layout, r, c);
   if (i < 0) return;
   const cur = gs.gateHp[i] ?? 0;
   if (cur <= 0) return;
@@ -1104,6 +1113,8 @@ export interface GameState {
   worldId: string;
   plantBalanceVersion?: number;
   freePlayTerrainId?: string;
+  /** Named map, independent of campaign stage and opponent. */
+  mapId?: string;
   /** The white picket gate's sections (see the GATE section): HP
    *  per section, aligned with the match's gate layout columns;
    *  0 = destroyed. Kept in the state so a reload mid-chew resumes
@@ -1871,6 +1882,7 @@ export function parseGame(json: string): GameState | null {
     // parses as a standard match — additive field, no wipe.
     data.worldId =
       typeof data.worldId === "string" && WORLDS_BY_ID[data.worldId] ? data.worldId : "";
+    data.mapId = typeof data.mapId === "string" && Object.hasOwn(MATCH_MAPS_BY_ID, data.mapId) ? data.mapId : undefined;
     data.freePlayTerrainId = typeof data.freePlayTerrainId === "string" && WORLDS_BY_ID[data.freePlayTerrainId] ? data.freePlayTerrainId : undefined;
     // The terrain the match STARTED on (the scar baseline): a
     // valid stored string is kept; anything else falls back to the
@@ -1888,7 +1900,7 @@ export function parseGame(json: string): GameState | null {
     // failing the match.
     const pLayout = gateLayout(data as GameState);
     data.gateHp =
-      Array.isArray(data.gateHp) && pLayout !== null && data.gateHp.length === pLayout.cols.length
+      Array.isArray(data.gateHp) && pLayout !== null && data.gateHp.length === gateTiles(pLayout).length
         ? data.gateHp.map((hp) =>
             typeof hp === "number" && Number.isFinite(hp) ? Math.max(0, Math.min(pLayout.hp, Math.floor(hp))) : pLayout.hp,
           )
@@ -4991,7 +5003,7 @@ function farmerTick(gs: GameState, f: Farmer, notify: Notify): void {
       return;
     }
     if (side.coins < 1) return;
-    const index = layout.cols.indexOf(target.c);
+    const index = gateIndex(layout, target.r, target.c);
     const restored = Math.min(10, layout.hp - gs.gateHp[index]!);
     spendCoins(gs, side, "repairs", 1);
     gs.gateHp[index]! += restored;
@@ -7433,6 +7445,8 @@ export interface WorldAnimalGrant {
   c: number;
 }
 export interface WorldDef {
+  /** Campaign map, independent of its enemy head start. */
+  mapId?: string;
   /** Campaign enemy barn maximum, independent of upgrades. */
   enemyBarnHP?: number;
   id: string;
@@ -7476,6 +7490,7 @@ export interface WorldDef {
 export const WORLDS: WorldDef[] = [
   {
     id: "first-steps",
+    mapId: "crossroads",
     n: 1,
     icon: "🌱",
     name: "First Steps",
@@ -7494,24 +7509,26 @@ export const WORLDS: WorldDef[] = [
   },
   {
     id: "open-field",
+    mapId: "crossroads",
     n: 2,
     icon: "🌻",
-    name: "Open Field",
-    mapName: "Open Field",
+    name: "First Harvest",
+    mapName: "First Harvest",
     difficulty: "Easy",
-    difficultyBasis: "field deficit 🪙 0 — the twist is the ground and the missing gate",
+    difficultyBasis: "field deficit 🪙 10 — one mature Coinflower already producing",
     oppLoadout: "sunflower-opener",
-    gate: null,
-    terrainRows: [{ rows: [3, 7], kind: "f" }],
-    enemyPlants: [],
+    gate: { row: 5, cols: [2, 3, 4, 5], hp: GATE_MAX_HP },
+    terrainRows: null,
+    enemyPlants: [{ species: "coin", r: 2, c: 3 }],
     playerPlants: [],
     enemyAnimals: [],
-    deficit: "nothing standing — but there is no gate, and the wide fertile band feeds the Opener's garden as fast as yours",
-    line: "No gate at all and a wide fertile band (five rows) — the sprint for the middle is wide open, against an economy opener that will use the same rich ground.",
-    chips: ["🚧 No gate", "🌾 Fertile ×5 rows", "⚖️ Even start", "🤖 Sunflower Opener"],
+    deficit: "one mature Coinflower already producing behind the fence",
+    line: "Return to Crossroads against an economy opener whose first Coinflower is already growing.",
+    chips: ["🚧 Gate ×4", "🌻 Enemy: 1 mature Coinflower", "🤖 Sunflower Opener"],
   },
   {
     id: "the-long-fence",
+    mapId: "narrow-divide",
     n: 3,
     enemyBarnHP: 250,
     icon: "🧱",
@@ -7534,16 +7551,17 @@ export const WORLDS: WorldDef[] = [
   },
   {
     id: "pod-line-head-start",
+    mapId: "narrow-divide",
     n: 4,
     enemyBarnHP: 300,
     icon: "🫛",
     name: "Pod Line Head Start",
     mapName: "Pod Line",
     difficulty: "Hard",
-    difficultyBasis: "field deficit 🪙 60 — 6 mature plants standing, 4 of them shooters on fertile",
+    difficultyBasis: "field deficit 🪙 60 — 6 mature plants standing, 4 of them shooters",
     oppLoadout: "baseline-ai",
-    gate: { row: 5, cols: [2, 3, 4, 5], hp: GATE_MAX_HP },
-    terrainRows: null,
+    gate: { row: 5, cols: [1, 2, 3, 4, 5, 6], hp: GATE_MAX_HP },
+    terrainRows: [{ rows: [4, 6], kind: "n" }],
     enemyPlants: [
       { species: "pod", r: 4, c: 2 },
       { species: "pod", r: 4, c: 3 },
@@ -7554,12 +7572,13 @@ export const WORLDS: WorldDef[] = [
     ],
     playerPlants: [],
     enemyAnimals: [],
-    deficit: "4 mature Pods on fertile ground covering every approach, and 2 Coinflowers already producing behind them",
-    line: "The enemy opens with four mature Pod Shooters on the fertile band (C5–F5), full water, covering every approach — and two Coinflowers already producing behind the line. You start fresh: turn the tide.",
-    chips: ["🚧 Gate ×4", "🫛 Enemy: 4 mature Pods on fertile", "🌻 Enemy: 2 Coinflowers producing", "🤖 Baseline AI"],
+    deficit: "4 mature Pods covering the approaches, and 2 Coinflowers already producing behind them",
+    line: "The enemy opens with four mature Pod Shooters on the grass behind Narrow Divide (C5–F5), full water, covering every approach — and two Coinflowers already producing behind the line. You start fresh: turn the tide.",
+    chips: ["🚧 Gate ×6", "🫛 Enemy: 4 mature Pods", "🌻 Enemy: 2 Coinflowers producing", "🤖 Baseline AI"],
   },
   {
     id: "rich-enemy",
+    mapId: "clover-basin",
     n: 5,
     enemyBarnHP: 350,
     icon: "🌊",
@@ -7568,7 +7587,7 @@ export const WORLDS: WorldDef[] = [
     difficulty: "Hard",
     difficultyBasis: "field deficit 🪙 70 — an economy already running, a Pod pair forward, a Chicken already through",
     oppLoadout: "pressure-offense",
-    gate: { row: 5, cols: [2, 3, 4, 5], hp: GATE_MAX_HP },
+    gate: null,
     terrainRows: null,
     enemyPlants: [
       { species: "coin", r: 2, c: 3 },
@@ -7580,10 +7599,11 @@ export const WORLDS: WorldDef[] = [
     enemyAnimals: [{ species: "chicken", r: 6, c: 4 }],
     deficit: "2 Coinflowers already producing, 2 mature Pods on the fertile band, and a Chicken already past the midline, marching on your barn",
     line: "Nothing here is a purse: the enemy's garden is already growing, its Pods already stand on the band, and its first Chicken is already past the midline. Pressure Offense just keeps the wave coming.",
-    chips: ["🚧 Gate ×4", "🌻 Enemy: 2 Coinflowers producing", "🫛 Enemy: 2 mature Pods forward", "🐓 Enemy: a Chicken already through", "🤖 Pressure Offense"],
+    chips: ["🌿 Clover Basin", "🌻 Enemy: 2 Coinflowers producing", "🫛 Enemy: 2 mature Pods forward", "🐓 Enemy: a Chicken already through", "🤖 Pressure Offense"],
   },
   {
     id: "fortress",
+    mapId: "clover-basin",
     n: 6,
     enemyBarnHP: 400,
     icon: "🏰",
@@ -7592,7 +7612,7 @@ export const WORLDS: WorldDef[] = [
     difficulty: "Brutal",
     difficultyBasis: "field deficit 🪙 120 — a defended barn, a held band, and a Pig already through",
     oppLoadout: "long-garden",
-    gate: { row: 5, cols: [2, 3, 4, 5], hp: GATE_MAX_HP },
+    gate: null,
     terrainRows: null,
     enemyPlants: [
       { species: "bramble", r: 2, c: 3 },
@@ -7607,7 +7627,52 @@ export const WORLDS: WorldDef[] = [
     enemyAnimals: [{ species: "pig", r: 6, c: 3 }],
     deficit: "a defended barn — 2 Brambles with a Coinflower behind each — a Snapper and 2 Pods holding the fertile band, and a Pig already past the midline",
     line: "The enemy barn starts defended by ground, not gold: Brambles on its doorstep with Coinflowers behind them, a Snapper and Pods holding the band, a Pig already through — and a Long Garden growing behind the wall.",
-    chips: ["🚧 Gate ×4", "🏰 Enemy: 2 Brambles + 2 Coinflowers at the barn", "🫛 Enemy: Snapper + 2 Pods on the band", "🐖 Enemy: a Pig already through", "🤖 Long Garden"],
+    chips: ["🌿 Clover Basin", "🏰 Enemy: 2 Brambles + 2 Coinflowers at the barn", "🫛 Enemy: Snapper + 2 Pods on the band", "🐖 Enemy: a Pig already through", "🤖 Long Garden"],
+  },
+  {
+    id: "garden-watch", n: 7, mapId: "garden-keeps", enemyBarnHP: 450,
+    icon: "🛡️", name: "Garden Watch", mapName: "Garden Watch", difficulty: "Brutal",
+    difficultyBasis: "field deficit 🪙 140 — a full garden and two Chickens outside the walls",
+    oppLoadout: "bramble-screen", gate: keepFence(), terrainRows: null,
+    enemyPlants: [
+      { species: "coin", r: 0, c: 2 }, { species: "coin", r: 0, c: 5 }, { species: "coin", r: 1, c: 2 },
+      { species: "bramble", r: 1, c: 5 }, { species: "bramble", r: 2, c: 2 }, { species: "bramble", r: 2, c: 5 },
+      { species: "pod", r: 2, c: 3 }, { species: "pod", r: 2, c: 4 },
+    ],
+    playerPlants: [], enemyAnimals: [{ species: "chicken", r: 4, c: 2 }, { species: "chicken", r: 4, c: 5 }],
+    deficit: "3 Coinflowers, 3 Brambles, 2 Pods, and 2 Chickens already outside the enemy keep",
+    line: "Break into a fully planted keep while two advance Chickens test your own walls.",
+    chips: ["🏰 Garden Keeps", "🌻 Enemy: 3 Coinflowers", "🛡️ Enemy: 5 defenders", "🐓 Enemy: 2 Chickens"],
+  },
+  {
+    id: "keep-siege", n: 8, mapId: "garden-keeps", enemyBarnHP: 500,
+    icon: "🏰", name: "Siege of the Keeps", mapName: "Keep Siege", difficulty: "Brutal",
+    difficultyBasis: "field deficit 🪙 170 — a full garden, a Pig, and a Goat",
+    oppLoadout: "long-garden", gate: keepFence(), terrainRows: null,
+    enemyPlants: [
+      { species: "coin", r: 0, c: 2 }, { species: "coin", r: 0, c: 5 }, { species: "coin", r: 1, c: 2 },
+      { species: "bramble", r: 1, c: 5 }, { species: "bramble", r: 2, c: 2 }, { species: "bramble", r: 2, c: 5 },
+      { species: "pod", r: 2, c: 3 }, { species: "pod", r: 2, c: 4 },
+    ],
+    playerPlants: [], enemyAnimals: [{ species: "pig", r: 4, c: 3 }, { species: "goat", r: 4, c: 5 }],
+    deficit: "3 Coinflowers, 3 Brambles, 2 Pods, and a Pig and Goat already outside the enemy keep",
+    line: "The same walled gardens, now backed by a heavier siege force and a tougher enemy barn.",
+    chips: ["🏰 Garden Keeps", "🌻 Enemy: 3 Coinflowers", "🐖 Enemy: Pig + Goat", "🤖 Long Garden"],
+  },
+  {
+    id: "eastern-crown", n: 9, mapId: "east-orchard", enemyBarnHP: 550,
+    icon: "👑", name: "The Eastern Crown", mapName: "Eastern Crown", difficulty: "Brutal",
+    difficultyBasis: "field deficit 🪙 200 — ten mature plants and two advanced Pigs",
+    oppLoadout: "pressure-offense", gate: orchardFence(), terrainRows: null,
+    enemyPlants: [
+      { species: "coin", r: 2, c: 2 }, { species: "coin", r: 2, c: 5 }, { species: "coin", r: 2, c: 6 }, { species: "coin", r: 2, c: 7 },
+      { species: "bramble", r: 3, c: 6 }, { species: "bramble", r: 3, c: 7 },
+      { species: "pod", r: 4, c: 4 }, { species: "pod", r: 4, c: 5 }, { species: "pod", r: 4, c: 6 }, { species: "pod", r: 4, c: 7 },
+    ],
+    playerPlants: [], enemyAnimals: [{ species: "pig", r: 6, c: 3 }, { species: "pig", r: 6, c: 6 }],
+    deficit: "4 Coinflowers, 2 Brambles, 4 Pods, and 2 Pigs already past the midline",
+    line: "Breach the fenced eastern orchard through its central entrance while two Pigs press the other lanes.",
+    chips: ["🌿 East Orchard", "🌻 Enemy: 4 Coinflowers", "🫛 Enemy: 4 Pods", "🐖 Enemy: 2 Pigs"],
   },
 ];
 export const WORLDS_BY_ID: Record<string, WorldDef> = Object.fromEntries(WORLDS.map((w) => [w.id, w]));
@@ -7639,6 +7704,59 @@ export function worldTerrain(terrainRows: WorldDef["terrainRows"]): string {
   return cells.join("");
 }
 
+export interface MatchMap {
+  id: string;
+  name: string;
+  description: string;
+  basics: string;
+  terrain: string;
+  gate: GateLayout | null;
+}
+const mapSoil = (soil: (r: number, c: number) => "n" | "f" | "a") => Array.from({ length: ROWS * COLS }, (_, i) => {
+  const r = Math.floor(i / COLS), c = i % COLS;
+  return isBarnTile(r, c) ? "n" : soil(r, c);
+}).join("");
+function keepFence(): GateLayout {
+  const tiles: { r: number; c: number }[] = [];
+  for (let r = 0; r < ROWS; r++) for (let c = 1; c <= 6; c++) {
+    const end = Math.min(r, ROWS - 1 - r);
+    if (end <= 3 && (c === 1 || c === 6 || end === 3)) tiles.push({ r, c });
+  }
+  return { row: 3, cols: [1, 2, 3, 4, 5, 6], hp: GATE_MAX_HP, tiles };
+}
+function orchardFence(): GateLayout {
+  const tiles: { r: number; c: number }[] = [];
+  for (let r = 2; r <= 8; r++) for (let c = 5; c < COLS; c++) {
+    if ((r === 2 || r === 8 || c === 5) && !(r === 5 && c === 5)) tiles.push({ r, c });
+  }
+  return { row: 2, cols: [5, 6, 7], hp: GATE_MAX_HP, tiles };
+}
+export const MATCH_MAPS: MatchMap[] = [
+  { id: "crossroads", basics: "Middle band, 4 fences", name: "Crossroads", description: "A fertile middle band divided by four fence sections.", terrain: canonicalTerrain(), gate: STANDARD_GATE },
+  { id: "greenway", basics: "Wide fertile band, no fences", name: "Greenway", description: "Five fertile center rows, with no fences to slow an advance.", terrain: worldTerrain([{ rows: [3, 7], kind: "f" }]), gate: null },
+  { id: "narrow-divide", basics: "1 fertile row, 6 fences", name: "Narrow Divide", description: "One fertile center row behind a six-section fence.", terrain: worldTerrain([{ rows: [4, 6], kind: "n" }]), gate: { row: GATE_ROW, cols: [1, 2, 3, 4, 5, 6], hp: GATE_MAX_HP } },
+  { id: "garden-keeps", basics: "Fenced gardens, dry middle", name: "Garden Keeps", description: "Fenced fertile gardens shelter both barns; dry ground separates them.", terrain: mapSoil((r, c) => Math.min(r, ROWS - 1 - r) <= 2 && c >= 2 && c <= 5 ? "f" : "a"), gate: keepFence() },
+  { id: "ribbon-fields", basics: "Alternating soil columns", name: "Ribbon Fields", description: "Mirrored ribbons of dry soil, grass, and fertile ground run the length of the field.", terrain: mapSoil((_r, c) => (["a", "n", "f", "n", "n", "f", "n", "a"] as const)[c]!), gate: null },
+  { id: "clover-basin", basics: "Fertile center, dry edges", name: "Clover Basin", description: "A rounded fertile patch sits in a grass basin, surrounded by dry edges.", terrain: mapSoil((r, c) => (r - 5) ** 2 + (c - 3.5) ** 2 <= 4 ? "f" : r === 0 || r === ROWS - 1 || c === 0 || c === COLS - 1 ? "a" : "n"), gate: null },
+  { id: "twin-lanes", basics: "2 fertile columns", name: "Twin Lanes", description: "Two fertile columns connect the barns through open grass.", terrain: mapSoil((r, c) => c === 3 || c === 4 ? "f" : r === 0 || r === ROWS - 1 ? "a" : "n"), gate: null },
+  { id: "east-orchard", basics: "Fenced orchard, 1 entrance", name: "East Orchard", description: "Fences enclose the fertile eastern orchard, with one entrance on the middle row at F6.", terrain: mapSoil((r, c) => r >= 3 && r <= 7 && c >= 6 ? "f" : r === 0 || r === ROWS - 1 ? "a" : "n"), gate: orchardFence() },
+];
+export const MATCH_MAPS_BY_ID: Record<string, MatchMap> = Object.fromEntries(MATCH_MAPS.map(map => [map.id, map]));
+export function mapForWorld(worldId: string): MatchMap {
+  return MATCH_MAPS_BY_ID[WORLDS_BY_ID[worldId]?.mapId ?? "crossroads"]!;
+}
+export function resolveMatchMap(id: string): MatchMap | undefined {
+  return MATCH_MAPS.find(map => map.id === id) ?? (Object.hasOwn(WORLDS_BY_ID, id) ? mapForWorld(id) : undefined);
+}
+export function applyMap(gs: GameState, mapId: string): boolean {
+  const map = resolveMatchMap(mapId);
+  if (!map) return false;
+  gs.mapId = map.id;
+  gs.terrain = map.terrain; gs.baseTerrain = map.terrain;
+  gs.gateHp = freshGate(map.gate); gs.gateMaxHp = map.gate?.hp ?? 0;
+  return true;
+}
+
 /** Apply a world to a FRESH match: its gate, its dealt terrain
  *  (which becomes the match's scar baseline), its granted plants
  *  (mature, full water, at their soil-scaled HP), and its granted
@@ -7661,19 +7779,18 @@ export function setStartingBarnHealth(gs: GameState, health: number, sideId?: Si
 }
 
 /** Free Play combines a map and an independent enemy head start, keeping the chosen AI. */
-export function applyFreePlay(gs: GameState, terrainId: string, headStartId: string, barnHealth = BARN_BASE_HP): boolean {
-  const terrain = WORLDS_BY_ID[terrainId];
-  if (!terrain) return false;
+export function applyFreePlay(gs: GameState, mapId: string, headStartId: string, barnHealth = BARN_BASE_HP): boolean {
+  const map = resolveMatchMap(mapId);
+  if (!map) return false;
   const head = WORLDS_BY_ID[headStartId];
-  gs.freePlayTerrainId = terrainId;
+  applyMap(gs, map.id);
+  gs.freePlayTerrainId = WORLDS_BY_ID[mapId] ? mapId : undefined;
   setStartingBarnHealth(gs, barnHealth);
   return applyWorldSetup(gs, {
-    ...terrain,
-    name: terrain.mapName,
-    enemyPlants: head?.enemyPlants ?? [],
-    enemyAnimals: head?.enemyAnimals ?? [],
-    playerPlants: [],
-    deficit: head?.deficit ?? "Empty field",
+    ...WORLDS[0]!, gate: map.gate, terrainRows: null,
+    name: map.name,
+    enemyPlants: head?.enemyPlants ?? [], enemyAnimals: head?.enemyAnimals ?? [],
+    playerPlants: [], deficit: head?.deficit ?? "Empty field",
   }, false);
 }
 
@@ -7681,6 +7798,7 @@ function applyWorldSetup(gs: GameState, w: WorldDef | undefined, campaign: boole
   if (!w) return false;
   gs.worldId = campaign ? w.id : "";
   if (campaign) {
+    applyMap(gs, mapForWorld(w.id).id);
     gs.oppLoadout = w.oppLoadout;
     setStartingBarnHealth(gs, BARN_BASE_HP, "P");
     setStartingBarnHealth(gs, w.enemyBarnHP ?? BARN_BASE_HP, "E");
@@ -7691,7 +7809,17 @@ function applyWorldSetup(gs: GameState, w: WorldDef | undefined, campaign: boole
     gs.terrain = worldTerrain(w.terrainRows);
     gs.baseTerrain = gs.terrain;
   }
-  const grant = (sideId: SideId, g: WorldPlantGrant): void => {
+  const grant = (sideId: SideId, source: WorldPlantGrant): void => {
+    // A head start's formation may intersect a different map's fences.
+    // Move only blocked grants to the nearest open tile on that side.
+    let g = source;
+    if (isGateTile(gs, g.r, g.c) || isBarnTile(g.r, g.c) || plantAt(gs, g.r, g.c)) {
+      const open = Array.from({ length: ROWS * COLS }, (_, i) => ({ r: Math.floor(i / COLS), c: i % COLS }))
+        .filter(tile => (sideId === "E" ? tile.r <= Math.floor(ROWS / 2) : tile.r >= Math.floor(ROWS / 2)) && !isBarnTile(tile.r, tile.c) && !isGateTile(gs, tile.r, tile.c) && !plantAt(gs, tile.r, tile.c))
+        .sort((a, b) => Math.abs(a.r - g.r) + Math.abs(a.c - g.c) - Math.abs(b.r - g.r) - Math.abs(b.c - g.c))[0];
+      if (!open) return;
+      g = { ...source, ...open };
+    }
     const maxHp = plantMatureHp(g.species, terrainAt(gs, g.r, g.c));
     gs.sides[sideId].plants[key(g.r, g.c)] = {
       side: sideId, species: g.species, r: g.r, c: g.c,

@@ -25,7 +25,7 @@ barnFrontTiles, bucketCap, buyWaterDrop, callFarmerHome, canSwapFarmerWork, farm
 coordLabel, describeOrder, dist, enqueueAnimalOrder, enqueueSeedOrder, enqueueUpgradeOrder, fmtRate,
 applyFreePlay, freshGame, gameTick, gateHpAt, GATE_MAX_HP, gateLayout, gateStandingAt, injectPlantTask, isBarnTile, key, logEvent, moveQueuedOrder, orderBlockReason, orderCost, other, parseGame, parseTileKeyStrict, plantAt, plantAttackDamage, plantCoinInterval, plantMatureHp, plantThornDamage, plantEmoji, queueFenceRepair, queueRepairUnit,
 plannedUpgradeLevel, plantRangeTiles, processOrderQueue, pumpRate, queuedSeedWaterDemand, removeQueuedOrder, runPlay, sanitizeRules, serializeGame,
-canonicalTerrain, stageOf, soilPowerApprox, terrainAt, terrainGrowthAt, TERRAIN_NAME, upgCost, upgDef, upgGainText, upgValueAt, upgValueText, WATER_BUY_PRICE, waterDropFits, waterSummary,
+MATCH_MAPS_BY_ID, canonicalTerrain, stageOf, soilPowerApprox, terrainAt, terrainGrowthAt, TERRAIN_NAME, upgCost, upgDef, upgGainText, upgValueAt, upgValueText, WATER_BUY_PRICE, waterDropFits, waterSummary,
 applyWorld, WORLDS_BY_ID,
 type Animal, type AnimalId, type Farmer, type GameState, type PlantId, type SeedJob,
 type Side, type SideId,
@@ -658,7 +658,7 @@ function FarmerPriorityNotice({ change }: { change?: { tick: number; reason: str
   return visible && change ? <p className="queueAutoStatus" role="status">Auto priority · {change.reason}</p> : null;
 }
 
-export function App({ api, online, landing = false, openLobby, multiplayerContent }: { api: GameStorage; online?: OnlineGame; landing?: boolean; openLobby?: () => void; multiplayerContent?: ReactNode }) {
+export function App({ api, online, landing = false, openLobby, multiplayerContent, multiplayerStatus, initialMultiplayer }: { api: GameStorage; online?: OnlineGame; landing?: boolean; openLobby?: () => void; multiplayerContent?: ReactNode; multiplayerStatus?: "connecting" | "online" | "error"; initialMultiplayer?: boolean }) {
   const ownSide = online?.side ?? "P";
   const enemySide = other(ownSide);
   const isOnline = online !== undefined;
@@ -681,7 +681,7 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
   const inspectorTriggerRef = useRef<HTMLButtonElement>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [displaySettingsOpen, setDisplaySettingsOpen] = useState(false);
-  const [issueTrackerOpen, setIssueTrackerOpen] = useState(false);
+  const [issueTrackerOpen, setIssueTrackerOpen] = useState(() => new URLSearchParams(location.search).has("feedback"));
   const [issueTrackerFilter, setIssueTrackerFilter] = useState<"all" | "open">("all");
   const [issueSnapshot, setIssueSnapshot] = useState<IssueSnapshot | null>(null);
   const [enemyColor, setEnemyColor] = useState(readEnemyColor);
@@ -837,7 +837,8 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
   const queueSave = (g: GameState) => {
     if (isOnline || g.tutorial) return;
     const mode = soloMode(g);
-    savedModesRef.current[mode] = g;
+    savedModesRef.current = { [mode]: g };
+    pendingSaveRef.current.clear();
     pendingSaveRef.current.set(mode, serializeGame(g));
     if (savingRef.current) return;
     savingRef.current = true;
@@ -910,12 +911,7 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
     if (isOnline || initRef.current || !load.data || !load.isFetchedAfterMount) return;
     initRef.current = true;
     const parsed = load.data.state ? parseGame(load.data.state) : null;
-    for (const mode of ["campaign", "free-play"] as const) {
-      const raw = load.data.slots?.[mode];
-      const saved = raw ? parseGame(raw) : null;
-      if (saved && !saved.tutorial) savedModesRef.current[mode] = saved;
-    }
-    if (parsed && !parsed.tutorial) savedModesRef.current[soloMode(parsed)] ??= parsed;
+    if (parsed && !parsed.tutorial) savedModesRef.current = { [soloMode(parsed)]: parsed };
     void (async () => {
       // A Challenge Hub world may be ARMED for the next start (the
       // keeper arms one from chat when the player asks for a
@@ -2295,8 +2291,8 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
   }
 
   const dockFarmer = P.farmers[0];
-  const showFarmerDock = !setupOpen && !toolbarInspector && !gs.gameOver;
-  const showQueueSidebar = queueSidebarActive && queueVisible && !setupOpen && !toolbarInspector && !gs.gameOver;
+  const showFarmerDock = !setupOpen && !gs.gameOver;
+  const showQueueSidebar = queueSidebarActive && queueVisible && !setupOpen && !gs.gameOver;
   const dockPanelOpen = (sel.type === "queue" && !showQueueSidebar) || (sel.type === "upgrades" && !wideLayout);
   const seedPickerOpen = sel.type === "tile" && !gateStandingAt(gs, sel.r, sel.c) && !queuedSeedAt(sel.r, sel.c) && !plantAt(gs, sel.r, sel.c);
   const selectionPanelOpen = !!draw || (!dockPanelOpen && !seedPickerOpen && sel.type !== "none" && sel.type !== "animals" && sel.type !== "queue" && sel.type !== "upgrades");
@@ -2353,7 +2349,6 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
   const FarmerStatusTag = wideLayout ? "div" : "button";
   const settingsContent = (
         <>
-          <div className="issueReportActions"><button type="button" className="wideNavButton" onClick={openIssueReport}>💬 Send feedback</button><button type="button" className="wideNavButton" onClick={() => setIssueTrackerOpen(true)}>Feedback history</button></div>
           <fieldset className="enemyColorSettings displayFrameSettings">
             <legend>Display</legend>
             <div className="panelPlacementSettings">
@@ -2397,6 +2392,7 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
       data-enemy-color={enemyColor}
       data-own-side={ownSide}
       data-display-frame="fill"
+      data-in-game={!setupOpen || undefined}
       data-wide-layout={wideLayout || undefined}
       data-queue-sidebar={showQueueSidebar || undefined}
       onClickCapture={(event) => {
@@ -2486,13 +2482,12 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
                 <div className="toolbarPlayback">
                   {!gs.gameOver && (
                     <button type="button" className="toolIcon"
-                      title={onlinePaused ? (localPlayer.wantsPlay ? "Ready to play" : "Play") : `Pause (${localPlayer.timeouts})`}
-                      aria-label={onlinePaused ? (localPlayer.wantsPlay ? "Ready to play" : "Play") : `Pause (${localPlayer.timeouts})`}
-                      disabled={onlinePaused ? waitingForConnection || localPlayer.wantsPlay : localPlayer.timeouts === 0}
+                      title={onlinePaused ? (localPlayer.wantsPlay ? "Ready to play" : "Play") : "Pause"}
+                      aria-label={onlinePaused ? (localPlayer.wantsPlay ? "Ready to play" : "Play") : "Pause"}
+                      disabled={onlinePaused ? waitingForConnection || localPlayer.wantsPlay : false}
                       onClick={() => online.control(onlinePaused ? "play" : "pause")}
                     >
                       <span aria-hidden="true">{onlinePaused ? "▶" : "⏸"}</span>
-                      <span className="controlBadge" aria-hidden="true">{localPlayer.timeouts}</span>
                     </button>
                   )}
                 </div>
@@ -2533,7 +2528,7 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
             {!toolbarInspector && matchNotice}
           </header>
 
-          <div id="boardWrap" hidden={toolbarInspector !== null} onPointerDown={event => {
+          <div id="boardWrap" onPointerDown={event => {
             if (!drawRef.current && (event.target === event.currentTarget || event.target === boardRef.current)) setSel({ type: "none" });
           }}>
             {showQueueSidebar && <aside className="queueSidebar" id={toolbarId + "-queue-sidebar"} aria-label="Queue sidebar">
@@ -2867,25 +2862,28 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
             onDismiss={() => setSetupOpen(false)}
             onStart={newGame}
             onTutorial={startTutorial}
+            onFeedback={openIssueReport}
             openLobby={openLobby}
             settingsContent={settingsContent}
             multiplayerContent={multiplayerContent}
+            multiplayerStatus={multiplayerStatus}
+            initialMultiplayer={initialMultiplayer}
           />
         </div>
       )}
 
       {online && settingsOpen && (
         <OverlaySheet title="Match settings" onClose={() => setSettingsOpen(false)}>
-            <p>Speed {online.settings.speed}× · {online.settings.timeouts} timeouts per player · Barns {online.settings.barnHealth} HP</p>
+            <p>Map {MATCH_MAPS_BY_ID[online.settings.mapId]?.name ?? "Crossroads"} · Speed {online.settings.speed}× · Barns {online.settings.barnHealth} HP</p>
             {online.host
               ? <ScreenshotPreview screenshot={online.screenshot} />
               : <ScreenshotShare send={online.sendScreenshot} />}
             {[ownSide, enemySide].map((side) => {
-              const { name, device, timeouts, connected } = online.players[side];
+              const { name, device, connected } = online.players[side];
               return (
                 <section key={side} className="match-device-stats">
                   <h3>{name}{side === ownSide ? " (you)" : ""}</h3>
-                  <p>{connected ? "Connected" : "Disconnected"} · {timeouts} timeouts left</p>
+                  <p>{connected ? "Connected" : "Disconnected"}</p>
                   <p>Viewport {device.width} × {device.height} CSS px</p>
                   <p>Screen {device.screenWidth} × {device.screenHeight} CSS px · {device.pixelRatio.toFixed(2)}× pixel ratio</p>
                   <p>{device.touch ? "Touch input" : "No touch input"}</p>

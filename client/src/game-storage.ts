@@ -83,36 +83,27 @@ function progress(): { results: Record<string, WorldResult>; recorded: number[] 
   }
 }
 
-function migrateLegacySave() {
-  const raw = read("save");
-  const legacy = stamp(raw);
-  if (raw && legacy && !legacy.tutorial) {
-    const slot = `save:${soloMode(legacy)}`;
-    if (!read(slot)) write(slot, raw);
-  }
-}
-
+/** One active solo save; old per-mode slots are only migration fallbacks. */
 export const browserStorage: GameStorage = {
   async loadGame() {
-    migrateLegacySave();
-    const state = read("save");
-    const legacy = stamp(state);
-    const slots: SavedGames = {};
-    for (const mode of ["campaign", "free-play"] as const) {
-      const raw = read(`save:${mode}`) ?? (legacy && !legacy.tutorial && soloMode(legacy) === mode ? state : null);
-      if (raw) slots[mode] = raw;
+    let state = read("save");
+    const current = stamp(state);
+    if (!current || current.tutorial) {
+      state = [read("save:campaign"), read("save:free-play")]
+        .filter((raw): raw is string => !!raw && !!stamp(raw) && !stamp(raw)!.tutorial)
+        .sort((a, b) => stamp(b)!.gameNumber - stamp(a)!.gameNumber || stamp(b)!.tick - stamp(a)!.tick)[0] ?? null;
+      if (state) write("save", state);
     }
+    const saved = stamp(state);
+    const slots: SavedGames = {};
+    if (state && saved && !saved.tutorial) slots[soloMode(saved)] = state;
     return { state, slots };
   },
   async saveGame({ state }) {
-    migrateLegacySave();
     const next = stamp(state);
     if (!next || next.tutorial) return;
-    const mode = soloMode(next);
-    const slot = `save:${mode}`;
-    const old = stamp(read(slot)) ?? (() => { const legacy = stamp(read("save")); return legacy && soloMode(legacy) === mode ? legacy : null; })();
-    if (old && (old.gameNumber > next.gameNumber || (old.gameNumber === next.gameNumber && old.tick > next.tick))) return;
-    write(slot, state);
+    const old = stamp(read("save"));
+    if (old && !old.tutorial && (old.gameNumber > next.gameNumber || (old.gameNumber === next.gameNumber && old.tick > next.tick))) return;
     write("save", state);
   },
   async claimGameNumber() {

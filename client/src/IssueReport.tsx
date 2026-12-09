@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { OverlaySheet } from "./OverlaySheet";
 import { prepareFeedbackAttachment, MAX_FEEDBACK_ATTACHMENTS, MAX_FEEDBACK_ATTACHMENT_DATA, type FeedbackAttachment } from "./feedback-attachments";
 import { issueId, issueReporter, saveIssue, type StoredIssue } from "./issue-store";
-import { connectIssueReceiver, isIssueDevelopment, type IssueConnection } from "./issue-sharing";
+import { connectIssueReceiver, type IssueConnection } from "./issue-sharing";
 import { readDeviceStats } from "./match-settings";
 
 /** Capture the visible layout before opening the report changes it. */
@@ -40,21 +40,21 @@ export function useIssueChannel() {
   const [message, setMessage] = useState("");
   const [attempt, setAttempt] = useState(0);
   const connection = useRef<IssueConnection | null>(null);
-  const available = isIssueDevelopment();
+  const available = true;
   useEffect(() => {
     if (!available) return;
     connection.current = connectIssueReceiver((ready, text) => { setConnected(ready); setMessage(text); });
     return () => { connection.current?.close(); connection.current = null; };
   }, [available, attempt]);
   return { available, connected, message, retry: () => { setConnected(false); setAttempt(n => n + 1); },
-    send: async (report: StoredIssue) => { if (!connection.current) throw new Error("Laptop receiver is not connected."); await connection.current.send(report); } };
+    send: async (report: StoredIssue) => { if (!connection.current) throw new Error("No feedback device is connected."); await connection.current.send(report); } };
 }
 
 export function FeedbackConnectionStatus({ connected, message, retry }: { connected: boolean; message: string; retry(): void }) {
   const connecting = !connected && /connecting|checking/i.test(message);
   return <div className="feedbackConnection" role="status" data-connected={connected} title={message}>
     <span className="feedbackConnectionIcon" aria-hidden="true">{connected ? "●" : connecting ? "◌" : "○"}</span>
-    <span>{connected ? "Laptop connected" : connecting ? "Connecting…" : "Not connected"}</span>
+    <span>{connected ? "Connected" : connecting ? "Connecting…" : "Not connected"}</span>
     {!connected && !connecting && <button type="button" onClick={retry}>Retry</button>}
   </div>;
 }
@@ -111,22 +111,21 @@ export function IssueReport({ snapshot, onClose, onViewFeedback }: { snapshot: I
     } catch (error) { setMessage(error instanceof Error ? error.message : "Could not attach files."); }
     finally { setBusy(false); }
   };
-  if (shared) return <OverlaySheet compact title="Thank you" onClose={onClose}>
+  if (shared) return <OverlaySheet adaptive compact title="Thank you" onClose={onClose}>
     <div className="feedbackThanks">
       <span className="feedbackSuccessIcon" aria-hidden="true">✓</span>
       <h3>Thanks for your feedback!</h3>
-      <p>Saved here and received by the laptop.</p>
+      <p>Saved here and received by a connected device.</p>
       <div className="issueReportActions"><button type="button" disabled>✓ Saved</button><button type="button" disabled>✓ Shared</button></div>
       <button type="button" onClick={() => onViewFeedback(true)}>View all open feedback</button>
       <button type="button" onClick={() => onViewFeedback(false)}>View all feedback</button>
     </div>
   </OverlaySheet>;
-  return <OverlaySheet compact title="Send feedback" onClose={onClose}>
+  return <OverlaySheet adaptive compact title="Send feedback" onClose={onClose}>
     <div className="issueReport">
-      <button type="button" className="feedbackHistoryLink" onClick={() => onViewFeedback(false)}>View all feedback</button>
       <div className="feedbackComposer">
-        <span className="feedbackLabel">Feedback</span>
-        <div className="feedbackEditor" role="textbox" aria-label="Feedback message" aria-multiline="true" contentEditable={!busy} suppressContentEditableWarning data-placeholder="Share an idea, describe a problem, or paste an image…"
+        <label className="feedbackLabel" htmlFor="feedback-message">What’s on your mind?</label>
+        <div id="feedback-message" className="feedbackEditor" role="textbox" aria-label="Feedback message" aria-multiline="true" contentEditable={!busy} suppressContentEditableWarning data-placeholder="Share an idea, describe a problem, or paste an image…"
           onInput={event => {
             const editor = event.currentTarget;
             const images = Array.from(editor.querySelectorAll("img"));
@@ -151,7 +150,7 @@ export function IssueReport({ snapshot, onClose, onViewFeedback }: { snapshot: I
             }
           }} />
         <input ref={fileInput} type="file" multiple hidden disabled={busy} onChange={event => { const files = Array.from(event.target.files ?? []); event.target.value = ""; void attach(files); }} />
-        <button type="button" className="feedbackAttach" disabled={busy || attachments.length >= MAX_FEEDBACK_ATTACHMENTS} onClick={() => fileInput.current?.click()}>📎 Attach files</button>
+        <div className="feedbackTools"><button type="button" className="feedbackAttach" disabled={busy || attachments.length >= MAX_FEEDBACK_ATTACHMENTS} onClick={() => fileInput.current?.click()}>📎 Attach files</button>
         <button type="button" className="feedbackPaste" disabled={busy || attachments.length >= MAX_FEEDBACK_ATTACHMENTS} onClick={async () => {
           if (!window.isSecureContext || !navigator.clipboard?.read) { setMessage("This browser needs HTTPS for clipboard image access. Use Attach files to choose the image on this connection."); return; }
           try {
@@ -164,7 +163,7 @@ export function IssueReport({ snapshot, onClose, onViewFeedback }: { snapshot: I
             if (!files.length) { setMessage("No image found on the clipboard. Copy an image or use Attach files."); return; }
             await attach(files);
           } catch { setMessage("Clipboard image access was blocked. Allow clipboard access, paste into the message, or use Attach files."); }
-        }}>📋 Paste image</button>
+        }}>📋 Paste image</button></div>
         <small>Paste images or attach files · up to 8 attachments.</small>
         <div className="feedbackAttachments">
           {attachments.map((attachment, i) => <figure key={i}>
@@ -174,10 +173,10 @@ export function IssueReport({ snapshot, onClose, onViewFeedback }: { snapshot: I
           </figure>)}
         </div>
       </div>
-      <small>Save privately, or share with the laptop.</small>
-      {channel.available && <FeedbackConnectionStatus connected={channel.connected} message={channel.message} retry={channel.retry} />}
-      <div className="issueReportActions"><button type="button" disabled={busy || saved} onClick={() => void save(false)}>{operation === "save" ? "Saving…" : saved ? "✓ Saved" : "Save feedback"}</button>
-      {channel.available && <button type="button" disabled={busy || !channel.connected || shared} onClick={() => void save(true)}>{operation === "share" ? "Sharing…" : shared ? "✓ Shared" : "Share feedback"}</button>}</div>
+      <div className="feedbackDelivery"><small>Save on this device, or share with connected players.</small>
+      {channel.available && <FeedbackConnectionStatus connected={channel.connected} message={channel.message} retry={channel.retry} />}</div>
+      <div className="issueReportActions feedbackSubmitActions"><button type="button" disabled={busy || saved} onClick={() => void save(false)}>{operation === "save" ? "Saving…" : saved ? "✓ Saved" : "Save feedback"}</button>
+      {channel.available && <button type="button" className="feedbackPrimary" disabled={busy || !channel.connected || shared} onClick={() => void save(true)}>{operation === "share" ? "Sharing…" : shared ? "✓ Shared" : "Share feedback"}</button>}<button type="button" className="feedbackHistoryLink" onClick={() => onViewFeedback(false)}>View all feedback</button></div>
       {message && <p role="status">{message}</p>}
     </div>
   </OverlaySheet>;

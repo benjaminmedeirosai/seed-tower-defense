@@ -1,5 +1,6 @@
 import Peer, { type DataConnection } from "peerjs";
-import { issueSync } from "./issue-sync";
+import { CHANNEL, FEEDBACK_LABEL, feedbackHostId, lobbyRoom } from "./lobby";
+import { feedbackPeerCount, shareFeedbackWithPeers, issueSync } from "./issue-sync";
 import { saveIssue, parseSharedIssue, wireIssue, type StoredIssue } from "./issue-store";
 
 const LABEL = "seed-issue-report-v1";
@@ -50,7 +51,7 @@ export function startIssueReceiver(): () => void {
   return () => { stopped = true; localReceiverReady = false; links.forEach(link => link.close()); connections.forEach(conn => conn.close()); peer?.destroy(); };
 }
 export type IssueConnection = { send(report: StoredIssue): Promise<void>; close(): void };
-export function connectIssueReceiver(onStatus: (connected: boolean, message: string) => void): IssueConnection {
+function connectLocalIssueReceiver(onStatus: (connected: boolean, message: string) => void): IssueConnection {
   let stopped = false; let peer: Peer | undefined; let conn: DataConnection | undefined;
   let sync: ReturnType<typeof issueSync> | undefined;
   let local = false; let ready = false; let lastReply = Date.now();
@@ -98,4 +99,42 @@ export function connectIssueReceiver(onStatus: (connected: boolean, message: str
     },
     close() { stopped = true; sync?.close(); clearTimeout(initialTimeout); clearInterval(heartbeat); if (pending) { clearTimeout(pending.timeout); pending.reject(new Error("Report connection closed.")); pending = undefined; } conn?.close(); peer?.destroy(); },
   };
+}
+
+/** Shared feedback can travel over any live game or feedback-only connection. */
+export function connectIssueReceiver(onStatus: (connected: boolean, message: string) => void): IssueConnection {
+  let localReady = false; let localMessage = "Join a lobby or open a feedback link to share.";
+  const update = () => onStatus(feedbackPeerCount() > 0 || localReady, feedbackPeerCount() ? `Connected to ${feedbackPeerCount()} feedback peer(s).` : localMessage);
+  const local = isIssueDevelopment() ? connectLocalIssueReceiver((ready, message) => { localReady = ready; localMessage = message; update(); }) : undefined;
+  window.addEventListener("seed-feedback-peers", update); update();
+  return { send: report => feedbackPeerCount() ? shareFeedbackWithPeers(report) : localReady && local ? local.send(report) : Promise.reject(new Error(localMessage)),
+    close() { window.removeEventListener("seed-feedback-peers", update); local?.close(); } };
+}
+
+/** A feedback-only reader connects to a lobby host without occupying a player seat. */
+export function startFeedbackReader(room: string): () => void {
+  let stopped = false; let peer: Peer | undefined; let conn: DataConnection | undefined;
+  let link: ReturnType<typeof issueSync> | undefined; let retry: ReturnType<typeof setTimeout> | undefined;
+  let generation = 0;
+  const reconnect = () => { if (!stopped && !retry) retry = setTimeout(() => { retry = undefined; connect(); }, 5000); };
+  const connect = () => {
+    const current = ++generation;
+    if (stopped) return;
+    link?.close(); link = undefined; conn?.close(); peer?.destroy();
+    const reader = new Peer(); peer = reader;
+    const active = () => !stopped && generation === current;
+    reader.on("open", () => {
+      if (!active()) return;
+      const connection = reader.connect(feedbackHostId(lobbyRoom(room)), { label: FEEDBACK_LABEL, reliable: true, metadata: { protocol: CHANNEL } });
+      conn = connection;
+      connection.on("open", () => { if (active()) link = issueSync(message => { if (connection.open) connection.send(message); }); });
+      connection.on("data", raw => { if (active() && raw && typeof raw === "object") void link?.receive(raw as Record<string, unknown>); });
+      connection.on("close", () => { if (active()) { link?.close(); link = undefined; reconnect(); } });
+      connection.on("error", () => { if (active()) { link?.close(); link = undefined; reconnect(); } });
+    });
+    reader.on("error", () => { if (active()) reconnect(); });
+    reader.on("disconnected", () => { if (active()) reconnect(); });
+  };
+  connect();
+  return () => { stopped = true; generation++; clearTimeout(retry); link?.close(); conn?.close(); peer?.destroy(); };
 }

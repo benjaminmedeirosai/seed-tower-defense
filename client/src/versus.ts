@@ -1,5 +1,5 @@
 import {
-  ANIMALS, ANIMAL_IDS, COLS, DEFAULT_RULES, PLANT_IDS, ROWS, UPGRADES,
+  applyMap, ANIMALS, ANIMAL_IDS, COLS, DEFAULT_RULES, PLANT_IDS, ROWS, UPGRADES,
   barnFrontTiles, buyWaterDrop, callFarmerHome, cancelFarmerWork, clearFarmerWork, clearOrderQueue,
   enqueueAnimalOrder, enqueueSeedOrder, enqueueUpgradeOrder, freshGame, injectPlantTask,
   isBarnTile, key, moveFarmerWork, moveQueuedOrder, other, parseTileKeyStrict, processOrderQueue,
@@ -21,8 +21,9 @@ export type MatchAction =
   | { kind: "set-plant-watering"; r: number; c: number; enabled: boolean }
   | { kind: "clear-orders" | "clear-farmer-work" | "clear-queue" | "water" };
 
-export function freshVersus(barnHealth = 200): GameState {
+export function freshVersus(barnHealth = 200, mapId = "crossroads"): GameState {
   const game = freshGame();
+  applyMap(game, mapId);
   setStartingBarnHealth(game, barnHealth);
   game.versus = true;
   game.oppLoadout = "";

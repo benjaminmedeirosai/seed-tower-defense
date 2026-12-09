@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { OverlaySheet } from "./OverlaySheet";
 import { useIssueChannel, FeedbackConnectionStatus } from "./IssueReport";
-import { downloadIssue, issueReporter, listIssues, saveIssue, setIssueStatus, type StoredIssue } from "./issue-store";
+import { downloadAllFeedback, downloadIssue, issueReporter, listIssues, saveIssue, setIssueStatus, type StoredIssue } from "./issue-store";
 import { downloadFeedbackAttachment } from "./feedback-attachments";
 
 export function IssueTracker({ onClose, initialFilter = "all" }: { onClose(): void; initialFilter?: "all" | "open" }) {
@@ -24,12 +24,13 @@ export function IssueTracker({ onClose, initialFilter = "all" }: { onClose(): vo
   return <OverlaySheet title="Feedback history" onClose={onClose}>
     <div className="issueTracker">
       {channel.available && <FeedbackConnectionStatus connected={channel.connected} message={channel.message} retry={channel.retry} />}
+      <div className="issueReportActions"><button type="button" onClick={() => downloadAllFeedback(reports)}>Export all feedback</button><a className="feedbackDataLink" href={`?lobby=${encodeURIComponent(new URLSearchParams(location.search).get("lobby") ?? "main")}&feedback=1`} target="_blank" rel="noreferrer">Open feedback link</a></div>
       {report ? <article>
         <button type="button" onClick={() => setSelected(null)}>← All feedback ({reports.length})</button>
         <h3>{report.status === "fixed" ? "Fixed" : "Open"} · {report.reporter.name}</h3>
         <p>{report.reporter.device} · {new Date(report.diagnostics.capturedAt).toLocaleString()}</p>
         <p className="issueDescription">{report.description || "No description"}</p>
-        <p>{report.sharedAt ? "Shared · laptop confirmed receipt" : report.reporter.id !== self.id ? "Synced from another device" : "Not shared by this device"}{report.published ? " · Available for sync" : " · Local only"}</p>
+        <p>{report.sharedAt ? "Shared · receipt confirmed" : report.reporter.id !== self.id ? "Synced from another device" : "Not shared by this device"}{report.published ? " · Available for sync" : " · Local only"}</p>
         <div className="issueReportActions">
           <button type="button" disabled={busy} onClick={async () => {
             setBusy(true); try { await setIssueStatus(report, report.status === "fixed" ? "open" : "fixed"); }
@@ -38,7 +39,7 @@ export function IssueTracker({ onClose, initialFilter = "all" }: { onClose(): vo
           <button type="button" onClick={() => downloadIssue(report)}>Export feedback</button>
           {channel.available && <button type="button" disabled={busy || !channel.connected} onClick={async () => {
             setBusy(true); const shared = { ...report, published: true }; setMessage("");
-            try { await saveIssue(shared); await channel.send(shared); await saveIssue(shared, "shared"); setMessage("Laptop confirmed receipt. Saved in both browsers."); }
+            try { await saveIssue(shared); await channel.send(shared); await saveIssue(shared, "shared"); setMessage("Receipt confirmed. Saved on both devices."); }
             catch (error) { setMessage("Local copy is safe. " + String(error)); } finally { setBusy(false); }
           }}>{report.sharedAt ? "Share again" : "Share feedback"}</button>}
         </div>

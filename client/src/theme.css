@@ -1186,19 +1186,6 @@
   max-height: 100%;
   padding: 0;
 }
-.game.gameBoard.inspecting {
-  display: flex;
-  flex-direction: column;
-  height: 100dvh;
-  min-height: 0;
-  overflow: hidden;
-}
-.game.gameBoard.inspecting #topbar {
-  flex: none;
-  width: 100%;
-  padding-bottom: 0;
-  border-bottom-width: 1px;
-}
 .game .toolbarInspector {
   display: flex;
   flex: 1;
@@ -1820,8 +1807,6 @@
 .game .fieldReferenceDescription { display: block; margin: 3px 0; color: var(--g-ink2); font-size: 12px; font-weight: 400; line-height: 1.4; }
 .game .fieldUpgradeDescription { margin: 4px 0 0 37px; color: var(--g-ink2); font-size: 12px; line-height: 1.4; }
 
-.game .settingsTutorial h4 { margin: 8px 0 4px; font-size: 14px; }
-.game .settingsTutorial { margin-bottom: 12px; }
 
 /* Selected navigation identifies menu subpages; reserve rows for useful actions. */
 .game .hubCampaignActions { display: flex; gap: 6px; align-items: stretch; margin-bottom: 12px; }

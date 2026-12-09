@@ -105,3 +105,8 @@ export function parseSharedIssue(body: unknown): StoredIssue {
     || !["open", "fixed"].includes(report.status) || typeof report.statusBy !== "string" || !report.published) throw new Error("Invalid report.");
   return wireIssue(report);
 }
+
+export function downloadAllFeedback(reports: StoredIssue[]): void {
+  const url = URL.createObjectURL(new Blob([JSON.stringify({ format: "seed-feedback-export-v1", exportedAt: new Date().toISOString(), reports }, null, 2)], { type: "application/json" }));
+  const link = document.createElement("a"); link.href = url; link.download = "seed-feedback.json"; document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}

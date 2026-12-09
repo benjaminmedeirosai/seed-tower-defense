@@ -1,11 +1,12 @@
 import { useState, type ReactNode } from "react";
 import {
-  ANIMALS, ANIMAL_IDS, ATTACK_PERIOD, BARN_UPGRADE_IDS, FARMER_UPGRADE_IDS,
+  MATCH_MAPS, ANIMALS, ANIMAL_IDS, ATTACK_PERIOD, BARN_UPGRADE_IDS, FARMER_UPGRADE_IDS,
   IMMATURE_DRAIN, IMMATURE_HP, MATURE_AGE, MAX_UPGRADE_LEVEL, PLANTS, PLANT_IDS, REPAIR_HP_PER_UNIT,
   REPAIR_TICKS_PER_UNIT, STANDARD_GATE, WATER_BUY_PRICE,
   coordLabel, farmerDefenseDmg, farmerSpeedAt, fmtRate, rulesSummary, soilPowerApprox, upgDef, upgGainText, upgValueAt,
   plantAttackDamage, plantCoinInterval, plantMatureHp, plantThornDamage, type PlantId, type Side, type TerrainKind,
 } from "./game";
+import { MapPreview } from "./MapPreview";
 import { Coin } from "./Coin";
 import { DropPips } from "./DropPips";
 import type { RuleRequest } from "./game-storage";
@@ -16,7 +17,7 @@ const TABS = [
   ["overview", "Overview", "📖"],
   ["plants", "Plants", "🌱"],
   ["animals", "Animals", "🐾"],
-  ["terrain", "Terrain", "🌿"],
+  ["terrain", "Maps", "🗺️"],
   ["farmers", "Farmer", "🧑‍🌾"],
   ["upgrades", "Upgrades", "🔨"],
 ] as const;
@@ -183,7 +184,7 @@ export function FieldDictionary({ side, onClose, ruleRequests, embedded }: {
               Spend coins on seeds, animals, and upgrades. Your pump supplies free water; buy extra drops or queue repairs when needed. Queue shows pending work.
             </Entry>
           </section>
-          <p className="fieldHint">The other tabs explain the details. For hands-on practice, choose Settings → Start tutorial from the main menu.</p>
+          <p className="fieldHint">The other tabs explain the details. For hands-on practice, choose Tutorial from the main menu.</p>
         </>}
         {tab === "plants" && <>
           <section className="fieldGroup" aria-label="Mature plants">
@@ -228,18 +229,21 @@ export function FieldDictionary({ side, onClose, ruleRequests, embedded }: {
           </section>
         </>}
         {tab === "terrain" && <>
+          <section className="fieldGroup" aria-label="Maps"><h3>Maps</h3><p className="fieldHint">All maps use the standard 8 × 11 field and mirror the soil and fences between the two barns.</p>
+            {MATCH_MAPS.map(map => <article className="dictionaryMap" key={map.id}><MapPreview map={map} /><div><h4>{map.name}</h4><p>{map.description}</p></div></article>)}
+          </section>
           <section className="fieldGroup" aria-label="Soil">
             <h3>Soil</h3>
-            <Entry icon="🌱" title="Fertile soil" terrain="fertile" stats={[`≈${Math.round(soilPowerApprox("fertile") * 100)}% of grass`]}>Dark tiles, usually in the middle.</Entry>
+            <Entry icon="🌱" title="Fertile soil" terrain="fertile" stats={[`≈${Math.round(soilPowerApprox("fertile") * 100)}% of grass`]}>Dark tiles, arranged by the selected map.</Entry>
             <Entry icon="🌿" title="Grass" terrain="normal" stats={["Grass baseline"]}>The standard ground between soil bands.</Entry>
-            <Entry icon="🏜️" title="Arid soil" terrain="arid" stats={[`≈${Math.round(soilPowerApprox("arid") * 100)}% of grass`]}>Pale tiles, usually along the back rows.</Entry>
+            <Entry icon="🏜️" title="Arid soil" terrain="arid" stats={[`≈${Math.round(soilPowerApprox("arid") * 100)}% of grass`]}>Pale tiles, arranged by the selected map.</Entry>
             <p className="fieldHint">Soil summaries are rounded comparisons with grass, not fixed multipliers. Each plant has its own health, damage, and payout timings; see its table for exact values. Growth, thirst, and thorn damage do not change with soil.</p>
             <Entry icon="🩸" title="Death scars">An animal’s death drops its tile one soil tier for the rest of the match.</Entry>
           </section>
           <section className="fieldGroup" aria-label="Obstacles">
             <h3>Obstacles</h3>
             <Entry icon="🚧" title="Picket gate" stats={[`${STANDARD_GATE.hp} HP / section`, `${standardGate[0]}–${standardGate.at(-1)} on standard field`]}>
-              Standing sections block movement and planting. Animals chew through sections in their path. Select a damaged section to queue repairs. Campaign and Free Play maps can change the layout.
+              Standing sections block movement and planting. Animals chew through sections in their path. Select a damaged section to queue repairs. The selected map determines the fence layout in Campaign, Free Play, and multiplayer.
             </Entry>
           </section>
         </>}

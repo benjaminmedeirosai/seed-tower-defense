@@ -3,13 +3,15 @@ import { historySync } from "./history-sync";
 import { storeRun, versusRun } from "./match-history";
 import { isScreenshot, type SharedScreenshot } from "./screenshot";
 import Peer, { type DataConnection } from "peerjs";
-import { gameTick, TICK_MS, type GameState, type SideId } from "./game";
+import { gameTick, MATCH_MAPS_BY_ID, TICK_MS, type GameState, type SideId } from "./game";
 import { applyMatchAction, freshVersus, isObject, playerView, type MatchAction } from "./versus";
 
-import { DEFAULT_MATCH_SETTINGS, BARN_HEALTH_OPTIONS, MATCH_SPEEDS, TIMEOUT_COUNTS, type DeviceStats, type MatchSettings } from "./match-settings";
+import { DEFAULT_MATCH_SETTINGS, BARN_HEALTH_OPTIONS, MATCH_SPEEDS, type DeviceStats, type MatchSettings } from "./match-settings";
 
 // Match settings and snapshots must share the same protocol on both clients.
-const CHANNEL = "seed-tower-defense-v17";
+export const CHANNEL = "seed-tower-defense-v20";
+export const FEEDBACK_LABEL = "seed-feedback-reader-v1";
+export const feedbackHostId = (room: string) => `benjaminmedeirosai-${CHANNEL}-${room}`;
 const SIDES = ["P", "E"] as const;
 const HEARTBEAT_MS = 3000;
 const CONNECTION_LOST_MS = 15_000;
@@ -27,7 +29,6 @@ export type MatchPlayer = {
   name: string;
   device: DeviceStats;
   connected: boolean;
-  timeouts: number;
   wantsPlay: boolean;
 };
 
@@ -65,24 +66,23 @@ function isDevice(value: unknown): value is DeviceStats {
 }
 
 function isSettings(value: unknown): value is MatchSettings {
-  return isObject(value) && MATCH_SPEEDS.some((speed) => speed === value.speed)
-    && TIMEOUT_COUNTS.some((count) => count === value.timeouts)
+  return isObject(value) && typeof value.mapId === "string" && Object.hasOwn(MATCH_MAPS_BY_ID, value.mapId) && MATCH_SPEEDS.some((speed) => speed === value.speed)
     && BARN_HEALTH_OPTIONS.some((health) => health === value.barnHealth);
 }
 
 function isPlayer(value: unknown): value is MatchPlayer {
   return isObject(value) && typeof value.name === "string" && isDevice(value.device)
-    && typeof value.connected === "boolean" && typeof value.wantsPlay === "boolean"
-    && TIMEOUT_COUNTS.some((count) => count === value.timeouts);
+    && typeof value.connected === "boolean" && typeof value.wantsPlay === "boolean";
 }
 
 export function sessionToken(): string {
   const key = "seed-tower-defense:lobby-session";
   const token = crypto.getRandomValues(new Uint32Array(4)).join("-");
   try {
-    const saved = sessionStorage.getItem(key);
-    if (saved) return saved;
+    const saved = sessionStorage.getItem(key) ?? localStorage.getItem(key);
+    if (saved) { sessionStorage.setItem(key, saved); localStorage.setItem(key, saved); return saved; }
     sessionStorage.setItem(key, token);
+    localStorage.setItem(key, token);
   } catch { /* Use an in-memory token when storage is unavailable. */ }
   return token;
 }
@@ -95,6 +95,9 @@ export function openLobby(
   room: string, name: string, onChange: (state: LobbyState) => void, onNotice: (message: string) => void,
   identity: Identity,
 ) {
+  try { localStorage.setItem("seed-tower-defense:last-lobby", room); } catch { /* Memory-only lobby still works. */ }
+  const recoveryKey = `seed-tower-defense:match-recovery:${room}`;
+  let savedAt = 0;
   const hostId = `benjaminmedeirosai-${CHANNEL}-${room}`;
   let localDevice = identity.device;
   let settings = DEFAULT_MATCH_SETTINGS;
@@ -118,11 +121,34 @@ export function openLobby(
   let view: LobbyState = { status: "connecting", message: "Finding the lobby…", self: "", host: hostId, members: [], playing: false, settings, match: null };
   const connections = new Map<string, DataConnection>();
   const issueLinks = new Map<DataConnection, ReturnType<typeof issueSync>>();
+  const feedbackReaders = new Map<DataConnection, ReturnType<typeof issueSync> | null>();
   const historyLinks = new Map<DataConnection, ReturnType<typeof historySync>>();
   const roster = new Map<string, LobbyMember>();
   const identities = new Map<string, Identity>();
   const lastSeen = new Map<string, number>();
   const transferClients = new Set<string>();
+
+  function saveRecovery(force = false) {
+    if (!hosting || !match || (!force && Date.now() - savedAt < 1000)) return;
+    savedAt = Date.now();
+    try { localStorage.setItem(recoveryKey, JSON.stringify({ protocol: CHANNEL, savedAt, match: { ...match, returned: [...match.returned] } })); } catch { /* Quota failures cannot interrupt play. */ }
+  }
+  function clearRecovery() { try { localStorage.removeItem(recoveryKey); } catch { /* Storage may be unavailable. */ } }
+  function restoreMatch(): Match | null {
+    try {
+      const record = JSON.parse(localStorage.getItem(recoveryKey) ?? "null");
+      const saved = record?.match;
+      if (record?.protocol !== CHANNEL || Date.now() - record.savedAt > 7 * 86400_000 || !saved || typeof saved.id !== "string" || !isSettings(saved.settings)
+        || saved.game?.v !== 7 || saved.game?.versus !== true || !saved.game?.sides?.P || !saved.game?.sides?.E || saved.game.gameOver
+        || !SIDES.every(side => isPlayer(saved.seats?.[side]) && typeof (saved.seats[side] as Seat).peerId === "string" && typeof (saved.seats[side] as Seat).token === "string")
+        || !SIDES.some(side => saved.seats[side].peerId === hostId && saved.seats[side].token === identity.token)) return null;
+      saved.game.paused = true;
+      for (const side of SIDES) { saved.seats[side].connected = saved.seats[side].peerId === hostId; saved.seats[side].wantsPlay = false; }
+      return { ...saved, returned: new Set<SideId>() };
+    } catch { return null; }
+  }
+  const saveOnExit = () => saveRecovery(true);
+  window.addEventListener("pagehide", saveOnExit);
 
   function update(patch: Partial<LobbyState>) {
     view = { ...view, ...patch };
@@ -167,6 +193,7 @@ export function openLobby(
     historyLinks.clear();
     for (const link of issueLinks.values()) link.close();
     issueLinks.clear();
+    feedbackReaders.forEach((link, conn) => { link?.close(); conn.close(); }); feedbackReaders.clear();
     roster.clear();
     identities.clear();
     lastSeen.clear();
@@ -250,6 +277,7 @@ export function openLobby(
   function pauseMatch() {
     if (!match || match.game.gameOver) return;
     match.game.paused = true;
+    saveRecovery(true);
     for (const side of SIDES) match.seats[side].wantsPlay = false;
     syncClock();
     publishMatch();
@@ -259,8 +287,7 @@ export function openLobby(
     const side = sideFor(id);
     if (!match || match.id !== matchId || !side || match.game.gameOver) return;
     const seat = match.seats[side];
-    if (kind === "pause" && !match.game.paused && seat.timeouts > 0) {
-      seat.timeouts--;
+    if (kind === "pause" && !match.game.paused) {
       pauseMatch();
     } else if (kind === "play" && match.game.paused && SIDES.every((s) => match!.seats[s].connected)) {
       seat.wantsPlay = true;
@@ -304,10 +331,11 @@ export function openLobby(
 
   function publishMatch() {
     if (!match) return;
+    saveRecovery();
     const { id, game, seats, settings: config } = match;
     function publicPlayer(seat: Seat): MatchPlayer {
-      const { name, device, connected, timeouts, wantsPlay } = seat;
-      return { name, device, connected, timeouts, wantsPlay };
+      const { name, device, connected, wantsPlay } = seat;
+      return { name, device, connected, wantsPlay };
     }
     const players = { P: publicPlayer(seats.P), E: publicPlayer(seats.E) };
     for (const side of SIDES) {
@@ -325,6 +353,7 @@ export function openLobby(
   function returnFromMatch(id: string) {
     const side = sideFor(id);
     if (!match || !side) return;
+    clearRecovery();
     if (!match.game.gameOver) {
       roomMessage = `${match.seats[side].name} left the match.`;
       stopMatch();
@@ -373,6 +402,15 @@ export function openLobby(
   }
 
   function accept(conn: DataConnection) {
+    if (conn.label === FEEDBACK_LABEL) {
+      if (feedbackReaders.size >= 8) { conn.close(); return; }
+      feedbackReaders.set(conn, null);
+      conn.on("open", () => feedbackReaders.set(conn, issueSync(message => send(conn, message))));
+      conn.on("data", raw => { if (isObject(raw) && typeof raw.type === "string" && raw.type.startsWith("issue-")) void feedbackReaders.get(conn)?.receive(raw); });
+      const closeReader = () => { feedbackReaders.get(conn)?.close(); feedbackReaders.delete(conn); };
+      conn.on("close", closeReader); conn.on("error", () => { closeReader(); conn.close(); });
+      return;
+    }
     const owner = peer;
     if (conn.label !== CHANNEL || connections.has(conn.peer) || connections.size >= MAX_MEMBERS + 1) {
       conn.close();
@@ -596,8 +634,11 @@ export function openLobby(
       roomMessage = "";
       roster.set(hostId, { id: hostId, name, ready: false });
       identities.set(hostId, { token: identity.token, device: localDevice });
+      match = restoreMatch();
+      if (match) { settings = match.settings; roomMessage = "Your match is saved. Rejoin when you’re ready."; }
       update({ status: "online", self: hostId });
       broadcastRoom();
+      if (match) publishMatch();
     });
     candidate.on("connection", (conn) => {
       if (peer === candidate) accept(conn);
@@ -640,10 +681,10 @@ export function openLobby(
       const player = identities.get(member.id)!;
       return {
         peerId: member.id, token: player.token, name: member.name, device: player.device, connected: true,
-        timeouts: settings.timeouts, wantsPlay: false,
+        wantsPlay: false,
       };
     }
-    const game = freshVersus(settings.barnHealth);
+    const game = freshVersus(settings.barnHealth, settings.mapId);
     game.speed = settings.speed;
     match = { id, game, settings, seats: { P: makeSeat(first), E: makeSeat(second) }, returned: new Set() };
     roster.set(first.id, { ...first, ready: false });
@@ -656,7 +697,7 @@ export function openLobby(
 
   claim();
   return {
-    close() { closed = true; clearInterval(heartbeat); reset(); },
+    close() { saveRecovery(true); window.removeEventListener("pagehide", saveOnExit); closed = true; clearInterval(heartbeat); reset(); },
     retry() {
       reset();
       handOff = null;

@@ -544,3 +544,178 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   .game .queueHeader .queueHeaderClear { grid-column: 2; grid-row: 1; width: auto; }
   .game .queueHeader .queueLayoutButton { grid-column: 3; grid-row: 1; }
 }
+
+/* One panel system: below the game header on phones, bounded cards on tablets. */
+.game { --panel-top: 0px; }
+.game[data-in-game] { --panel-top: 59px; }
+.phone-frame .game .responsivePanel {
+  position: fixed; inset: var(--panel-top) 0 0; z-index: 80;
+  display: flex; align-items: stretch; justify-content: center;
+  width: auto; max-width: none; margin: 0; padding: 0;
+  background: #0b130acc;
+}
+.phone-frame .game .responsivePanel > .panelSheet {
+  width: 100%; max-width: none; height: 100%; max-height: 100%;
+  border: 0; border-radius: 0;
+}
+.game .responsivePanel .sheetBody { scrollbar-gutter: stable; }
+.game .feedbackDataLink { display: inline-flex; align-items: center; padding: 8px 10px; min-height: 40px; border: 1px solid var(--g-line); border-radius: 8px; color: var(--g-ink); background: var(--g-panel2); text-decoration: none; }
+.game .issueReportActions > button, .game .issueReportActions > a { flex: 0 1 auto; }
+@container (min-width: 640px) {
+  .phone-frame .game .responsivePanel { align-items: center; padding: 24px; }
+  .phone-frame .game .responsivePanel > .panelSheet {
+    width: min(100%, 720px); height: auto; max-height: 100%;
+    border: 1px solid var(--g-line); border-radius: 16px;
+    box-shadow: 0 12px 48px #0007;
+  }
+  .phone-frame .game .responsivePanel.compactOverlay > .panelSheet,
+  .phone-frame .game .responsivePanel.toolbarInspector > .panelSheet { max-width: 560px; }
+  .game .embeddedSheet { max-width: 760px; margin: 16px auto; padding: 0 12px; }
+}
+
+/* Feedback also opens above the full-page main menu. */
+.phone-frame .game .responsivePanel:is([aria-label="Send feedback"], [aria-label="Feedback history"], [aria-label="Thank you"]) { z-index: 110; }
+
+/* A single composer, followed by delivery and history actions. */
+.game .issueReport { gap: 16px; }
+.game .feedbackComposer { padding: 0; border: 0; background: none; gap: 10px; }
+.game .feedbackLabel { font-size: 15px; font-weight: 800; }
+.game .feedbackEditor { min-height: 170px; padding: 14px; line-height: 1.5; background: var(--g-panel2); }
+.game .feedbackEditor:focus { outline: 2px solid var(--g-accent2); outline-offset: 2px; }
+.game .feedbackTools { display: flex; flex-wrap: wrap; gap: 8px; }
+.game .feedbackTools button { min-height: 36px; padding: 6px 10px; }
+.game .feedbackAttachments:empty { display: none; }
+.game .feedbackDelivery { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding-top: 12px; border-top: 1px solid var(--g-line); color: var(--g-ink2); }
+.game .feedbackSubmitActions { display: flex; align-items: center; gap: 8px; }
+.game .issueReport .feedbackPrimary { background: var(--g-accent2); border-color: var(--g-accent2); color: #11240e; font-weight: 800; }
+.game .issueReport .feedbackHistoryLink { margin-left: auto; background: transparent; border-color: transparent; color: var(--g-ink2); text-decoration: underline; text-underline-offset: 3px; }
+.game .feedbackPrimary:disabled { opacity: .45; }
+/* Multiplayer shares the campaign's card hierarchy. */
+.game .multiplayerNavIcon { position: relative; }
+.game .connectionLight { display: inline-block; flex: none; width: 8px; height: 8px; border-radius: 50%; background: #89917e; box-shadow: 0 0 0 2px #15200e; }
+.game .connectionLight[data-status="online"] { background: #82d489; box-shadow: 0 0 0 2px #15200e, 0 0 7px #82d48955; }
+.game .connectionLight[data-status="connecting"] { background: #e5af49; }
+.game .connectionLight[data-status="error"] { background: #ea8270; }
+.game .multiplayerNavIcon .connectionLight { position: absolute; right: -5px; bottom: 0; }
+.game .lobbyContent { max-width: 760px; margin-inline: auto; gap: 14px; }
+.game .lobbyContent .hubStageDetail { padding: 16px; margin: 0; }
+.game .lobbyHeading { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+.game .lobbyHeading h2 { font-size: 20px; line-height: 1.3; }
+.game .lobbyHeading p { margin-top: 3px; }
+.game .lobbyEmblem { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 12px; font-size: 26px; background: #15200e66; }
+.game .lobbyConnection { display: flex; align-items: center; gap: 6px; margin-left: auto; color: var(--g-ink2); font-size: 11px; }
+.game .lobby-room { gap: 10px; padding: 0; border: 0; background: none; }
+.game .lobbySectionHeading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.game .lobbySectionHeading span, .game .lobbyFootnote { color: var(--g-ink2); font-size: 11px; }
+.game .lobbyContent .lobbyStatusCopy { margin-bottom: 12px; }
+.game .lobby-roster li { min-height: 64px; padding: 10px; }
+.game .lobby-roster .lobbyEmptySeat { border-style: dashed; background: transparent; color: var(--g-ink2); }
+.game .lobbyFootnote { display: block; margin-top: 12px; }
+.game .lobbyReady { background: var(--g-accent2); color: #11240e; border-color: var(--g-accent2); }
+.game .lobbyReady[aria-pressed="true"] { background: #15200e; }
+.game .lobbyEyebrow { display: block; color: var(--g-accent2); font-size: 10px; font-weight: 800; letter-spacing: .08em; margin-bottom: 6px; }
+.game .lobbyRejoin h2 { font-size: 18px; margin-bottom: 8px; }
+.game .lobbyRejoin .restartBtn { width: 100%; margin-top: 14px; }
+.game .lobbyContent .match-options { grid-template-columns: repeat(2,minmax(0,1fr)); }
+.game .lobbyContent .match-options .match-health { grid-column: auto; }
+.game .lobbyContent .match-options legend { padding: 0 6px; font-size: 13px; }
+.game .lobbyContent .lobby-devices { background: transparent; border: 0; padding: 0 4px; }
+@container (max-width: 420px) {
+  .game .lobbyHeading { gap: 8px; }
+  .game .lobbyEmblem { width: 36px; height: 36px; font-size: 22px; }
+  .game .lobbyHeading h2 { font-size: 18px; }
+  .game .lobby-room { grid-template-columns: minmax(0,1fr); }
+  .game .lobby-room .lobby-actions { display: grid; grid-template-columns: 1fr auto 1fr; }
+  .game .lobbyContent .hubStageDetail { padding: 12px; }
+  .game .feedbackSubmitActions .feedbackHistoryLink { flex-basis: 100%; margin-left: 0; text-align: left; padding-left: 0; }
+}
+
+.game .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+
+/* Solo owns its modes; the main navigation stays four-wide on phones. */
+.game .hubModes { grid-auto-flow: row; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 5px; }
+.game .hubModes button { min-height: 54px; font-size: 11px; gap: 5px; }
+.game .hubModes .hubNavUtility { display: none; }
+.game .hubSoloNav { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 6px; margin-bottom: 14px; }
+.game .hubSoloNav.hasResume { grid-template-columns: minmax(0,1.5fr) repeat(3,minmax(0,1fr)); }
+.game .hubSoloNav button { min-height: 50px; font-size: 12px; padding: 6px; }
+.game .hubSoloNav .hubResume { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; margin: 0; background: var(--g-accent2); color: #11240e; }
+.game .hubSoloNav .hubResume small { font-size: 10px; line-height: 1.3; }
+.game .hubSoloNav .hubBack[aria-pressed="true"] { border-color: var(--g-gold); color: var(--g-gold); }
+.game .hubContent .restartBtn.hubStartSecondary { color: var(--g-ink); background: var(--g-panel2); border: 1px solid var(--g-line); }
+@container (min-width: 760px) {
+  .game .hubModes { grid-template-columns: repeat(6,minmax(0,1fr)); }
+  .game .hubModes .hubNavUtility { display: flex; }
+  .game .sheetHeaderActions .hubHeaderUtility { display: none; }
+  .game .hubSoloNav { max-width: 760px; margin-inline: auto; }
+}
+
+/* Wider Solo pages pair selection with the details it controls. */
+.game .hubCampaignDetailColumn, .game .hubOpponentSelection, .game .hubFreePlaySetup { min-width: 0; }
+.game .hubOpponentSummary { display: none; }
+@container (min-width: 720px) {
+  .game .hubCampaignLayout, .game .hubFreePlayLayout {
+    display: grid; grid-template-columns: minmax(240px,.85fr) minmax(0,1.25fr);
+    align-items: start; gap: 20px; max-width: 1120px; margin-inline: auto;
+  }
+  .game .hubCampaignLayout .hubStages { grid-template-columns: repeat(2,minmax(0,1fr)); margin: 0; position: sticky; top: 0; }
+  .game .hubCampaignLayout .hubStages button { min-height: 96px; }
+  .game .hubCampaignDetailColumn { display: grid; gap: 18px; }
+  .game .hubCampaignDetailColumn .hubStageDetail { margin: 0; }
+  .game .hubCampaignDetailColumn .stageLeaderboard { margin: 0; padding: 14px; border: 1px solid var(--g-line); border-radius: 12px; background: var(--g-panel); }
+  .game .hubFreePlaySetup { position: sticky; top: 0; padding: 16px; border: 1px solid var(--g-line); border-radius: 12px; background: var(--g-panel); }
+  .game .hubOpponentSummary { display: grid; gap: 8px; }
+  .game .hubOpponentSummary h3 { margin: 0; font-size: 18px; font-weight: 800; text-transform: none; }
+  .game .hubFreePlaySetup .restartBtn { width: 100%; }
+  .game .hubFreePlaySetup .hubFooter { margin-bottom: 0; }
+}
+
+/* Lobby cards share the wide Solo layout; headings stay inside their cards. */
+.game .lobbyRoomColumn, .game .lobbyMatchColumn, .game .lobbyDiagnostics { display: grid; gap: 14px; min-width: 0; }
+.game .lobbyDiagnostics:empty { display: none; }
+.game .lobbyContent .match-options h2 { grid-column: 1 / -1; margin: 0 0 4px; font-size: 14px; }
+@container (min-width: 720px) {
+  .game .lobbyContent { grid-template-columns: minmax(250px,.85fr) minmax(0,1.25fr); max-width: 1120px; gap: 20px; align-items: start; }
+  .game .lobbyRoomColumn { position: sticky; top: 0; }
+  .game .lobbyRoomColumn .lobby-room { grid-template-columns: minmax(0,1fr); }
+  .game .lobbyRoomColumn .lobby-actions { display: grid; grid-template-columns: 1fr auto 1fr; }
+  .game .lobbyRoomColumn .lobbyHeading { display: grid; grid-template-columns: 42px minmax(0,1fr); gap: 4px 10px; }
+  .game .lobbyRoomColumn .lobbyEmblem { grid-row: 1 / 3; width: 42px; height: 42px; }
+  .game .lobbyRoomColumn .lobbyHeading h2 { font-size: 18px; }
+  .game .lobbyRoomColumn .lobbyConnection { grid-column: 2; margin: 0; }
+}
+
+/* Match setup follows the campaign facts' typography and row rhythm. */
+.game .hubFreePlaySetup .hubOpponentSummary h3 { font-size: 16px; letter-spacing: normal; color: var(--g-ink); }
+.game .hubSetupFields { gap: 0; margin: 8px 0 12px; }
+.game .hubSetupFields label { grid-template-columns: 78px minmax(0,1fr); align-items: start; gap: 7px; padding: 6px 0; border-top: 1px solid var(--g-line); font-size: 11px; line-height: 1.35; }
+.game .hubSetupFields select { font: inherit; font-size: 12px; font-weight: 400; color: var(--g-ink2); min-height: 36px; padding: 6px; }
+.game .setupFieldValue { display: grid; gap: 8px; min-width: 0; }
+.game .mapSummary { display: flex; align-items: start; gap: 10px; min-width: 0; color: var(--g-ink2); line-height: 1.4; }
+.game .mapSummary small { font-size: 12px; font-weight: 400; }
+.game .mapPreview { display: block; width: 56px; height: 77px; flex: 0 0 56px; border-radius: 4px; }
+.game .lobbyContent .match-map { grid-column: 1 / -1; }
+.game .lobbyMatchSummary { display: grid; gap: 12px; }
+.game .dictionaryMap { display: flex; align-items: start; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--g-line); }
+.game .dictionaryMap h4 { margin: 0 0 4px; font-size: 14px; font-weight: 800; }
+.game .dictionaryMap p { margin: 0; font-size: 12px; color: var(--g-ink2); }
+
+/* Put the map beside the entire setup, with its basics visible under the choice. */
+.game .lobbyContent .match-options { grid-template-columns: minmax(0,1fr) clamp(80px,18cqw,112px); column-gap: 14px; align-items: start; }
+.game .matchSetupFields { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px 8px; min-width: 0; }
+.game .lobbyContent .matchMapBasics { margin: -4px 0 0; font-size: 12px; line-height: 1.4; }
+.game .matchSetupPreview { grid-column: 2; grid-row: 2; }
+.game .matchSetupPreview .mapPreview { width: 100%; height: auto; }
+.game .hubFacts .mapPreview { width: 72px; height: 99px; flex-basis: 72px; }
+.game .hubFacts > div:has(.mapSummary) { align-items: start; }
+
+/* Tutorial is a first-class destination beside the guide. */
+.game .hubModes { grid-template-columns: repeat(5,minmax(0,1fr)); }
+.game .hubModes button { min-height: 60px; }
+.game .sheetHeader:has(> .hubModes) > :is(h1,h2) { white-space: nowrap; font-size: clamp(12px,calc(8cqw - 15px),20px); }
+@container (max-width: 380px) {
+  .game .hubModes button { font-size: 10px; padding-inline: 1px; }
+}
+@container (min-width: 760px) {
+  .game .hubModes { grid-template-columns: repeat(7,minmax(0,1fr)); }
+}
