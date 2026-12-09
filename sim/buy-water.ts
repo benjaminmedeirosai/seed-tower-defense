@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { WATER_BUY_PRICE, buyWaterDrop, freshGame, gameTick, upgCost, upgDef, pumpRate, setAutoBuyWater } from "../client/src/game";
-assert.equal(WATER_BUY_PRICE,5);
+assert.equal(WATER_BUY_PRICE,3);
 assert.deepEqual([0,1,2,3,4].map(n=>upgCost(upgDef("pump"),n)),[10,20,30,40,50]);
 const g=freshGame();g.tutorial=true;const p=g.sides.P;p.water=0.4;p.coins=45;
-assert(buyWaterDrop(g,"P",true));assert.equal(p.water,1.4);assert.equal(p.coins,40);
+assert(buyWaterDrop(g,"P",true));assert.equal(p.water,1.4);assert.equal(p.coins,42);
 p.water=0;for(let i=0;i<3;i++)assert(buyWaterDrop(g,"P",true));const paid=p.coins;
 assert(!buyWaterDrop(g,"P",true));assert.equal(p.coins,paid);assert.equal(p.water,3);
-p.water=0;p.coins=4;assert(!buyWaterDrop(g,"P",true));assert.equal(p.water,0);assert.equal(p.coins,4);
+p.water=0;p.coins=2;assert(!buyWaterDrop(g,"P",true));assert.equal(p.water,0);assert.equal(p.coins,2);
 const before=pumpRate(p);p.upg.pump++;assert(Math.abs((pumpRate(p)-before)*60-1)<1e-9);
 setAutoBuyWater(g,"P",true);const spend=p.coinSpending?.water;for(let i=0;i<60;i++)gameTick(g);assert.equal(p.coinSpending?.water,spend);assert.equal(p.autoBuyWater,false);
 console.log("PASS: individual paid drops, full-tank and insufficient-coin guards, uniform Pump prices, free refill increase, and no automatic purchases.");

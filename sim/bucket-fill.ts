@@ -11,7 +11,7 @@ for(const drops of [1,2,3]){
  const g=tutorialGameAt(31);gameTick(g);gameTick(g);const saved=parseGame(serializeGame(g))!;const f=saved.sides.P.farmers[0]!;assert.equal(f.state,"fill");assert.equal(f.bucketDrops,1);gameTick(saved);assert.equal(f.bucketDrops,2);gameTick(saved);assert.equal(f.bucketDrops,3);assert.equal(f.state,"idle");gameTick(saved);assert.equal(f.state,"water");
 }
 {
- const g=freshGame();g.tutorial=true;const side=g.sides.P;side.autoRepair=false;side.water=3;const f=side.farmers[0]!;callFarmerHome(g,"P",f.id);gameTick(g);assert.equal(f.state,"fill");for(let i=0;i<2;i++)gameTick(g);assert.equal(f.bucketDrops,2);gameTick(g);assert.equal(f.bucketDrops,2,"called-home full bucket stays full rather than endlessly refilling");
+ const g=freshGame();g.tutorial=true;const side=g.sides.P;side.autoRepair=false;side.water=3;const f=side.farmers[0]!;callFarmerHome(g,"P",f.id);for(let i=0;i<4;i++)gameTick(g);assert.equal(f.state,"fill");for(let i=0;i<2;i++)gameTick(g);assert.equal(f.bucketDrops,2);gameTick(g);assert.equal(f.bucketDrops,2,"called-home full bucket stays full rather than endlessly refilling");
  setAutoBuyWater(g,"P",true);side.water=0;side.autoBuyWater=true;for(let i=0;i<30;i++)gameTick(g);assert(!g.log.some(e=>e.kind==="water"&&e.text.includes("Auto")));assert.equal(side.coinSpending?.water??0,0);
 }
 {

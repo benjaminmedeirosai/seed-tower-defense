@@ -1,6 +1,8 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { OverlaySheet } from "./OverlaySheet";
-import { prepareScreenshot } from "./screenshot";
+import { prepareFeedbackAttachment, MAX_FEEDBACK_ATTACHMENTS, MAX_FEEDBACK_ATTACHMENT_DATA, type FeedbackAttachment } from "./feedback-attachments";
+import { issueId, issueReporter, saveIssue, type StoredIssue } from "./issue-store";
+import { connectIssueReceiver, isIssueDevelopment, type IssueConnection } from "./issue-sharing";
 import { readDeviceStats } from "./match-settings";
 
 /** Capture the visible layout before opening the report changes it. */
@@ -33,38 +35,149 @@ export function captureIssueDiagnostics() {
 
 export type IssueSnapshot = { gameState: unknown; context: unknown; diagnostics: ReturnType<typeof captureIssueDiagnostics> };
 
-export function IssueReport({ snapshot, onClose }: { snapshot: IssueSnapshot; onClose(): void }) {
+export function useIssueChannel() {
+  const [connected, setConnected] = useState(false);
+  const [message, setMessage] = useState("");
+  const [attempt, setAttempt] = useState(0);
+  const connection = useRef<IssueConnection | null>(null);
+  const available = isIssueDevelopment();
+  useEffect(() => {
+    if (!available) return;
+    connection.current = connectIssueReceiver((ready, text) => { setConnected(ready); setMessage(text); });
+    return () => { connection.current?.close(); connection.current = null; };
+  }, [available, attempt]);
+  return { available, connected, message, retry: () => { setConnected(false); setAttempt(n => n + 1); },
+    send: async (report: StoredIssue) => { if (!connection.current) throw new Error("Laptop receiver is not connected."); await connection.current.send(report); } };
+}
+
+export function FeedbackConnectionStatus({ connected, message, retry }: { connected: boolean; message: string; retry(): void }) {
+  const connecting = !connected && /connecting|checking/i.test(message);
+  return <div className="feedbackConnection" role="status" data-connected={connected} title={message}>
+    <span className="feedbackConnectionIcon" aria-hidden="true">{connected ? "●" : connecting ? "◌" : "○"}</span>
+    <span>{connected ? "Laptop connected" : connecting ? "Connecting…" : "Not connected"}</span>
+    {!connected && !connecting && <button type="button" onClick={retry}>Retry</button>}
+  </div>;
+}
+
+function insertFeedbackText(editor: HTMLElement, text: string): void {
+  const selection = window.getSelection();
+  if (selection?.rangeCount && editor.contains(selection.anchorNode)) {
+    const range = selection.getRangeAt(0); range.deleteContents();
+    const node = document.createTextNode(text); range.insertNode(node); range.setStartAfter(node); range.collapse(true);
+    selection.removeAllRanges(); selection.addRange(range);
+  } else editor.append(document.createTextNode(text));
+}
+async function pastedImageFile(src: string): Promise<File> {
+  const blob = await (await fetch(src)).blob();
+  return new File([blob], "Pasted image.png", { type: blob.type || "image/png" });
+}
+
+export function IssueReport({ snapshot, onClose, onViewFeedback }: { snapshot: IssueSnapshot; onClose(): void; onViewFeedback(openOnly: boolean): void }) {
+  const [id] = useState(issueId);
+  const [reporter] = useState(issueReporter);
+  const channel = useIssueChannel();
   const [description, setDescription] = useState("");
-  const [images, setImages] = useState<string[]>([]);
+  const [attachments, setAttachments] = useState<FeedbackAttachment[]>([]);
+  const fileInput = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
-  const file = () => new File([JSON.stringify({ format: "seed-tower-defense-issue-v1", description, ...snapshot, screenshots: images }, null, 2)],
-    `seed-issue-${snapshot.diagnostics.capturedAt.replace(/[:.]/g, "-")}.json`, { type: "application/json" });
-  return <OverlaySheet compact title="Report issue" onClose={onClose}>
+  const [saved, setSaved] = useState(false);
+  const [shared, setShared] = useState(false);
+  const [operation, setOperation] = useState<"save" | "share" | null>(null);
+  useEffect(() => { setSaved(false); setShared(false); }, [description, attachments]);
+  const report = (published: boolean): StoredIssue => ({ format: "seed-tower-defense-issue-v1", id,
+    description, reporter, ...snapshot, screenshots: [], attachments, published, updatedAt: new Date().toISOString(),
+    status: "open", statusUpdatedAt: snapshot.diagnostics.capturedAt, statusBy: reporter.id });
+  const save = async (share: boolean) => {
+    setBusy(true); setOperation(share ? "share" : "save"); setMessage("");
+    try {
+      const saved = report(share);
+      if (JSON.stringify(saved).length > 8 * 1024 * 1024) throw new Error("Feedback is too large. Remove an attachment and try again.");
+      await saveIssue(saved); setSaved(true);
+      if (!share) return;
+      try { await channel.send(saved); await saveIssue(saved, "shared"); setShared(true); }
+      catch (error) { setMessage("Saved here. " + (error instanceof Error ? error.message : "Sharing failed; retry from Feedback history.")); }
+    } catch (error) { setMessage(error instanceof Error ? error.message : "Could not save this report."); }
+    finally { setBusy(false); setOperation(null); }
+  };
+  const attach = async (files: File[]) => {
+    if (!files.length || busy) return;
+    setBusy(true); setMessage("");
+    try {
+      if (attachments.length + files.length > MAX_FEEDBACK_ATTACHMENTS) throw new Error("Attach up to 8 files.");
+      const added = await Promise.all(files.map(prepareFeedbackAttachment));
+      if ([...attachments, ...added].reduce((sum, a) => sum + a.data.length, 0) > MAX_FEEDBACK_ATTACHMENT_DATA) throw new Error("Attachments are too large together. Remove a file and try again.");
+      setAttachments(current => [...current, ...added]);
+    } catch (error) { setMessage(error instanceof Error ? error.message : "Could not attach files."); }
+    finally { setBusy(false); }
+  };
+  if (shared) return <OverlaySheet compact title="Thank you" onClose={onClose}>
+    <div className="feedbackThanks">
+      <span className="feedbackSuccessIcon" aria-hidden="true">✓</span>
+      <h3>Thanks for your feedback!</h3>
+      <p>Saved here and received by the laptop.</p>
+      <div className="issueReportActions"><button type="button" disabled>✓ Saved</button><button type="button" disabled>✓ Shared</button></div>
+      <button type="button" onClick={() => onViewFeedback(true)}>View all open feedback</button>
+      <button type="button" onClick={() => onViewFeedback(false)}>View all feedback</button>
+    </div>
+  </OverlaySheet>;
+  return <OverlaySheet compact title="Send feedback" onClose={onClose}>
     <div className="issueReport">
-      <p>Describe what happened and what you expected. The report includes this game’s state and device, viewport, and tile sizing diagnostics.</p>
-      <label>What went wrong?<textarea rows={4} value={description} onChange={e => setDescription(e.target.value)} /></label>
-      <label>Attach screenshots (up to 4)<input type="file" accept="image/*" multiple disabled={busy || images.length >= 4}
-        onChange={async e => {
-          const files = Array.from(e.target.files ?? []).slice(0, 4 - images.length); e.target.value = "";
-          setBusy(true); setMessage("");
-          try { const added = await Promise.all(files.map(prepareScreenshot)); setImages(current => [...current, ...added]); }
-          catch (error) { setMessage(error instanceof Error ? error.message : "Could not attach screenshots."); }
-          finally { setBusy(false); }
-        }} /></label>
-      {images.map((src, i) => <figure key={src}><img src={src} alt={`Attached screenshot ${i + 1}`} /><button type="button" onClick={() => setImages(current => current.filter((_, n) => n !== i))}>Remove screenshot {i + 1}</button></figure>)}
-      <p>Save the report, then attach the file when reporting the issue. Nothing is uploaded automatically.</p>
-      <div className="issueReportActions"><button type="button" disabled={busy} onClick={() => {
-        const report = file(); const url = URL.createObjectURL(report); const link = document.createElement("a");
-        link.href = url; link.download = report.name; document.body.append(link); link.click(); link.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 60_000); setMessage("Report ready. Check your browser’s downloads.");
-      }}>Save report</button>
-      {typeof navigator.share === "function" && <button type="button" disabled={busy} onClick={async () => {
-        const report = file();
-        if (!navigator.canShare?.({ files: [report] })) { setMessage("File sharing is unavailable here. Use Save report instead."); return; }
-        try { await navigator.share({ files: [report], title: "Seed Tower Defense issue" }); setMessage("Report shared."); }
-        catch (error) { if (!(error instanceof DOMException && error.name === "AbortError")) setMessage("Could not share. Use Save report instead."); }
-      }}>Share report</button>}</div>
+      <button type="button" className="feedbackHistoryLink" onClick={() => onViewFeedback(false)}>View all feedback</button>
+      <div className="feedbackComposer">
+        <span className="feedbackLabel">Feedback</span>
+        <div className="feedbackEditor" role="textbox" aria-label="Feedback message" aria-multiline="true" contentEditable={!busy} suppressContentEditableWarning data-placeholder="Share an idea, describe a problem, or paste an image…"
+          onInput={event => {
+            const editor = event.currentTarget;
+            const images = Array.from(editor.querySelectorAll("img"));
+            const sources = images.map(image => image.src).filter(src => src.startsWith("data:image/") || src.startsWith("blob:"));
+            images.forEach(image => image.remove());
+            setDescription(editor.innerText.slice(0, 20_000));
+            if (sources.length) void Promise.all(sources.map(pastedImageFile)).then(attach).catch(() => setMessage("Could not read the pasted image. Use Attach files to select it."));
+          }}
+          onPaste={event => {
+            event.preventDefault();
+            const editor = event.currentTarget;
+            const items = Array.from(event.clipboardData.items).filter(item => item.kind === "file").flatMap(item => { const file = item.getAsFile(); return file ? [file] : []; });
+            const files = items.length ? items : Array.from(event.clipboardData.files);
+            const text = event.clipboardData.getData("text/plain");
+            if (text) insertFeedbackText(editor, text);
+            setDescription(editor.innerText.slice(0, 20_000));
+            if (files.length) { void attach(files); return; }
+            const html = event.clipboardData.getData("text/html");
+            if (html) {
+              const sources = Array.from(new DOMParser().parseFromString(html, "text/html").querySelectorAll("img")).map(image => image.getAttribute("src") ?? "").filter(src => src.startsWith("data:image/"));
+              if (sources.length) void Promise.all(sources.map(pastedImageFile)).then(attach).catch(() => setMessage("Could not read the pasted image. Use Attach files to select it."));
+            }
+          }} />
+        <input ref={fileInput} type="file" multiple hidden disabled={busy} onChange={event => { const files = Array.from(event.target.files ?? []); event.target.value = ""; void attach(files); }} />
+        <button type="button" className="feedbackAttach" disabled={busy || attachments.length >= MAX_FEEDBACK_ATTACHMENTS} onClick={() => fileInput.current?.click()}>📎 Attach files</button>
+        <button type="button" className="feedbackPaste" disabled={busy || attachments.length >= MAX_FEEDBACK_ATTACHMENTS} onClick={async () => {
+          if (!window.isSecureContext || !navigator.clipboard?.read) { setMessage("This browser needs HTTPS for clipboard image access. Use Attach files to choose the image on this connection."); return; }
+          try {
+            const items = await navigator.clipboard.read();
+            const files: File[] = [];
+            for (const item of items) {
+              const type = item.types.find(type => type.startsWith("image/"));
+              if (type) files.push(new File([await item.getType(type)], "Pasted image.png", { type }));
+            }
+            if (!files.length) { setMessage("No image found on the clipboard. Copy an image or use Attach files."); return; }
+            await attach(files);
+          } catch { setMessage("Clipboard image access was blocked. Allow clipboard access, paste into the message, or use Attach files."); }
+        }}>📋 Paste image</button>
+        <small>Paste images or attach files · up to 8 attachments.</small>
+        <div className="feedbackAttachments">
+          {attachments.map((attachment, i) => <figure key={i}>
+            {attachment.type === "image/jpeg" && attachment.data.startsWith("data:image/jpeg;") && <img src={attachment.data} alt={attachment.name} />}
+            <figcaption>📎 {attachment.name}</figcaption>
+            <button type="button" aria-label={`Remove attachment ${i + 1}: ${attachment.name}`} disabled={busy} onClick={() => setAttachments(current => current.filter((_, n) => n !== i))}>Remove</button>
+          </figure>)}
+        </div>
+      </div>
+      <small>Save privately, or share with the laptop.</small>
+      {channel.available && <FeedbackConnectionStatus connected={channel.connected} message={channel.message} retry={channel.retry} />}
+      <div className="issueReportActions"><button type="button" disabled={busy || saved} onClick={() => void save(false)}>{operation === "save" ? "Saving…" : saved ? "✓ Saved" : "Save feedback"}</button>
+      {channel.available && <button type="button" disabled={busy || !channel.connected || shared} onClick={() => void save(true)}>{operation === "share" ? "Sharing…" : shared ? "✓ Shared" : "Share feedback"}</button>}</div>
       {message && <p role="status">{message}</p>}
     </div>
   </OverlaySheet>;

@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { lazy, Suspense, useState, type CSSProperties } from "react";
+import { lazy, Suspense, useState, useEffect, type CSSProperties } from "react";
 import { createRoot } from "react-dom/client";
+import { startIssueReceiver } from "./issue-sharing";
 import { App } from "./App";
 import { browserStorage } from "./game-storage";
 import type { DeviceStats } from "./match-settings";
@@ -10,6 +11,7 @@ const Lobby = lazy(() => import("./LobbyScreen"));
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
 function Pages() {
+  useEffect(startIssueReceiver, []);
   const [screen, setScreen] = useState<"hub" | "lobby">(
     () => new URLSearchParams(location.search).has("lobby") ? "lobby" : "hub",
   );

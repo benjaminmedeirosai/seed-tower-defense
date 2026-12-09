@@ -604,9 +604,11 @@ export interface UpgradeDef {
   desc: string;
 }
 
-export const MAX_UPGRADE_LEVEL = 5;
+// Stored upgrade counts are zero-based: 0 purchases = displayed Level 1.
+export const MAX_UPGRADE_LEVEL = 4; // Displayed Level 5; four purchasable upgrades.
 export const UPGRADE_TICKS_PER_LEVEL = 0; // Compatibility for legacy paid jobs; new purchases apply immediately.
 export const BARN_BASE_HP = 200;
+export const BELL_GUARD_SECONDS = 3;
 const PITCHFORK_DAMAGE_PER_LEVEL = 5;
 export const FARMER_BASE_TILES_PER_SECOND = 0.7;
 const FARMER_SPEED_PER_LEVEL = 0.10;
@@ -633,7 +635,7 @@ export function upgCost(def: UpgradeDef, lvl: number): number {
 }
 
 export function upgCostFormula(def: UpgradeDef): string {
-  return `${upgCost(def, 0)} × (n + 1)`;
+  return `${upgCost(def, 0)} × n`;
 }
 export function fmtRate(r: number): string {
   return (Math.round(r * 100) / 100).toString();
@@ -852,7 +854,7 @@ export function describeOrder(o: QueuedOrder, side?: Side): string {
     const name = def.name.replace(/^\+/, "");
     if (side) {
       const lvl = queuedUpgradeLevel(side, o);
-      return def.icon + " " + name + " Lv+1 → Lv " + (lvl + 1);
+      return def.icon + " " + name + " Lv+1 → Lv " + (lvl + 2);
     }
     return def.icon + " " + name + " Lv+1";
   }
@@ -937,14 +939,16 @@ export interface Farmer {
    *  units, served in order, ahead of every policy job. */
   tasks: FarmerTask[];
   /** Set by the 🔔 call-home button: he drops his job, comes home at
-   *  once, and on arrival tops his bucket up from the tank so he stands
-   *  ready. Clears when he next departs on a job. */
+   *  once, guards at the barn for three seconds, then tops up his bucket. */
   bellHome: boolean;
+  /** End of the short guard period after a manual bell recall reaches home. */
+  bellGuardUntil?: number;
   policyUsed: string;
   /** Cooldown between defense hits while in the "defend" state. */
   defCd: number;
   /** Work ticks completed on the current paid repair unit. */
   repairT: number;
+  priorityChange?: { tick: number; reason: string };
   /** Fractional movement credit for the Speed upgrade: the farmer banks
    *  tiles at farmerTilesPerTick and steps whenever a whole tile is banked. */
   moveAcc: number;
@@ -1485,7 +1489,7 @@ export function tankCapacity(tankLvl: number): number {
 /** Price of one bought drop. At this price, the first Pump
  *  upgrade pays back after 240 game seconds of extra production
  *  if every extra drop replaces a purchase. */
-export const WATER_BUY_PRICE = 5;
+export const WATER_BUY_PRICE = 3;
 
 /** Can this side's tank take one more whole bought drop right
  *  now? Bought water moves in whole drops, so a tank with less
@@ -2017,6 +2021,7 @@ export function parseGame(json: string): GameState | null {
       for (const f of data.sides[sideId].farmers) {
         if (typeof f.defCd !== "number") f.defCd = 0;
         if (typeof f.repairT !== "number") f.repairT = 0;
+        if (f.priorityChange && (typeof f.priorityChange !== "object" || !Number.isFinite(f.priorityChange.tick) || typeof f.priorityChange.reason !== "string")) f.priorityChange = undefined;
         if (!Array.isArray(f.tasks)) f.tasks = [];
         f.tasks = f.tasks.filter(
           (t) =>
@@ -2033,6 +2038,8 @@ export function parseGame(json: string): GameState | null {
         }
         if (f.state === "upgrade" && f.tasks[0]?.kind !== "upgrade") f.state = "home";
         if (typeof f.bellHome !== "boolean") f.bellHome = false;
+        if (!Number.isFinite(f.bellGuardUntil)) delete f.bellGuardUntil;
+        else f.bellGuardUntil = Math.min(data.tick + BELL_GUARD_SECONDS, Math.max(0, f.bellGuardUntil!));
         if (typeof f.moveAcc !== "number") f.moveAcc = 0;
         if (!Array.isArray(f.fxTiles)) f.fxTiles = [];
         if (typeof f.fxT !== "number") f.fxT = 0;
@@ -3064,15 +3071,17 @@ export function spawnAnimal(
  *  Seed and animal orders retain their relative order. */
 function trimUpgradeQueue(side: Side): void {
   const planned = { ...side.upg };
+  const pending = new Set<string>();
   for (const farmer of side.farmers) {
     for (const task of farmer.tasks) {
-      if (task.kind === "upgrade") planned[task.upgrade as keyof Side["upg"]]++;
+      if (task.kind === "upgrade") { planned[task.upgrade as keyof Side["upg"]]++; pending.add(task.upgrade); }
     }
   }
   side.orderQueue = side.orderQueue.filter((order) => {
     if (order.kind !== "upgrade") return true;
     const key = order.upgrade as keyof Side["upg"];
-    if (planned[key] >= MAX_UPGRADE_LEVEL) return false;
+    if (pending.has(key) || planned[key] >= MAX_UPGRADE_LEVEL) return false;
+    pending.add(key);
     planned[key]++;
     return true;
   });
@@ -3141,7 +3150,7 @@ function installUpgrade(gs: GameState, sideId: SideId, upgId: string): void {
   } else if (upgId === "bucket") {
     detail = ", " + bucketCap(side) + " drops/trip";
   }
-  logEvent(gs, sideId, "upgrade", def.icon + " " + def.name + " upgraded → Lv " + side.upg[id] + detail + " (🪙 " + cost + " coins)");
+  logEvent(gs, sideId, "upgrade", def.icon + " " + def.name + " upgraded → Lv " + (side.upg[id] + 1) + detail + " (🪙 " + cost + " coins)");
   if (sideId === "P") recordPlayer(gs, { type: "upgrade", id: upgId });
 }
 
@@ -3328,8 +3337,8 @@ export function processOrderQueue(gs: GameState, sideId: SideId, notify: Notify 
  *  EXECUTION, at the price of the level it buys when it reaches the
  *  head — queueing while broke is the point: the order waits, the
  *  coins pool toward it (the intent strip reports the pooling),
- *  and the purchase lands the tick the pool covers it. Queueing the
- *  same upgrade twice buys two levels, in order. */
+ *  and the purchase lands the tick the pool covers it. Each upgrade
+ *  type can have only one pending purchase at a time. */
 export function enqueueUpgradeOrder(
   gs: GameState,
   sideId: SideId,
@@ -3340,6 +3349,10 @@ export function enqueueUpgradeOrder(
   if (!UPGRADES.some((u) => u.id === upgId)) return false;
   const level = plannedUpgradeLevel(side, upgId);
   const queued = side.orderQueue.filter((order) => order.kind === "upgrade" && order.upgrade === upgId).length;
+  if (queued > 0 || pendingUpgradeCount(side, upgId) > 0) {
+    notify("This upgrade is already queued");
+    return false;
+  }
   if (level + queued >= MAX_UPGRADE_LEVEL) {
     notify(side.upg[upgId as keyof Side["upg"]] >= MAX_UPGRADE_LEVEL
       ? "Upgrade is at max level" : "All remaining upgrade levels are paid for or queued");
@@ -4268,7 +4281,7 @@ export function clearFarmerWork(gs: GameState, sideId: SideId): void {
 
 /** The 🔔 call-home button: he drops his current job on the spot (a
  *  carried seed goes back on the seed queue), returns to the barn at
- *  once, and on arrival tops his bucket up from the tank. His queued
+ *  once, guards for three seconds on arrival, then tops up his bucket. His queued
  *  tasks stay queued — the bell only interrupts the job in hand. */
 export function callFarmerHome(gs: GameState, sideId: SideId, farmerId: number): boolean {
   const side = gs.sides[sideId];
@@ -4282,8 +4295,9 @@ export function callFarmerHome(gs: GameState, sideId: SideId, farmerId: number):
   f.route = [];
   f.routeIdx = 0;
   f.bellHome = true;
+  delete f.bellGuardUntil;
   f.state = "home";
-  logEvent(gs, sideId, "barn", "🔔 You rang the barn bell — your farmer dropped his work and came home to refill his bucket");
+  logEvent(gs, sideId, "barn", "🔔 You rang the barn bell — your farmer comes home, guards for 3 seconds, then refills and resumes work");
   return true;
 }
 
@@ -4454,6 +4468,9 @@ function planFieldWork(gs: GameState, f: Farmer): boolean {
       && barnDist(f.side, item.seed.r, item.seed.c) <= limit && allowed(item.seed, item.steps, seedRunValue(item.seed.species)))
     .sort((a, b) => a.steps - b.steps);
   const seed = seeds[0];
+  const previousSeed = f.seedJob;
+  const previousWater = f.state === "water" ? f.route[f.routeIdx] : undefined;
+  const announcePriority = (reason: string) => { f.priorityChange = { tick: gs.tick, reason }; };
   const releaseSeed = () => {
     if (f.seedJob) side.seedQueue.unshift(f.seedJob);
     f.seedJob = null;
@@ -4463,19 +4480,23 @@ function planFieldWork(gs: GameState, f: Farmer): boolean {
   const urgent = water && water.p.drops <= 1;
   const quickSeed = seed?.steps === 0 && water && water.steps > 0 && water.deadline > water.steps * tpt + 3;
   if (urgent && f.bucketDrops <= 0 && side.water >= 1 && !isOwnBarn(f.side, f.r, f.c) && !quickSeed) {
+    if (previousSeed) announcePriority("Refill first to save thirsty plants");
     releaseSeed();
     f.state = "home";
     return true;
   }
   if (water && f.bucketDrops > 0 && !(quickSeed || (!urgent && seed && seed.steps <= water.steps))) {
+    const target = key(water.p.r, water.p.c);
+    if (previousSeed || (previousWater && previousWater !== target)) announcePriority(`${urgent ? "Thirsty plant first" : "Closer watering stop"} · ${coordLabel(water.p.r, water.p.c)}`);
     releaseSeed();
-    f.route = [key(water.p.r, water.p.c)];
+    f.route = [target];
     f.routeIdx = 0;
     f.state = "water";
     return true;
   }
   if (seed) {
     if (f.seedJob !== seed.seed) {
+      if (previousSeed || side.seedQueue.indexOf(seed.seed) > 0 || quickSeed) announcePriority(`Nearby planting first · ${coordLabel(seed.seed.r, seed.seed.c)}`);
       releaseSeed();
       side.seedQueue.splice(side.seedQueue.indexOf(seed.seed), 1);
       f.seedJob = seed.seed;
@@ -4752,6 +4773,9 @@ function defenseThreats(gs: GameState, sideId: SideId): Threat[] {
 
 function farmerTick(gs: GameState, f: Farmer, notify: Notify): void {
   const side = gs.sides[f.side];
+  if (f.bellHome && isOwnBarn(f.side, f.r, f.c) && f.bellGuardUntil === undefined) {
+    f.bellGuardUntil = gs.tick + BELL_GUARD_SECONDS;
+  }
   if (typeof f.moveCd !== "number") f.moveCd = 0; // saves from before the pace change
   if (typeof f.defCd !== "number") f.defCd = 0; // saves from before barn defense
   if (f.defCd > 0) f.defCd--;
@@ -4825,6 +4849,11 @@ function farmerTick(gs: GameState, f: Farmer, notify: Notify): void {
       farmerStep(gs, f, best!.kind === "animal" && inDefenseZone(f.side, target.r, target.c) ? guard : target);
     }
     return;
+  }
+  if (f.bellHome && f.bellGuardUntil !== undefined) {
+    if (gs.tick < f.bellGuardUntil) { f.state = "defend"; return; }
+    f.bellHome = false;
+    delete f.bellGuardUntil;
   }
   if (f.state === "defend") f.state = "home";
 
@@ -5171,6 +5200,10 @@ function farmerTick(gs: GameState, f: Farmer, notify: Notify): void {
       return;
     }
     farmerStep(gs, f, barnDoor(f.side));
+    if (f.bellHome && isOwnBarn(f.side, f.r, f.c)) {
+      f.bellGuardUntil = gs.tick + BELL_GUARD_SECONDS;
+      f.state = "defend";
+    }
     return;
   }
   void notify;

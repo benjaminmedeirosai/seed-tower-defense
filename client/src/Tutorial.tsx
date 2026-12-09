@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { PlantReference } from "./FieldDictionary";
-import { PLANT_IDS, stageOf, type GameState } from "./game";
+import { PLANT_IDS, stageOf, WATER_BUY_PRICE, type GameState } from "./game";
 
 export const TUTORIAL_STEPS = [
   ["Take a look around", "Your barn is at the bottom; the other farmer’s barn is at the top. This is a safe practice field. Enemy AI is off."],
@@ -30,10 +30,10 @@ export const TUTORIAL_STEPS = [
   ["Queue a manual repair", "The pig is gone, but your barn is damaged. Click the bottom hammer once to queue one repair: 10 HP for 1 coin, taking 10 game seconds. Manual repair lets you choose exactly how many units to order."],
   ["Watch the repair", "Your farmer is repairing the barn. One click orders one repair unit; it does not repair everything automatically. Watch the barn’s HP rise. In a normal match, click again to queue more units, or manage them in Queue."],
   ["An empty water tank", "New practice setup: your plants have only one drop, your tank is empty, and your farmer is at the barn with an empty bucket. The pump produces water for free, but he has to wait until there is a drop to carry."],
-  ["Buy a drop now", "Click the bottom water-drop button to buy one drop for 5 coins. This gets water into the tank immediately. Pump water is free; buying water spends coins to avoid the wait. The setup is paused while you choose."],
+  ["Buy a drop now", `Click the bottom water-drop button to buy one drop for ${WATER_BUY_PRICE} coins. This gets water into the tank immediately. Pump water is free; buying water spends coins to avoid the wait. The setup is paused while you choose.`],
   ["Water reaches the garden", "Watch your farmer load one drop at the barn (1 second), then carry it to a thirsty plant. Buying water fills the tank; your farmer still has to deliver it. We’ll continue when a plant receives a drop."],
   ["Buy a Bucket upgrade", "That trip delivered only one drop before your farmer had to return. His base bucket holds two drops. Open upgrades using the farmer readout, then buy Bucket for 10 coins to raise its capacity to three. Next, we’ll fill it and compare the trip."],
-  ["Fill a three-drop bucket", "We’ve reset both Coinflowers to one drop, brought your farmer home, and kept the Bucket upgrade you just bought. It now holds three drops instead of the base two. Click Buy water three times to put three drops in the tank (15 coins total). Time is paused so he can fill his whole bucket before leaving."],
+  ["Fill a three-drop bucket", `We’ve reset both Coinflowers to one drop, brought your farmer home, and kept the Bucket upgrade you just bought. It now holds three drops instead of the base two. Click Buy water three times to put three drops in the tank (${WATER_BUY_PRICE * 3} coins total). Time is paused so he can fill his whole bucket before leaving.`],
   ["One trip, two Coinflowers", "Watch him fill his bucket for 3 seconds at the barn, then leave with three drops. He can add two to the first Coinflower, filling it to three, then give the last drop to the other without returning to the barn between them. That saves a refill trip."],
   ["More water, fewer return trips", "The same trip watered both Coinflowers: two drops to one, one to the other. Your practice bucket has one upgrade, raising its base capacity from two to three drops. Further Bucket upgrades can carry more water and serve more plants before returning, provided the tank has enough water. Tank adds storage; Pump supplies water faster."],
   ["Buy a Pump upgrade", "Open Barn and Farmer upgrades by clicking the farmer readout next to Queue. Buy the Pump upgrade at the displayed coin price. It raises the rate of free water production immediately when paid. No farmer work is needed."],

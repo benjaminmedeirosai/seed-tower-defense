@@ -126,7 +126,7 @@ function UpgradePath({ id, level }: { id: string; level: number }) {
       <table className="upgradeCostTable fieldUpgradeTable" aria-label={`${name} upgrade path`}>
         <thead><tr>
           <th scope="col">Level</th>
-          {tiers.map(tier => <th scope="col" key={tier} aria-current={tier === level ? "true" : undefined}>{tier === 0 ? "Base" : tier}</th>)}
+          {tiers.map(tier => <th scope="col" key={tier} aria-current={tier === level ? "true" : undefined}>{tier + 1}</th>)}
         </tr></thead>
         <tbody><tr>
           <th scope="row">{metric}</th>
@@ -306,11 +306,11 @@ export function FieldDictionary({ side, onClose, ruleRequests, embedded }: {
           </section>
         </>}
         {tab === "upgrades" && <>
-          <p className="fieldHint">Barn health is a starting match setting (200 HP by default), not an upgrade. Every upgrade costs 10 × (n + 1) coins, where n is its current level. Upgrades take effect immediately when paid; no farmer work or installation time.</p>
+          <p className="fieldHint">Barn health is a starting match setting (200 HP by default), not an upgrade. Every upgrade costs 10 × n coins, where n is its current level. Starting stats are Level 1; Level 5 is the maximum. Upgrades take effect immediately when paid; no farmer work or installation time.</p>
           <table className="upgradeCostTable" aria-label="Shared upgrade costs">
             <caption>Cost per upgrade · applies to all five upgrades</caption>
-            <thead><tr><th scope="col">New level</th>{[1,2,3,4,5].map(level => <th scope="col" key={level}>{level}</th>)}</tr></thead>
-            <tbody><tr><th scope="row"><Coin /> Coins</th>{[10,20,30,40,50].map(cost => <td key={cost}>{cost}</td>)}</tr></tbody>
+            <thead><tr><th scope="col">New level</th>{[2,3,4,5].map(level => <th scope="col" key={level}>{level}</th>)}</tr></thead>
+            <tbody><tr><th scope="row"><Coin /> Coins</th>{[10,20,30,40].map(cost => <td key={cost}>{cost}</td>)}</tr></tbody>
           </table>
           <UpgradeList title="Farmer upgrades" ids={FARMER_UPGRADE_IDS} side={side} />
           <UpgradeList title="Barn upgrades" ids={BARN_UPGRADE_IDS} side={side} />

@@ -285,14 +285,12 @@
   background: var(--g-panel2); border: 1px solid var(--g-line); border-radius: 7px;
   padding: 1px 3px 1px 5px;
 }
-.game .queueRow.head { border-color: var(--g-gold); box-shadow: 0 0 0 2px var(--g-gold) inset; }
 .game .qNum {
   min-width: 24px; min-height: 24px; padding-inline: 3px; border-radius: 7px;
   background: var(--g-panel); border: 1.5px solid var(--g-line);
   display: inline-flex; align-items: center; justify-content: center;
   font-size: 12.5px; font-weight: 900; color: var(--g-ink);
 }
-.game .queueRow.head .qNum { border-color: var(--g-gold); background: #f6c45333; }
 .game .qDesc { font-size: 12.5px; font-weight: 700; line-height: 1.25; min-width: 0; overflow-wrap: anywhere; }
 .game .qWait { font-size: 11.5px; font-weight: 700; color: var(--g-ink2); }
 .game .qActions { display: grid; grid-template-columns: repeat(3, 32px); gap: 2px; }

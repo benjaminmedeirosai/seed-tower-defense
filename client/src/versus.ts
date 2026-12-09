@@ -179,7 +179,7 @@ export function playerView(game: GameState, viewer: SideId): GameState {
           ...animal, path: [], pathFull: [], looseDir: undefined, hunterTargets: undefined,
         })),
         farmers: enemy.farmers.map((farmer) => ({
-          ...farmer, seedJob: null, route: [], routeIdx: 0, tasks: [], detour: undefined, detourKey: undefined,
+          ...farmer, seedJob: null, route: [], routeIdx: 0, tasks: [], detour: undefined, detourKey: undefined, priorityChange: undefined,
         })),
       },
     },

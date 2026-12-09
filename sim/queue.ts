@@ -230,11 +230,13 @@ function addPlant(gs: GameState, side: "P" | "E", species: PlantId, r: number, c
   check("following animal executes after the upgrade", gs.sides.P.animals.length === 1 && gs.sides.P.orderQueue.length === 0, "FIFO holds end to end");
 }
 {
-  const gs = setup(0); enqueueUpgradeOrder(gs,"P","pump");enqueueUpgradeOrder(gs,"P","pump");
-  gs.sides.P.coins=10;tick(gs);const first=gs.sides.P.upg.pump===1&&gs.sides.P.orderQueue.length===1;
+  const gs = setup(0); enqueueUpgradeOrder(gs,"P","pump");
+  check("duplicate pending upgrade is rejected", !enqueueUpgradeOrder(gs,"P","pump") && gs.sides.P.orderQueue.length === 1, "one pending Pump");
+  gs.sides.P.coins=10;tick(gs);const first=gs.sides.P.upg.pump===1&&gs.sides.P.orderQueue.length===0;
+  enqueueUpgradeOrder(gs,"P","pump");
   gs.sides.P.coins=19;tick(gs);const waits=gs.sides.P.upg.pump===1&&gs.sides.P.orderQueue.length===1;
   gs.sides.P.coins=20;tick(gs);
-  check("successive upgrades use execution-time level prices", first&&waits&&gs.sides.P.upg.pump===2&&gs.sides.P.coinSpending?.upgrades===30, "10 then 20 coins");
+  check("next level can be queued after the first purchase", first&&waits&&gs.sides.P.upg.pump===2&&gs.sides.P.coinSpending?.upgrades===30, "10 then 20 coins");
 }
 {
   const gs=setup(0);enqueueUpgradeOrder(gs,"P","pump");

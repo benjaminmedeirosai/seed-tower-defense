@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { freshGame, gameTick, queueRepairUnit, buyWaterDrop, enqueueUpgradeOrder, bucketCap, pumpRate } from "../client/src/game";
+import { freshGame, gameTick, queueRepairUnit, WATER_BUY_PRICE, buyWaterDrop, enqueueUpgradeOrder, bucketCap, pumpRate } from "../client/src/game";
 import { prepareTutorialScenario, tutorialScenarioProgress } from "../client/src/tutorial-scenarios";
 
 const game = freshGame(); game.tutorial = true;
@@ -26,7 +26,7 @@ assert.equal(game.sides.P.farmers[0]!.bucketDrops, 0);
 assert(Object.values(game.sides.P.plants).every(p => p.drops === 1));
 const coins = game.sides.P.coins;
 assert(buyWaterDrop(game, "P", true));
-assert.equal(game.sides.P.coins, coins - 5);
+assert.equal(game.sides.P.coins, coins - WATER_BUY_PRICE);
 game.tutorialScenario!.waterBought = true;
 assert.equal(tutorialScenarioProgress(game, 27), 28); step = 28;
 advanceUntil(29);

@@ -37,13 +37,18 @@ function write(key: string, value: string) {
   }
 }
 
-export function readFillWindow(): boolean {
-  return read("fill-window") === "true";
-}
+export function readQueueSidebar(): boolean { return read("queue-sidebar") !== "false"; }
+export function writeQueueSidebar(enabled: boolean): void { write("queue-sidebar", String(enabled)); }
 
-export function writeFillWindow(fill: boolean): void {
-  write("fill-window", String(fill));
+export function readQueueSidebarWidth(): number | null {
+  const value = Number(read("queue-sidebar-width"));
+  return Number.isFinite(value) && value >= 106 ? Math.min(480, value) : null;
 }
+export function writeQueueSidebarWidth(width: number | null): void { write("queue-sidebar-width", width === null ? "" : String(width)); }
+
+export type PanelPlacement = "near" | "bottom";
+export function readPanelPlacement(kind: "summon" | "details"): PanelPlacement { return read(`${kind}-placement`) === "bottom" ? "bottom" : "near"; }
+export function writePanelPlacement(kind: "summon" | "details", placement: PanelPlacement): void { write(`${kind}-placement`, placement); }
 
 export const enemyColors = [
   { id: "crimson", label: "Crimson" },

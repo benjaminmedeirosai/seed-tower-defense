@@ -1,3 +1,4 @@
+import { issueSync } from "./issue-sync";
 import { historySync } from "./history-sync";
 import { storeRun, versusRun } from "./match-history";
 import { isScreenshot, type SharedScreenshot } from "./screenshot";
@@ -8,7 +9,7 @@ import { applyMatchAction, freshVersus, isObject, playerView, type MatchAction }
 import { DEFAULT_MATCH_SETTINGS, BARN_HEALTH_OPTIONS, MATCH_SPEEDS, TIMEOUT_COUNTS, type DeviceStats, type MatchSettings } from "./match-settings";
 
 // Match settings and snapshots must share the same protocol on both clients.
-const CHANNEL = "seed-tower-defense-v13";
+const CHANNEL = "seed-tower-defense-v17";
 const SIDES = ["P", "E"] as const;
 const HEARTBEAT_MS = 3000;
 const CONNECTION_LOST_MS = 15_000;
@@ -116,6 +117,7 @@ export function openLobby(
   let pendingScreenshot: { id: number; finish(delivered: boolean): void } | undefined;
   let view: LobbyState = { status: "connecting", message: "Finding the lobby…", self: "", host: hostId, members: [], playing: false, settings, match: null };
   const connections = new Map<string, DataConnection>();
+  const issueLinks = new Map<DataConnection, ReturnType<typeof issueSync>>();
   const historyLinks = new Map<DataConnection, ReturnType<typeof historySync>>();
   const roster = new Map<string, LobbyMember>();
   const identities = new Map<string, Identity>();
@@ -132,10 +134,12 @@ export function openLobby(
   }
 
   function startHistorySync(conn: DataConnection) {
+    if (!issueLinks.has(conn)) issueLinks.set(conn, issueSync(message => send(conn, message)));
     if (!historyLinks.has(conn)) historyLinks.set(conn, historySync((message) => send(conn, message)));
   }
 
   function receiveHistory(conn: DataConnection, message: Record<string, unknown>) {
+    if (typeof message.type === "string" && message.type.startsWith("issue-")) void issueLinks.get(conn)?.receive(message);
     if (typeof message.type === "string" && message.type.startsWith("history-")) {
       void historyLinks.get(conn)?.receive(message);
     }
@@ -161,6 +165,8 @@ export function openLobby(
     connections.clear();
     for (const link of historyLinks.values()) link.close();
     historyLinks.clear();
+    for (const link of issueLinks.values()) link.close();
+    issueLinks.clear();
     roster.clear();
     identities.clear();
     lastSeen.clear();
@@ -385,6 +391,8 @@ export function openLobby(
       connections.delete(conn.peer);
       historyLinks.get(conn)?.close();
       historyLinks.delete(conn);
+      issueLinks.get(conn)?.close();
+      issueLinks.delete(conn);
       loseSeat(conn.peer);
       lastSeen.delete(conn.peer);
       transferClients.delete(conn.peer);

@@ -1,11 +1,13 @@
 import { prepareTutorialScenario, tutorialScenarioProgress, tutorialGameAt } from "./tutorial-scenarios";
-import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type FocusEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useId, useRef, useState, type CSSProperties, type FocusEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { useQuery } from "@tanstack/react-query";
-import { browserStorage, soloMode, enemyColors, readEnemyColor, writeEnemyColor, readFillWindow, writeFillWindow, type GameStorage, type SoloMode } from "./game-storage";
+import { browserStorage, soloMode, enemyColors, readEnemyColor, writeEnemyColor, readQueueSidebar, writeQueueSidebar, readQueueSidebarWidth, writeQueueSidebarWidth, readPanelPlacement, writePanelPlacement, type PanelPlacement, type GameStorage, type SoloMode } from "./game-storage";
 import { gameTime as gameClock, readArchive, soloRun, storeRun } from "./match-history";
 import { applyMatchAction, type MatchAction } from "./versus";
 import type { MatchView } from "./lobby";
 import { ScreenshotPreview, ScreenshotShare } from "./ScreenshotShare";
+import { IssueTracker } from "./IssueTracker";
 import { IssueReport, captureIssueDiagnostics, type IssueSnapshot } from "./IssueReport";
 import { Tutorial, tutorialPauses } from "./Tutorial";
 import { ChallengeHub } from "./ChallengeHub";
@@ -17,12 +19,12 @@ import { StrategyLibrary } from "./StrategyLibrary";
 import { SOLO_SPEEDS } from "./match-settings";
 import type { SharedScreenshot } from "./screenshot";
 import {
-ANIMALS, ANIMAL_IDS, ATTACK_PERIOD, BARN_COINS_PER_TICK, COIN_TICKS, COLS, MATURE_AGE, MAX_UPGRADE_LEVEL,
-PLANTS, PLANT_IDS, REPAIR_HP_PER_UNIT, REPAIR_TICKS_PER_UNIT, ROWS, TICK_MS, UPGRADE_TICKS_PER_LEVEL,
-barnDoor, barnFrontTiles, bucketCap, buyWaterDrop, callFarmerHome, canSwapFarmerWork, farmerTaskId, farmerTaskIsActive, farmerTicksPerTile, farmerUpgradePayment, farmerWorkEntries, seedWorkId,
+ANIMALS, ANIMAL_IDS, ATTACK_PERIOD, BARN_COINS_PER_TICK, BELL_GUARD_SECONDS, COIN_TICKS, COLS, MATURE_AGE, MAX_UPGRADE_LEVEL,
+PLANTS, PLANT_IDS, REPAIR_HP_PER_UNIT, REPAIR_TICKS_PER_UNIT, ROWS, TICK_MS,
+barnFrontTiles, bucketCap, buyWaterDrop, callFarmerHome, canSwapFarmerWork, farmerTaskId, farmerTaskIsActive, farmerUpgradePayment, farmerWorkEntries, seedWorkId,
 coordLabel, describeOrder, dist, enqueueAnimalOrder, enqueueSeedOrder, enqueueUpgradeOrder, fmtRate,
 applyFreePlay, freshGame, gameTick, gateHpAt, GATE_MAX_HP, gateLayout, gateStandingAt, injectPlantTask, isBarnTile, key, logEvent, moveQueuedOrder, orderBlockReason, orderCost, other, parseGame, parseTileKeyStrict, plantAt, plantAttackDamage, plantCoinInterval, plantMatureHp, plantThornDamage, plantEmoji, queueFenceRepair, queueRepairUnit,
-plannedUpgradeLevel, plantRangeTiles, processOrderQueue, pumpRate, queuedSeedWaterDemand, removeQueuedOrder, runPlay, sanitizeRules, seedPrecedesFarmerTask, serializeGame,
+plannedUpgradeLevel, plantRangeTiles, processOrderQueue, pumpRate, queuedSeedWaterDemand, removeQueuedOrder, runPlay, sanitizeRules, serializeGame,
 canonicalTerrain, stageOf, soilPowerApprox, terrainAt, terrainGrowthAt, TERRAIN_NAME, upgCost, upgDef, upgGainText, upgValueAt, upgValueText, WATER_BUY_PRICE, waterDropFits, waterSummary,
 applyWorld, WORLDS_BY_ID,
 type Animal, type AnimalId, type Farmer, type GameState, type PlantId, type SeedJob,
@@ -440,6 +442,33 @@ function FxLayer({ gsRef, animRef, ownSide }: { gsRef: { current: GameState | nu
   return <div className="fxLayer" ref={layerRef} aria-hidden="true" />;
 }
 
+function BoardPopover({ board, r, c, className, label, id, placement = "near", children }: { board: HTMLElement | null; r: number; c: number; className: string; label: string; id?: string; placement?: PanelPlacement; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [position, setPosition] = useState({ left: 0, top: 0, ready: false });
+  const host = board?.parentElement;
+  useLayoutEffect(() => {
+    const popup = ref.current;
+    if (!board || !host || !popup) return;
+    const measure = () => {
+      const bounds = host.getBoundingClientRect();
+      const grid = board.getBoundingClientRect();
+      const rect = popup.getBoundingClientRect();
+      const own = board.closest(".game")?.getAttribute("data-own-side") ?? "P";
+      const row = boardRow(r, own as SideId);
+      const x = placement === "bottom" ? bounds.width / 2 : grid.left - bounds.left + (c + .5) * grid.width / COLS;
+      const tileTop = grid.top - bounds.top + row * grid.height / ROWS;
+      const tileBottom = tileTop + grid.height / ROWS;
+      const top = placement === "bottom" ? bounds.height - rect.height - 4 : tileTop - rect.height - 5 >= 4 ? tileTop - rect.height - 5 : tileBottom + 5;
+      setPosition({ left: Math.max(4, Math.min(x - rect.width / 2, bounds.width - rect.width - 4)), top: Math.max(4, Math.min(top, bounds.height - rect.height - 4)), ready: true });
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(board); observer.observe(host); observer.observe(popup);
+    return () => observer.disconnect();
+  }, [board, host, r, c, placement]);
+  return host ? createPortal(<div ref={ref} id={id} role="group" aria-label={label} className={`boardPopover ${className}`} onPointerDown={event => event.stopPropagation()} style={{ left: position.left, top: position.top, visibility: position.ready ? "visible" : "hidden" }}>{children}</div>, host) : null;
+}
+
 type Sel =
   | { type: "none" }
   | { type: "tile"; r: number; c: number }
@@ -514,7 +543,7 @@ function findAnimalById(gs: GameState, id: number): Animal | null {
 /** Radial progress ring around a resource icon: fills clockwise like a
  *  clock showing progress toward the NEXT unit (next coin / next drop).
  *  The number beside the icon stays the amount; the ring is the timing. */
-function ProgressRing({ frac, tone, children }: { frac: number; tone: "coin" | "water"; children: ReactNode }) {
+function ProgressRing({ frac, tone, children }: { frac: number; tone: "coin" | "water" | "repair"; children: ReactNode }) {
   const r = 13;
   const circ = 2 * Math.PI * r;
   const f = Math.max(0, Math.min(1, frac));
@@ -567,7 +596,7 @@ function BarnArt({ health, max }: { health: number; max: number }) {
 }
 
 interface IconBtnProps {
-  icon: string;
+  icon: ReactNode;
   stats?: { hp: number; effect: ReactNode; timing?: string };
   badge?: string;
   price?: number;
@@ -618,6 +647,17 @@ interface OnlineGame extends MatchView {
 
 type ToolbarInspector = "coins" | "water" | "log";
 
+function FarmerPriorityNotice({ change }: { change?: { tick: number; reason: string } }) {
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    setVisible(!!change);
+    if (!change) return;
+    const timer = setTimeout(() => setVisible(false), 6000);
+    return () => clearTimeout(timer);
+  }, [change?.tick, change?.reason]);
+  return visible && change ? <p className="queueAutoStatus" role="status">Auto priority · {change.reason}</p> : null;
+}
+
 export function App({ api, online, landing = false, openLobby, multiplayerContent }: { api: GameStorage; online?: OnlineGame; landing?: boolean; openLobby?: () => void; multiplayerContent?: ReactNode }) {
   const ownSide = online?.side ?? "P";
   const enemySide = other(ownSide);
@@ -641,9 +681,19 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
   const inspectorTriggerRef = useRef<HTMLButtonElement>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [displaySettingsOpen, setDisplaySettingsOpen] = useState(false);
+  const [issueTrackerOpen, setIssueTrackerOpen] = useState(false);
+  const [issueTrackerFilter, setIssueTrackerFilter] = useState<"all" | "open">("all");
   const [issueSnapshot, setIssueSnapshot] = useState<IssueSnapshot | null>(null);
   const [enemyColor, setEnemyColor] = useState(readEnemyColor);
-  const [fillWindow, setFillWindow] = useState(readFillWindow);
+  const [summonPlacement, setSummonPlacement] = useState(() => readPanelPlacement("summon"));
+  const [detailsPlacement, setDetailsPlacement] = useState(() => readPanelPlacement("details"));
+  const [queueSidebar, setQueueSidebar] = useState(readQueueSidebar);
+  const [preferredQueueWidth, setPreferredQueueWidth] = useState(readQueueSidebarWidth);
+  const [queueWidth, setQueueWidth] = useState(106);
+  const [queueMaxWidth, setQueueMaxWidth] = useState(480);
+  const queueDrag = useRef<{ pointerId: number; startX: number; startWidth: number; width: number } | null>(null);
+  const [queueVisible, setQueueVisible] = useState(true);
+  const [queueSidebarActive, setQueueSidebarActive] = useState(false);
   const [wideLayout, setWideLayout] = useState(false);
   const [stratOpen, setStratOpen] = useState(false);
   const [endDismissed, setEndDismissed] = useState(false);
@@ -710,15 +760,27 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
         setWideLayout(game.clientWidth >= 760);
+        const maxQueueWidth = Math.max(106, Math.min(480, Math.floor(game.clientWidth * .65)));
+        const widthForQueue = Math.max(106, Math.min(maxQueueWidth, preferredQueueWidth ?? Math.min(360, game.clientWidth - 350)));
+        setQueueMaxWidth(maxQueueWidth); setQueueWidth(widthForQueue);
+        game.style.setProperty("--queue-width", `${widthForQueue}px`);
+        const right = game.querySelector<HTMLElement>(".toolbarRight");
+        setQueueSidebarActive(queueSidebar);
+        if (right) game.style.setProperty("--header-side-width", `${right.getBoundingClientRect().width}px`);
+        const dock = game.querySelector<HTMLElement>(".farmerDock");
+        if (dock) game.style.setProperty("--dock-height", `${dock.getBoundingClientRect().height}px`);
         const tile = board.querySelector<HTMLElement>(".tile");
         const width = tile?.getBoundingClientRect().width ?? 0;
         if (width > 0) game.style.setProperty("--grid-tile-width", `${width}px`);
       });
     };
     const observer = new ResizeObserver(measure);
-    observer.observe(board); observer.observe(game); measure();
+    observer.observe(board); observer.observe(game);
+    const dock = game.querySelector(".farmerDock"); if (dock) observer.observe(dock);
+    const right = game.querySelector(".toolbarRight"); if (right) observer.observe(right);
+    measure();
     return () => { observer.disconnect(); cancelAnimationFrame(frame); };
-  }, [setupOpen, gs !== null, toolbarInspector]);
+  }, [setupOpen, gs !== null, toolbarInspector, queueSidebar, queueSidebarActive, preferredQueueWidth]);
 
   const closeToolbarOnBlur = (event: FocusEvent<HTMLDivElement>) => {
     if (!event.currentTarget.contains(event.relatedTarget)) setToolbarMenu(null);
@@ -962,9 +1024,9 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rulesQuery.data]);
 
-  /* The dictionary, Strategies, Game Hub, and Match Log pause solo
+  /* The guide, Strategies, main menu, and settings pause solo
      play while open. Dismissing a panel preserves the manual pause. */
-  const bigOverlayOpen = dictOpen || matchLogOpen || stratOpen || setupOpen || displaySettingsOpen || !!issueSnapshot;
+  const bigOverlayOpen = dictOpen || stratOpen || setupOpen || displaySettingsOpen || !!issueSnapshot || issueTrackerOpen;
   const running = !isOnline && !!gs && !gs.paused && !gs.gameOver && !bigOverlayOpen && !(gs.tutorial && tutorialPauses(tutorialStep));
   const speed = gs?.speed ?? 1;
   const advance = (snapshot?: GameState) => {
@@ -1641,10 +1703,13 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
     const gain = upgGainText(id);
     const current = upgValueText(P, id);
     const allQueued = plannedLevel >= MAX_UPGRADE_LEVEL;
-    const label = atMax ? `${name} is at max level` : allQueued ? `${name}: all remaining levels are ordered`
-      : `${canBuyNow ? "Buy" : "Queue"} ${name} upgrade to level ${plannedLevel + 1}, ${gain}, ${cost} coins`;
     const pending = paid + unpaid;
-    const details = `${label}. Level ${level}, current ${upgValueAt(id, level)}.` +
+    const purchaseIndex = P.orderQueue.findIndex(order => order.kind === "upgrade" && order.upgrade === id);
+    const paidIndex = farmerWork.findIndex(row => workEntries.some(entry => entry.id === row.id && entry.kind === "task" && entry.task.kind === "upgrade" && entry.task.upgrade === id));
+    const queuePosition = purchaseIndex >= 0 ? farmerWork.length + purchaseIndex + 1 : paidIndex + 1;
+    const label = pending > 0 ? `${name} is queued at position ${queuePosition}` : atMax ? `${name} is at max level` : allQueued ? `${name}: all remaining levels are ordered`
+      : `${canBuyNow ? "Buy" : "Queue"} ${name} upgrade to level ${plannedLevel + 2}, ${gain}, ${cost} coins`;
+    const details = `${label}. Level ${level + 1}, current ${upgValueAt(id, level)}.` +
       (paid ? ` ${paid} legacy paid levels.` : "") +
       (unpaid ? ` ${unpaid} awaiting purchase.` : "");
     const dropIcon = <span className="upgradeDrop" aria-hidden="true">💧</span>;
@@ -1661,7 +1726,7 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
         type="button"
         className={"upgradeCard" + (canBuyNow || allQueued ? "" : " waiting")}
         data-upgrade={id}
-        disabled={allQueued}
+        disabled={allQueued || pending > 0}
         title={details}
         aria-label={details}
         onClick={() => doQueueUpgrade(id)}
@@ -1669,11 +1734,10 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
         <span className="upgradeValue">{compactValue}</span>
         <span className="upgradeCenter" aria-hidden="true">
           <span className="upgradeIcon">{def.icon}</span>
-          {pending > 0 && <span className="controlBadge">📋{pending}</span>}
         </span>
         <span className="upgradeGain">{compactGain}</span>
-        <span className="upgradeLevel" aria-label={`Level ${level}`}><span className="upgradeLevelPrefix" aria-hidden="true">LVL</span> {level}</span>
-        <span className="upgradeCost">{atMax ? "Max" : allQueued ? "Ordered" : <><Coin /> {cost}</>}</span>
+        <span className="upgradeLevel" aria-label={`Level ${level + 1}`}><span className="upgradeLevelPrefix" aria-hidden="true">LVL</span> {level + 1}</span>
+        <span className="upgradeCost">{pending > 0 ? <span aria-label={`Queue position ${queuePosition}`}>📋{queuePosition}</span> : atMax ? "Max" : <><Coin /> {cost}</>}</span>
       </button>
       <span className="upgradeCaption">{{ pump: "Pump", tank: "Tank", pitchfork: "Pitchfork", speed: "Speed", bucket: "Bucket" }[id] ?? name}</span>
       </div>
@@ -1737,31 +1801,26 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
         if (task.kind === "fence-repair") {
           const tile = parseTileKeyStrict(task.key);
           row = { id, icon: "🔨", label: `Repair fence${tile ? " · " + coordLabel(tile.r, tile.c) : ""}`, active: working,
-            status: working ? P.coins < 1 ? "Needs 1 coin" : "Travel + 1s · +10 HP" : "Queued · 1 coin · +10 HP" };
+            status: working ? P.coins < 1 ? "Needs 1 coin" : "Repairing · +10 HP" : "1 coin · +10 HP" };
         } else if (task.kind === "repair") {
           row = {
             id, icon: "🔨", label: "Repair barn", active: working,
             status: working
-              ? repair.waitingForCoin ? "Needs 1 coin to start" : `Repairing · ${repair.progress}/${REPAIR_TICKS_PER_UNIT}s`
-              : "Queued",
+              ? repair.waitingForCoin ? "Needs 1 coin to start" : "Repairing"
+              : "1 coin when work starts",
           };
         } else if (task.kind === "upgrade") {
           const def = upgDef(task.upgrade);
           const { level, cost } = farmerUpgradePayment(P, task);
-          const returning = farmer.state === "home" && index === 0 && !seedPrecedesFarmerTask(P.seedQueue[0], task);
-          const remaining = UPGRADE_TICKS_PER_LEVEL - task.progress;
           row = {
-            id, icon: def.icon, label: `Install ${def.name.replace(/^\+/, "")} · Lv ${level}`, active: working, paid: cost,
-            status: working ? `Installing · ${task.progress}/${UPGRADE_TICKS_PER_LEVEL}s`
-              : returning ? `Returning to barn · ${remaining}s left to install`
-                : `Paid · queued · ${remaining}s to install`,
+            id, icon: def.icon, label: `Install ${def.name.replace(/^\+/, "")} · Lv ${level + 1}`, active: working, paid: cost,
+            status: working ? "Installing" : "Paid",
           };
         } else {
           const target = P.plants[task.key];
-          const remaining = target ? Math.max(0, 3 - target.drops) : 0;
           row = {
             id, icon: "💧", label: target ? `Water ${PLANTS[target.species].name} · ${coordLabel(target.r, target.c)}` : "Water plant", active: working,
-            status: target ? `${working ? farmerStatus(farmer) : "Queued"}${remaining ? ` · ${remaining}s to water` : ""}` : "Target gone",
+            status: target ? working ? farmerStatus(farmer) : "Watering requested" : "Target gone",
           };
         }
         if (working) active.push(row);
@@ -1769,14 +1828,10 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
       });
     });
     function seedRow(seed: SeedJob, active: boolean): Row {
-      const farmer = P.farmers.find((current) => active && current.seedJob === seed);
-      // Pending trips start at the barn. A blocked route can add detour time.
-      const from = farmer ?? barnDoor(ownSide);
-      const seconds = 1 + Math.ceil(Math.max(0, dist(from, seed) - 1) * farmerTicksPerTile(P));
       return {
         id: seedWorkId(seed), icon: PLANTS[seed.species].icon,
         label: `Plant ${PLANTS[seed.species].name} · ${coordLabel(seed.r, seed.c)}`,
-        status: `${active ? "Planting" : "Paid · queued"} · ~${seconds}s`, active,
+        status: active ? "Planting" : "Paid", active,
       };
     }
     for (const seed of P.seedQueue) {
@@ -1811,11 +1866,95 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
           after();
         }}
       >
-        <span className="repairIcon" aria-hidden="true">🔨</span>
-        <span><Coin /> 1</span>
+        {active ? <ProgressRing frac={progress / REPAIR_TICKS_PER_UNIT} tone="repair">🔨</ProgressRing> : <span className="repairIcon" aria-hidden="true">🔨</span>}
+        <span className="dockActionCost"><Coin /> 1</span>
         {queued > 0 && <span className="controlBadge" aria-hidden="true">{queued}</span>}
       </button>
     );
+  };
+
+  const renderQueueLayout = () => (
+    <button type="button" className="queueLayoutButton" aria-label={`Queue layout: ${queueSidebar ? "Sidebar" : "Overlay"}. Switch to ${queueSidebar ? "Overlay" : "Sidebar"}`} aria-pressed={queueSidebar} onClick={() => {
+      setQueueSidebar(!queueSidebar); writeQueueSidebar(!queueSidebar); setQueueVisible(true);
+      setSel({ type: "queue" });
+    }} title={queueSidebar ? "Switch queue to bottom overlay" : "Switch queue to sidebar"}>
+      <svg className="queueLayoutIcon" viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="2.5" width="15" height="15" rx="2" />{queueSidebar ? <path d="M8 3v14" /> : <path d="M3 12h14" />}</svg>
+    </button>
+  );
+
+  const renderQueueHeader = () => (
+    <header className="queueHeader">
+      <h2>Queue <small>{queueCount} jobs</small></h2>
+      {renderQueueLayout()}
+      {queueCount > 0 && <button type="button" className="queueHeaderClear" onClick={() => doFarmerQueueAction({ kind: "clear-queue" })}>Clear queue</button>}
+    </header>
+  );
+
+  const renderQueue = () => {
+      const queuedWork = workEntries.filter(({ active }) => !active);
+      const canMove = (index: number, direction: -1 | 1) => canSwapFarmerWork(queuedWork[index], queuedWork[index + direction]);
+      return (
+        <div className="orderPanel" aria-label="Order queue">
+          {renderQueueHeader()}
+          <FarmerPriorityNotice change={P.farmers.map(f => f.priorityChange).filter(change => change && gs.tick - change.tick <= 8).sort((a, b) => b!.tick - a!.tick)[0]} />
+          <section className="orderGroup" aria-label="Jobs and purchases" tabIndex={queueCount > 0 ? 0 : undefined}>
+              {queueCount === 0 && <span className="ctxInfo">Queue empty</span>}
+              {farmerWork.map(({ id, icon, label, status, paid }, rowIndex) => {
+                const entry = workEntries.find((work) => work.id === id);
+                const index = queuedWork.findIndex((work) => work.id === id);
+                return (
+                <div key={id} className="queueRow">
+                  <span className="qNum" aria-hidden="true">{rowIndex + 1}</span>
+                  <span className="qJobIcon" aria-hidden="true">{icon}</span>
+                  <span className="qDesc" title={label}>
+                    {label.replace(/^Plant /, "")} ·
+                    <span className="qWait">{paid !== undefined ? "Paid" : status}</span>
+                  </span>
+                  {entry && <div className="qActions">
+                    <button type="button" className="qBtn" disabled={!canMove(index, -1)}
+                      aria-label={`Move ${label} up`} onClick={() => doFarmerQueueAction({ kind: "move-farmer-work", id, dir: -1 })}>↑</button>
+                    <button type="button" className="qBtn" disabled={!canMove(index, 1)}
+                      aria-label={`Move ${label} down`} onClick={() => doFarmerQueueAction({ kind: "move-farmer-work", id, dir: 1 })}>↓</button>
+                    <button type="button" className="qBtn"
+                      title={paid === undefined ? undefined : "Cancel this and higher queued levels of this upgrade"}
+                      aria-label={`Cancel ${label}`} onClick={() => doFarmerQueueAction({ kind: "cancel-farmer-work", id })}>×</button>
+                  </div>}
+                </div>
+                );
+              })}
+              {P.orderQueue.map((o, i) => {
+                const head = i === 0;
+                const reason = head ? orderBlockReason(gs, ownSide, o) : null;
+                const icon = o.kind === "seed" ? PLANTS[o.species].icon : o.kind === "animal" ? ANIMALS[o.species].icon : upgDef(o.upgrade).icon;
+                const label = describeOrder(o, P).replace(icon + " ", "")
+                  .replace("Farmer Speed", "Speed").replace("Bucket Size", "Bucket")
+                  .replace(" Lv+1 → Lv ", " → Lv ").replace(" seed → ", " · ");
+                const cost = orderCost(o, P);
+                return (
+                  <div key={i} className="queueRow">
+                    <span className="qNum">{farmerWork.length + i + 1}</span>
+                    <span className="qJobIcon" aria-hidden="true">{icon}</span>
+                    <span className="qDesc" title={reason ? `${label} · ${reason}` : label}>
+                      {label} ·
+                      <span className="qWait">
+                        <Coin /> {cost}
+                      </span>
+                    </span>
+                    <div className="qActions">
+                      <button type="button" className="qBtn" disabled={head}
+                        aria-label={`Move order ${i + 1} (${label}) up`} onClick={() => doQueueMove(i, -1)}>↑</button>
+                      <button type="button" className="qBtn" disabled={i === P.orderQueue.length - 1}
+                        aria-label={`Move order ${i + 1} (${label}) down`} onClick={() => doQueueMove(i, 1)}>↓</button>
+                      <button type="button" className="qBtn"
+                        aria-label={`Cancel order ${i + 1} (${label})`} onClick={() => doQueueRemove(i)}>×</button>
+                    </div>
+                  </div>
+                );
+              })}
+          </section>
+
+        </div>
+      );
   };
 
   /* ---------- context row ---------- */
@@ -1826,7 +1965,7 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
       const canLaunch = P.orderQueue.length === 0 && P.coins >= cost;
       return (
         <div className="routeControls" aria-label="Animal route">
-          <span className="routeCount" title={def.name + " route"}>{def.icon} {draw.path.length}/{def.pathCap}</span>
+          <span className="routeCount" title={def.name + " route"}><span className="routeAnimal" aria-hidden="true">{def.icon}</span><span>{draw.path.length}/{def.pathCap}</span></span>
           <button type="button" className="toolIcon" title="Undo" aria-label="Undo last route tile" disabled={!draw.path.length}
             onClick={() => updateDraw((d) => ({ ...d, path: d.path.slice(0, -1) }))}>↶</button>
           <button type="button" className="toolIcon" title="Clear" aria-label="Clear the whole route" disabled={!draw.path.length}
@@ -1864,7 +2003,7 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
             <br />
             {chips.join(" · ")}
           </span>
-          <span style={{ flex: 1 }} />
+
         </>
       );
     }
@@ -1896,7 +2035,7 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
             <span className="ctxInfo">
               <b>Gate {coordLabel(sel.r, sel.c)}</b> · {gateHpAt(gs, sel.r, sel.c)}/{gateLayout(gs)?.hp ?? GATE_MAX_HP} HP
             </span>
-            <span style={{ flex: 1 }} />
+
             <button type="button" className="iconbtn gateRepairBtn" disabled={!P.farmers.length || gateHpAt(gs, sel.r, sel.c) >= (gateLayout(gs)?.hp ?? GATE_MAX_HP)}
               title="Queue fence repair: +10 HP, 1 coin, 1 second. Click again to queue more."
               aria-label={`Repair fence ${coordLabel(sel.r, sel.c)}: +10 HP for 1 coin in 1 second`}
@@ -1994,69 +2133,8 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
         </div>
       );
     }
-    if (sel.type === "queue") {
-      const queuedWork = workEntries.filter(({ active }) => !active);
-      const canMove = (index: number, direction: -1 | 1) => canSwapFarmerWork(queuedWork[index], queuedWork[index + direction]);
-      return (
-        <div className="orderPanel" aria-label="Order queue">
-          <section className="orderGroup" aria-label="Jobs and purchases" tabIndex={queueCount > 0 ? 0 : undefined}>
-              {queueCount === 0 && <span className="ctxInfo">Queue empty</span>}
-              {farmerWork.map(({ id, icon, label, status, active, paid }, rowIndex) => {
-                const entry = workEntries.find((work) => work.id === id);
-                const index = queuedWork.findIndex((work) => work.id === id);
-                return (
-                <div key={id} className={"queueRow" + (active ? " head" : "")}>
-                  <span className="qNum" aria-hidden="true">{rowIndex + 1} {icon}</span>
-                  <span className="qDesc">
-                    {label}
-                    <br />
-                    <span className="qWait">{paid !== undefined && <span className="qPaid">Paid <Coin /> {paid} · </span>}{paid === undefined ? status : status.replace(/^Paid · /, "")}</span>
-                  </span>
-                  {entry && <div className="qActions">
-                    <button type="button" className="qBtn" disabled={!canMove(index, -1)}
-                      aria-label={`Move ${label} up`} onClick={() => doFarmerQueueAction({ kind: "move-farmer-work", id, dir: -1 })}>↑</button>
-                    <button type="button" className="qBtn" disabled={!canMove(index, 1)}
-                      aria-label={`Move ${label} down`} onClick={() => doFarmerQueueAction({ kind: "move-farmer-work", id, dir: 1 })}>↓</button>
-                    <button type="button" className="qBtn"
-                      title={paid === undefined ? undefined : "Cancel this and higher queued levels of this upgrade"}
-                      aria-label={`Cancel ${label}`} onClick={() => doFarmerQueueAction({ kind: "cancel-farmer-work", id })}>×</button>
-                  </div>}
-                </div>
-                );
-              })}
-              {P.orderQueue.map((o, i) => {
-                const head = i === 0;
-                const reason = head ? orderBlockReason(gs, ownSide, o) : null;
-                const label = describeOrder(o, P);
-                const cost = orderCost(o, P);
-                return (
-                  <div key={i} className={"queueRow" + (head ? " head" : "")}>
-                    <span className="qNum">{farmerWork.length + i + 1}</span>
-                    <span className="qDesc">
-                      {label} · <Coin /> {cost}
-                      <br />
-                      <span className="qWait">
-                        {head && reason ? `To buy · ${reason}` : "To buy"}
-                      </span>
-                    </span>
-                    <div className="qActions">
-                      <button type="button" className="qBtn" disabled={head}
-                        aria-label={`Move order ${i + 1} (${label}) up`} onClick={() => doQueueMove(i, -1)}>↑</button>
-                      <button type="button" className="qBtn" disabled={i === P.orderQueue.length - 1}
-                        aria-label={`Move order ${i + 1} (${label}) down`} onClick={() => doQueueMove(i, 1)}>↓</button>
-                      <button type="button" className="qBtn"
-                        aria-label={`Cancel order ${i + 1} (${label})`} onClick={() => doQueueRemove(i)}>×</button>
-                    </div>
-                  </div>
-                );
-              })}
-          </section>
-          {(workEntries.length > 0 || P.orderQueue.length > 0) && (
-            <button type="button" className="queueClear" onClick={() => doFarmerQueueAction({ kind: "clear-queue" })}>Clear queue</button>
-          )}
-        </div>
-      );
-    }
+    if (sel.type === "queue") return renderQueue();
+
     return null;
   };
 
@@ -2218,9 +2296,12 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
 
   const dockFarmer = P.farmers[0];
   const showFarmerDock = !setupOpen && !toolbarInspector && !gs.gameOver;
-  const dockPanelOpen = sel.type === "queue" || (sel.type === "upgrades" && !wideLayout);
+  const showQueueSidebar = queueSidebarActive && queueVisible && !setupOpen && !toolbarInspector && !gs.gameOver;
+  const dockPanelOpen = (sel.type === "queue" && !showQueueSidebar) || (sel.type === "upgrades" && !wideLayout);
   const seedPickerOpen = sel.type === "tile" && !gateStandingAt(gs, sel.r, sel.c) && !queuedSeedAt(sel.r, sel.c) && !plantAt(gs, sel.r, sel.c);
-  const selectionPanelOpen = !!draw || (!dockPanelOpen && !seedPickerOpen && sel.type !== "none" && sel.type !== "animals");
+  const selectionPanelOpen = !!draw || (!dockPanelOpen && !seedPickerOpen && sel.type !== "none" && sel.type !== "animals" && sel.type !== "queue" && sel.type !== "upgrades");
+  const selectedAnimal = sel.type === "animal" ? findAnimalById(gs, sel.id) : null;
+  const selectionAnchor = sel.type === "tile" || sel.type === "plant" ? sel : selectedAnimal;
   const seedPickerBusy = sel.type === "tile" && (pending.has(key(sel.r, sel.c)) || P.orderQueue.some(order => order.kind === "seed" && order.r === sel.r && order.c === sel.c));
   const ownPlantSelected = (sel.type === "plant" || sel.type === "tile") && P.plants[key(sel.r, sel.c)];
 
@@ -2272,17 +2353,15 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
   const FarmerStatusTag = wideLayout ? "div" : "button";
   const settingsContent = (
         <>
-          <button type="button" className="wideNavButton" onClick={openIssueReport}>🐞 Report issue</button>
+          <div className="issueReportActions"><button type="button" className="wideNavButton" onClick={openIssueReport}>💬 Send feedback</button><button type="button" className="wideNavButton" onClick={() => setIssueTrackerOpen(true)}>Feedback history</button></div>
           <fieldset className="enemyColorSettings displayFrameSettings">
             <legend>Display</legend>
-            <label className="displayFrameToggle">
-              <input type="checkbox" checked={fillWindow} onChange={event => {
-                setFillWindow(event.target.checked);
-                writeFillWindow(event.target.checked);
-              }} />
-              <span>Fill browser window</span>
-            </label>
-            <p className="fieldHint">Use the full window instead of the centered mobile frame. Turn off to restore the mobile frame.</p>
+            <div className="panelPlacementSettings">
+              <label>Summon pickers<select aria-label="Summon picker placement" value={summonPlacement} onChange={event => { const value = event.target.value as PanelPlacement; setSummonPlacement(value); writePanelPlacement("summon", value); }}><option value="near">Near selected tile</option><option value="bottom">Bottom of screen</option></select></label>
+              <label>Object details<select aria-label="Object detail placement" value={detailsPlacement} onChange={event => { const value = event.target.value as PanelPlacement; setDetailsPlacement(value); writePanelPlacement("details", value); }}><option value="near">Near selected tile</option><option value="bottom">Bottom of screen</option></select></label>
+              <label>Queue layout<select aria-label="Queue layout" value={queueSidebar ? "sidebar" : "overlay"} onChange={event => { const sidebar = event.target.value === "sidebar"; setQueueSidebar(sidebar); writeQueueSidebar(sidebar); }}><option value="sidebar">Sidebar</option><option value="overlay">Bottom overlay</option></select></label>
+            </div>
+            <p className="fieldHint">Choose where the queue opens. Sidebar makes room by shrinking the board; Sidebar also works on narrow screens. The bottom-left Queue button opens or closes either layout.</p>
           </fieldset>
           <fieldset className="enemyColorSettings">
             <legend>Enemy color</legend>
@@ -2316,13 +2395,15 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
     <div className={"game gameBoard" + (toolbarInspector ? " inspecting" : "") + (showFarmerDock ? " withFarmerDock" : "")}
       data-tutorial={gs.tutorial && !setupOpen ? tutorialStep : undefined}
       data-enemy-color={enemyColor}
-      data-display-frame={fillWindow ? "fill" : "mobile"}
+      data-own-side={ownSide}
+      data-display-frame="fill"
       data-wide-layout={wideLayout || undefined}
+      data-queue-sidebar={showQueueSidebar || undefined}
       onClickCapture={(event) => {
         if (setupOpen || !(event.target instanceof Element)) return;
         const target = event.target;
         // Keep interactions inside the current panel, including repeated repair clicks.
-        if (target.closest(".seedChoices, .animalChoices, .farmerDockPanel, .dockMenuBtn, .farmerDockStatus, .inlineUpgrades")) return;
+        if (target.closest(".boardPopover, .seedChoices, .animalChoices, .farmerDockPanel, .dockMenuBtn, .farmerDockStatus, .inlineUpgrades, .queueSidebar, .toolbarPlayback")) return;
         // Board targets replace/toggle selection themselves; route drawing also uses its gaps.
         if (drawRef.current && target.closest("#boardWrap")) return;
         if (!drawRef.current && target.closest(".tile, button.barnBlock")) return;
@@ -2331,6 +2412,7 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
       }}
       onKeyDown={(event) => {
         if (event.key !== "Escape" || toolbarMenu || (gs.gameOver && !endDismissed)) return;
+        if (issueTrackerOpen) { event.preventDefault(); setIssueTrackerOpen(false); return; }
         if (issueSnapshot) {
           event.preventDefault();
           setIssueSnapshot(null);
@@ -2370,14 +2452,16 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
                   <span aria-hidden="true">☰</span>
                 </button>
                 <div id={toolbarId + "-game"} className="toolPanel gameMenu" role="group" aria-label="Game menu" hidden={toolbarMenu !== "game"}>
-                  <button type="button" onClick={() => { setToolbarMenu(null); setToolbarInspector(null); setDictOpen(true); }}>📖 Game Guide</button>
-                  <button type="button" onClick={() => { setToolbarMenu(null); openStrategies(); }}>🗺️ Strategy library</button>
-                  {!online && <button type="button" onClick={() => { setToolbarMenu(null); openSetup(); }}>🎮 Main menu</button>}
-                  <button type="button" onClick={() => { setToolbarMenu(null); setToolbarInspector(null); setDisplaySettingsOpen(true); }}>⚙ Display settings</button>
-                  <button type="button" onClick={openIssueReport}>🐞 Report issue</button>
+                  <button type="button" onClick={() => { setToolbarMenu(null); online ? online.returnToLobby() : openSetup(); }}><span className="menuIcon" aria-hidden="true">🎮</span>{online ? "Lobby" : "Main menu"}</button>
+                  <button type="button" onClick={() => { setToolbarMenu(null); setToolbarInspector(null); setDictOpen(true); }}><span className="menuIcon" aria-hidden="true">📖</span>Game Guide</button>
+                  <button type="button" onClick={() => { setToolbarMenu(null); openStrategies(); }}><span className="menuIcon" aria-hidden="true">🗺️</span>Strategy library</button>
+                  <hr className="gameMenuDivider" />
+                  <button type="button" className="menuSettings" onClick={() => { setToolbarMenu(null); setToolbarInspector(null); setDisplaySettingsOpen(true); }}><span className="menuIcon" aria-hidden="true">⚙</span>Settings</button>
+                  {online && <button type="button" onClick={() => { setToolbarMenu(null); setToolbarInspector(null); setSettingsOpen(true); }}><span className="menuIcon" aria-hidden="true">⚔️</span>Match settings</button>}
+                  <button type="button" onClick={openIssueReport}><span className="menuIcon" aria-hidden="true">💬</span>Send feedback</button>
                 </div>
               </div>
-              {wideLayout && <button type="button" className="wideNavButton" onClick={() => { setToolbarMenu(null); online ? online.returnToLobby() : openSetup(); }} aria-label="Main menu" title="Main menu">🎮<span className="wideNavLabel"> Main menu</span></button>}
+
               <div className="headerStats" role="group" aria-label="Resources and elapsed time">
                   <button type="button" className="stat coinStat" title="Coin breakdown" aria-label={`Coins, ${Math.floor(P.coins)}. Estimated income ${fmtRate(totalIncome)} per 60 game seconds. Open coin breakdown`}
                     aria-haspopup="dialog" aria-expanded={toolbarInspector === "coins"} aria-controls={inspectorId}
@@ -2397,10 +2481,9 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
                     aria-expanded={matchLogOpen} aria-controls={inspectorId}
                     onClick={(event) => toggleToolbarInspector("log", event.currentTarget)}>⏱ {gameClock(gs.tick)}</button>
               </div>
+              <div className="toolbarRight">
               {online && localPlayer && remotePlayer ? (
                 <div className="toolbarPlayback">
-                  <button type="button" className="toolIcon" title="Settings" aria-label="Settings"
-                    onClick={() => { setToolbarInspector(null); setSettingsOpen(true); }}>⚙</button>
                   {!gs.gameOver && (
                     <button type="button" className="toolIcon"
                       title={onlinePaused ? (localPlayer.wantsPlay ? "Ready to play" : "Play") : `Pause (${localPlayer.timeouts})`}
@@ -2412,7 +2495,6 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
                       <span className="controlBadge" aria-hidden="true">{localPlayer.timeouts}</span>
                     </button>
                   )}
-                  <button type="button" className="toolIcon quitTool" onClick={online.returnToLobby}>{gs.gameOver ? "Lobby" : "Quit"}</button>
                 </div>
               ) : (
                 <div className="toolbarPlayback">
@@ -2435,21 +2517,18 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
                       ))}
                     </div>
                   </div>
-                  <button type="button" className="toolIcon" title={matchLogOpen ? "Close match log and resume" : gs.paused ? "Resume" : "Pause"}
-                    aria-label={matchLogOpen ? "Resume game and close match log" : gs.paused ? "Resume game" : "Pause game"} onClick={() => {
+                  <button type="button" className="toolIcon" title={gs.paused ? "Resume" : "Pause"}
+                    aria-label={gs.paused ? "Resume game" : "Pause game"} onClick={() => {
                       const g = gsRef.current;
                       if (!g) return;
-                      if (matchLogOpen) setToolbarInspector(null);
-                      g.paused = !matchLogOpen && !g.paused;
+                      g.paused = !g.paused;
                       after();
                     }}>{gs.paused || bigOverlayOpen ? "▶" : "⏸"}</button>
                 </div>
               )}
-              {wideLayout && <div className="wideToolbarLinks">
-                <button type="button" className="wideNavButton" onClick={() => { setToolbarMenu(null); setToolbarInspector(null); setDisplaySettingsOpen(true); }} aria-label="Display settings" title="Display settings">⚙<span className="wideNavLabel"> Display</span></button>
-                <button type="button" className="wideNavButton" onClick={() => { setToolbarMenu(null); setToolbarInspector(null); setDictOpen(true); }} aria-label="Game Guide" title="Game Guide">📖<span className="wideNavLabel"> Game Guide</span></button>
-                <button type="button" className="wideNavButton" onClick={() => { setToolbarMenu(null); openStrategies(); }} aria-label="Strategies" title="Strategies">🗺️<span className="wideNavLabel"> Strategies</span></button>
-              </div>}
+                <button type="button" className="toolIcon headerSettings" id={toolbarId + "-settings-trigger"} title="Settings" aria-label="Settings"
+                  onClick={() => { setToolbarMenu(null); setToolbarInspector(null); setDisplaySettingsOpen(true); }}>⚙</button>
+              </div>
             </div>
             {!toolbarInspector && matchNotice}
           </header>
@@ -2457,6 +2536,34 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
           <div id="boardWrap" hidden={toolbarInspector !== null} onPointerDown={event => {
             if (!drawRef.current && (event.target === event.currentTarget || event.target === boardRef.current)) setSel({ type: "none" });
           }}>
+            {showQueueSidebar && <aside className="queueSidebar" id={toolbarId + "-queue-sidebar"} aria-label="Queue sidebar">
+              {renderQueue()}
+              <div className="queueResizeHandle" role="separator" aria-label="Queue sidebar width" aria-orientation="vertical" aria-valuemin={106} aria-valuemax={queueMaxWidth} aria-valuenow={Math.round(queueWidth)} tabIndex={0}
+                title="Drag to resize queue. Double-click to reset. Arrow keys adjust width."
+                onPointerDown={event => {
+                  event.preventDefault();
+                  queueDrag.current = { pointerId: event.pointerId, startX: event.clientX, startWidth: queueWidth, width: queueWidth };
+                  event.currentTarget.setPointerCapture(event.pointerId);
+                }}
+                onPointerMove={event => {
+                  const drag = queueDrag.current; if (!drag || drag.pointerId !== event.pointerId) return;
+                  const width = Math.max(106, Math.min(queueMaxWidth, drag.startWidth + event.clientX - drag.startX));
+                  drag.width = width; setPreferredQueueWidth(width);
+                }}
+                onPointerUp={event => {
+                  const drag = queueDrag.current; if (!drag || drag.pointerId !== event.pointerId) return;
+                  writeQueueSidebarWidth(drag.width); queueDrag.current = null;
+                  if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
+                }}
+                onPointerCancel={() => { if (queueDrag.current) writeQueueSidebarWidth(queueDrag.current.width); queueDrag.current = null; }}
+                onDoubleClick={() => { setPreferredQueueWidth(null); writeQueueSidebarWidth(null); }}
+                onKeyDown={event => {
+                  if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+                  event.preventDefault(); event.stopPropagation();
+                  const width = event.key === "Home" ? 106 : event.key === "End" ? queueMaxWidth : Math.max(106, Math.min(queueMaxWidth, queueWidth + (event.key === "ArrowRight" ? 1 : -1) * (event.shiftKey ? 25 : 10)));
+                  setPreferredQueueWidth(width); writeQueueSidebarWidth(width);
+                }} />
+            </aside>}
             {toastMsg && <div id="toast" role="status">{toastMsg}</div>}
             <div
               id="board"
@@ -2471,8 +2578,7 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
               {tiles}
               {barnBlock(ownSide)}
               {sel.type === "animals" && !draw && !toolbarInspector && !gs.gameOver && (
-                <div id={toolbarId + "-animals"} className="animalChoices" role="group" aria-label="Animal choices"
-                  style={{ gridRow: ROWS - 1 + " / span 2", gridColumn: "4 / span 2" }}>
+                <BoardPopover placement={summonPlacement} board={boardRef.current} r={ownSide === "P" ? ROWS - 2 : 1} c={3.5} className="animalChoices" label="Animal choices" id={toolbarId + "-animals"}>
                   {ANIMAL_IDS.map((species) => {
                     const animal = ANIMALS[species];
                     const description = `${animal.name} · ${animal.cost} coins · ${animal.hp} HP · ${animal.plantDmg} damage per hit · ${animal.moveEvery} seconds per tile. ${animal.desc}`;
@@ -2480,12 +2586,10 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
                       stats={{ hp: animal.hp, effect: `⚔️${animal.plantDmg}`, timing: `🐾${animal.moveEvery}s` }}
                       title={description} ariaLabel={`Send ${description}`} onClick={() => doAnimal(species)} />;
                   })}
-                </div>
+                </BoardPopover>
               )}
               {seedPickerOpen && sel.type === "tile" && !draw && !toolbarInspector && !gs.gameOver && (
-                <div className="seedChoices" role="group" aria-label={`Seed choices for ${coordLabel(sel.r, sel.c)}`}
-                  style={{ gridRow: String(boardRow(sel.r, ownSide) + 1), gridColumn: "1 / -1",
-                    left: `clamp(min(136.5px, 50%), ${(sel.c + 0.5) / COLS * 100}%, max(50%, calc(100% - 136.5px)))` }}>
+                <BoardPopover placement={summonPlacement} board={boardRef.current} r={sel.r} c={sel.c} className="seedChoices" label={`Seed choices for ${coordLabel(sel.r, sel.c)}`}>
                   {PLANT_IDS.map(species => {
                     const plant = PLANTS[species];
                     const soil = terrainAt(gs, sel.r, sel.c);
@@ -2500,13 +2604,16 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
                       disabled={seedPickerBusy} title={description} ariaLabel={`Order ${description}`}
                       onClick={() => doSeed(species)} />;
                   })}
-                </div>
+                </BoardPopover>
               )}
+              {selectionPanelOpen && !draw && selectionAnchor && !toolbarInspector && <BoardPopover placement={detailsPlacement} board={boardRef.current} r={selectionAnchor.r} c={selectionAnchor.c} className="selectionPopover" label="Selection details">
+                <div id="context" className={ownPlantSelected ? "hasPlantActions" : sel.type === "tile" && queuedSeedAt(sel.r, sel.c) ? "hasSeedActions" : undefined}>{renderContext()}</div>
+              </BoardPopover>}
               <FxLayer gsRef={gsRef} animRef={animRef} ownSide={ownSide} />
             </div>
           </div>
-          {showFarmerDock && (dockPanelOpen || selectionPanelOpen) && (
-            <section id={toolbarId + "-dock-panel"} className="farmerDockPanel"
+          {showFarmerDock && (dockPanelOpen || !!draw) && (
+            <section id={toolbarId + "-dock-panel"} className={"farmerDockPanel" + ((dockPanelOpen || !!draw) ? " dockFloating" : "") + (sel.type === "queue" ? " queueOverlay" : "")}
               aria-label={draw ? "Animal route panel" : sel.type === "queue" ? "Queue panel" : sel.type === "upgrades" ? "Upgrades panel" : "Selection details"}>
               {selectionPanelOpen ? (
                 <div id="context" className={!draw && (sel.type === "animal" || sel.type === "tile" || sel.type === "plant")
@@ -2520,14 +2627,20 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
             <div className="farmerDock" role="group" aria-label="Farmer controls">
               <div className="farmerDockLeft" role="group" aria-label="Queue">
                 <button type="button" className="dockMenuBtn" id={toolbarId + "-dock-queue"}
-                  aria-label={`Queue, ${queueCount} items`} aria-expanded={sel.type === "queue" && !draw}
-                  aria-controls={toolbarId + "-dock-panel"} disabled={!!draw}
-                  onClick={() => setSel(sel.type === "queue" ? { type: "none" } : { type: "queue" })}>
-                  <span aria-hidden="true">📋</span><span className="farmActionLabel">Queue</span>
+                  aria-label={`Queue, ${queueCount} items`} aria-expanded={(showQueueSidebar || sel.type === "queue") && !draw}
+                  aria-controls={toolbarId + (showQueueSidebar ? "-queue-sidebar" : "-dock-panel")} disabled={!!draw}
+                  onClick={() => {
+                    const open = showQueueSidebar || sel.type === "queue";
+                    setQueueVisible(!open);
+                    setSel(open ? { type: "none" } : { type: "queue" });
+                  }}>
+                  <span aria-hidden="true">📋</span>
                   {queueCount > 0 && <span className="controlBadge" aria-hidden="true">{queueCount}</span>}
                 </button>
+                <span className="footerCaption" aria-hidden="true">Queue</span>
               </div>
               <span className="farmerDockGap" aria-hidden="true" />
+              <div className="footerControl farmerStatusControl">
                 <FarmerStatusTag className="farmerDockStatus" id={toolbarId + "-dock-upgrades"}
                   title={wideLayout ? "Farmer status" : "Barn and Farmer upgrades"}
                   aria-label={dockFarmer ? `${wideLayout ? "Farmer status" : "Barn and Farmer upgrades"} · ${farmerStatus(dockFarmer)} · ${dockFarmer.bucketDrops} of ${bucketCap(P)} drops` : "No farmer"}
@@ -2543,13 +2656,16 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
                     </>
                   ) : <small>No farmer</small>}
                 </FarmerStatusTag>
+                <span className="footerCaption" aria-hidden="true" />
+              </div>
               {wideLayout && <div className="inlineUpgrades dockUpgradeList" role="group" aria-label="Upgrades">
                 {["pump", "tank", "pitchfork", "speed", "bucket"].map(upgradeBtn)}
               </div>}
               <span className="farmerDockGap" aria-hidden="true" />
               <div className="farmerDockRight">
                 <div className="farmerDockActions" role="group" aria-label="Farmer actions">
-                  <IconBtn icon="🔔" title="Return to barn" ariaLabel="Call this farmer back to the barn"
+                  <div className="footerControl">
+                  <IconBtn className="bellControl" icon={dockFarmer?.bellGuardUntil !== undefined && gs.tick < dockFarmer.bellGuardUntil ? <ProgressRing frac={1 - (dockFarmer.bellGuardUntil - gs.tick) / BELL_GUARD_SECONDS} tone="repair">🔔</ProgressRing> : "🔔"} title="Return to barn and guard for 3 seconds" ariaLabel="Call this farmer back to the barn"
                     disabled={!dockFarmer || dockFarmer.state === "defend"} onClick={() => {
                       const g = gsRef.current;
                       if (!g || !dockFarmer) return;
@@ -2557,14 +2673,19 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
                       if (callFarmerHome(g, ownSide, dockFarmer.id)) toast("Farmer called home");
                       after();
                     }} />
-                  {dockFarmer && repairButton(dockFarmer)}
+                    <span className="footerCaption" aria-hidden="true">Bell</span>
+                  </div>
+                  {dockFarmer && <div className="footerControl">{repairButton(dockFarmer)}<span className="footerCaption" aria-hidden="true">Repair</span></div>}
+                  <div className="footerControl">
                   <button type="button" className="buyWaterBtn" disabled={waterPurchaseBlocked !== null}
                     title={waterPurchaseBlocked ?? `Buy 1 drop for ${WATER_BUY_PRICE} coins`}
                     aria-label={`Buy 1 drop of water for ${WATER_BUY_PRICE} coins${waterPurchaseBlocked ? ". " + waterPurchaseBlocked : ""}`}
                     onClick={doBuyWater}>
                     <span className="buyWaterIcon" aria-hidden="true">💧</span>
-                    <span><Coin /> {WATER_BUY_PRICE}</span>
+                    <span className="dockActionCost"><Coin /> {WATER_BUY_PRICE}</span>
                   </button>
+                    <span className="footerCaption" aria-hidden="true">Water</span>
+                  </div>
                 </div>
 
               </div>
@@ -2578,11 +2699,15 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
           selection={sel.type} drawing={!!draw} seedOrdered={tutorialSeedOrdered}
           launched={tutorialLaunched} onExit={exitTutorial} />
       )}
-      {issueSnapshot && <IssueReport snapshot={issueSnapshot} onClose={() => setIssueSnapshot(null)} />}
-      {displaySettingsOpen && !issueSnapshot && (
-        <OverlaySheet compact title="Display settings" onClose={() => {
+      {issueTrackerOpen && <IssueTracker initialFilter={issueTrackerFilter} onClose={() => setIssueTrackerOpen(false)} />}
+      {issueSnapshot && <div hidden={issueTrackerOpen}><IssueReport snapshot={issueSnapshot} onClose={() => setIssueSnapshot(null)} onViewFeedback={openOnly => { setIssueTrackerFilter(openOnly ? "open" : "all"); setIssueTrackerOpen(true); }} /></div>}
+      {displaySettingsOpen && !issueSnapshot && !issueTrackerOpen && (
+        <OverlaySheet compact title="Settings" onClose={() => {
           setDisplaySettingsOpen(false);
-          document.getElementById(toolbarId + "-menu-trigger")?.focus();
+          const settingsTrigger = document.getElementById(toolbarId + "-settings-trigger");
+          const trigger = settingsTrigger && getComputedStyle(settingsTrigger).display !== "none"
+            ? settingsTrigger : document.getElementById(toolbarId + "-menu-trigger");
+          trigger?.focus();
         }}>
           {settingsContent}
         </OverlaySheet>

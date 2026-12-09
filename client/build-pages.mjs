@@ -1,5 +1,8 @@
 import { cp, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
+
+const receiverConfig = await readFile(new URL("../dist/issue-receiver.json", import.meta.url), "utf8").catch(() => JSON.stringify({ id: "seed-issues-" + randomUUID() }));
 
 const client = fileURLToPath(new URL(".", import.meta.url));
 const outdir = fileURLToPath(new URL("../docs", import.meta.url));
@@ -31,3 +34,6 @@ await writeFile(new URL("../.nojekyll", import.meta.url), "");
 const preview = fileURLToPath(new URL("../dist", import.meta.url));
 await rm(preview, { recursive: true, force: true });
 await cp(outdir, preview, { recursive: true });
+
+// Local preview only: never include a report receiver address in Pages assets.
+await writeFile(preview + "/issue-receiver.json", receiverConfig);

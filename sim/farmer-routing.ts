@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { playerView } from "../client/src/versus";
 import { freshGame, gameTick, key, plantDrain, plantMatureHp, callFarmerHome, serializeGame, parseGame, type Plant, type SideId } from "../client/src/game";
 
 function setup(sideId: SideId = "P") {
@@ -40,6 +41,7 @@ for (const id of ["P", "E"] as const) {
     gameTick(gs);
     assert.equal(urgent.drops, 2, "last drop saves the one-drop plant before an optional top-up");
     assert.equal(optional.drops, 2);
+    assert.match(f.priorityChange?.reason ?? "", /Thirsty plant first/);
   }
   {
     const { gs, side, f } = setup(id);
@@ -83,9 +85,12 @@ for (const id of ["P", "E"] as const) {
   side.seedQueue = [{ species: "coin", r: 6, c: 7 }, { species: "coin", r: 7, c: 0 }];
   gameTick(gs);
   assert(side.plants[key(7, 0)], "nearest seed can be planted before a distant queued seed");
+  assert.match(f.priorityChange?.reason ?? "", /Nearby planting first/);
+  assert.equal(playerView(gs, "E").sides.P.farmers[0]!.priorityChange, undefined, "enemy views do not expose private priority targets");
   const saved = parseGame(serializeGame(gs))!;
   assert.equal(saved.sides.P.farmers[0]!.bucketDrops, 2);
   assert.equal(saved.sides.P.seedQueue.length, 1, "unplanted work survives saving");
+  assert.deepEqual(saved.sides.P.farmers[0]!.priorityChange, f.priorityChange, "priority explanations survive save/resume");
   callFarmerHome(gs, "P", f.id);
   gameTick(gs);
   assert.equal(f.state, "home", "the bell still overrides nearby work");
