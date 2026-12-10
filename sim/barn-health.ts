@@ -22,7 +22,7 @@ for (const [i, world] of WORLDS.entries()) {
   assert(applyWorld(g, world.id));
   assert.equal(g.sides.P.barnHP, 200);
   assert.equal(g.sides.P.barnMax, 200);
-  const expected = [200, 200, 250, 300, 350, 400, 450, 500, 550][i];
+  const expected = [100, 100, 200, 200, 200, 200, 300, 300, 300, 300, 300, 300][i];
   assert.equal(g.sides.E.barnHP, expected);
   assert.equal(g.sides.E.barnMax, expected);
   assert.equal(parseGame(serializeGame(g))!.sides.E.barnMax, expected);

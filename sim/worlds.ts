@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import { WORLDS, applyWorld, freshGame, gameTick, gateLayout, gateTiles, isGateTile, isBarnTile, mapForWorld, parseGame, serializeGame, plantMatureHp, stageOf, terrainAt, worldGrantValue } from '../client/src/game';
-const expectedMaps = ['crossroads','crossroads','narrow-divide','narrow-divide','clover-basin','clover-basin','garden-keeps','garden-keeps','east-orchard'];
-const expectedHealth = [200,200,250,300,350,400,450,500,550];
-assert.equal(WORLDS.length,9,'campaign contains nine stages');
+const expectedMaps = ['crossroads','crossroads','narrow-divide','narrow-divide','clover-basin','clover-basin','garden-keeps','garden-keeps','double-pens','double-pens','east-orchard','east-orchard'];
+const expectedHealth = [100,100,200,200,200,200,300,300,300,300,300,300];
+assert.equal(WORLDS.length,12,'campaign contains twelve stages');
 assert.deepEqual(WORLDS.slice(0,6).map(w=>w.id),['first-steps','open-field','the-long-fence','pod-line-head-start','rich-enemy','fortress'],'original stage IDs preserve records');
-assert.equal(new Set(WORLDS.map(w=>w.id)).size,9,'stage IDs are unique');
-assert.deepEqual(WORLDS.map(w=>w.n),[1,2,3,4,5,6,7,8,9]);
+assert.equal(new Set(WORLDS.map(w=>w.id)).size,12,'stage IDs are unique');
+assert.deepEqual(WORLDS.map(w=>w.n),[1,2,3,4,5,6,7,8,9,10,11,12]);
 assert.deepEqual(WORLDS.map(w=>mapForWorld(w.id).id),expectedMaps,'map changes after each two-stage stretch');
 const deficits=WORLDS.map(w=>worldGrantValue(w,'E'));
-assert.deepEqual(deficits,[0,10,20,60,70,120,140,170,200],'head starts grow throughout the campaign');
+assert.deepEqual(deficits,[0,10,20,60,70,120,140,160,180,360,200,130],'head starts reflect the revised formations; positional threats are separate');
 for(const [index,world] of WORLDS.entries()){
  const game=freshGame();assert(applyWorld(game,world.id));
  const map=mapForWorld(world.id);
@@ -31,4 +31,4 @@ for(const [index,world] of WORLDS.entries()){
  for(let tick=0;tick<300&&!game.gameOver;tick++)gameTick(game);
  assert(game.tick>0);if(game.gameOver)assert(game.sides.P.barnHP<=0||game.sides.E.barnHP<=0,'only a barn fall ends the passive fixture');
 }
-console.log('PASS: nine campaign stages, stable progress IDs, paired maps, increasing head starts, grants, starting HP, persistence, and 300-tick gameplay checks.');
+console.log('PASS: twelve campaign stages, stable progress IDs, paired maps, rebalanced head starts, grants, starting HP, persistence, and 300-tick gameplay checks.');

@@ -269,7 +269,7 @@ export const TACTICS: TacticDef[] = [
     kind: "trigger",
     aspect: "opponent",
     subgroup: "Response — answers the other side's moves",
-    line: "Copies about half of the other side's recent actions — plantings, launches, upgrades, even its bell rule — flipped to its own side of the board, a few ticks later.",
+    line: "Copies every second one of the other side's recent actions — plantings, launches, upgrades, even its bell rule — flipped to its own side of the board, four ticks later.",
     bornFrom: "Born from his game of 2026-12-05, reported as 'the AI is not even playing': against the Baseline his log showed the opponent took exactly TWO actions in 104 ticks — an improvised Pump upgrade at tick 7 ate 🪙 40 of its 45 starting coins, and one seed at tick 26. One of the silence's three causes lived here: a mirror copy that came due while the side was broke was discarded permanently instead of waiting for the refill. Copies are now held up to 60 ticks until affordable.",
     spend: {
       cost: null,
@@ -277,8 +277,8 @@ export const TACTICS: TacticDef[] = [
       reserve: 0,
     },
     dials: [
-      { label: "Copy chance", value: "50% of the opponent's actions" },
-      { label: "Delay", value: "4–8 ticks after the original" },
+      { label: "Copy cadence", value: "every second visible action" },
+      { label: "Delay", value: "4 ticks after the original" },
       { label: "Can't afford a copy yet", value: "the copy is held and retried for up to 60 ticks until the coins are there — never silently dropped for poverty; only a copy the board itself refuses (zones full, past planting capacity) is spent" },
       { label: "Coinflowers", value: "a copied Coinflower lands on the Plot Selection formula's best free plot by its own barn (Soil First — fertile before grass before arid, anywhere inside watering range) — never on the raw mirrored tile when that tile is not an economy spot; if no spot is free, the copy is held" },
     ],
@@ -291,7 +291,7 @@ export const TACTICS: TacticDef[] = [
     kind: "trigger",
     aspect: "opponent",
     subgroup: "Own initiative — acts without being asked",
-    line: "Every few ticks, takes a random legal action of its own — plant in its own half, launch an animal, buy an upgrade, or change its watering policy.",
+    line: "Every 14 ticks, cycles through affordable actions: plant in its own half, launch an animal, buy an upgrade, or change its watering policy.",
     bornFrom: "Born from his game of 2026-12-05, reported as 'the AI is not even playing': the Baseline took two actions in 104 ticks and then went silent. Two of the three causes lived here: it bought a 🪙 40 Pump upgrade out of a 🪙 45 purse before planting a single seed (no surplus guard), and once poor it kept rolling its action mix over animals and upgrades it could not pay for, burning its checks on nothing. The mix now rolls only over actions it can currently pay for, and upgrades come from surplus only — a seed's 🪙 10 always stays in hand.",
     spend: {
       cost: null,
@@ -299,9 +299,9 @@ export const TACTICS: TacticDef[] = [
       reserve: 0,
     },
     dials: [
-      { label: "Checks", value: "every 7 ticks" },
-      { label: "Acts on", value: "50% of checks" },
-      { label: "Mix", value: "plant 42% · animal 36% · upgrade 12% · policy 10% — rolled over the kinds it can currently pay for, so a check is never burned on a price outside the purse (policy is always payable, so a check can always act)" },
+      { label: "Acts", value: "every 14 ticks" },
+      { label: "Choices", value: "a fixed cycle through currently affordable action types" },
+      { label: "Mix", value: "plant → animal → upgrade → policy; unaffordable types are omitted; species and plots follow a stable cycle" },
       { label: "Upgrades", value: "bought from surplus only — the price must leave a seed's 🪙 10 in hand, so an upgrade can never starve the planting and launching that come after it" },
       { label: "Coinflowers", value: "planted only in Economy Placement spots, on the plot the Plot Selection formula chooses (Soil First); if no spot is free it plants a different plant instead" },
     ],

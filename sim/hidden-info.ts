@@ -96,10 +96,10 @@ function mulberry32(seed: number): () => number {
 
 /* ---------- 4. symmetry: the Mirror hears plantings, never orders ---------- */
 {
-  // Noting guaranteed and immediate-delay: every roll is 0, so the
-  // copy chance always fires and the delay is the bare base.
+  // The next visible action is the second in the deterministic mirror cycle.
   Math.random = () => 0;
   const gs = freshGame("baseline-ai");
+  gs.aiMirrorSeen = 1;
   orderSeed(gs, "P", "coin", 8, 3, true);
   const noteFor = (): boolean =>
     gs.aiMirror.some((n) => n.action.type === "plant" && n.action.r === 8 && n.action.c === 3);

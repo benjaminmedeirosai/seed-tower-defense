@@ -1,3 +1,4 @@
+import { readActiveRecording, writeActiveRecording } from "./active-recording-store";
 import { WORLDS_BY_ID } from "./game";
 
 export type SoloMode = "campaign" | "free-play";
@@ -19,6 +20,7 @@ export interface GameStorage {
 
 const prefix = "seed-tower-defense:";
 const memory = new Map<string, string>();
+let warnedSaveFailure = false;
 
 function read(key: string): string | null {
   try {
@@ -32,8 +34,10 @@ function write(key: string, value: string) {
   try {
     localStorage.setItem(prefix + key, value);
     memory.delete(key);
+    return true;
   } catch {
     memory.set(key, value);
+    return false;
   }
 }
 
@@ -94,6 +98,9 @@ export const browserStorage: GameStorage = {
         .sort((a, b) => stamp(b)!.gameNumber - stamp(a)!.gameNumber || stamp(b)!.tick - stamp(a)!.tick)[0] ?? null;
       if (state) write("save", state);
     }
+    const rich = await readActiveRecording();
+    const richStamp = stamp(rich), active = stamp(state);
+    if (rich && richStamp && (!active || (richStamp.gameNumber === active.gameNumber && richStamp.tick >= active.tick))) state = rich;
     const saved = stamp(state);
     const slots: SavedGames = {};
     if (state && saved && !saved.tutorial) slots[soloMode(saved)] = state;
@@ -104,7 +111,20 @@ export const browserStorage: GameStorage = {
     if (!next || next.tutorial) return;
     const old = stamp(read("save"));
     if (old && !old.tutorial && (old.gameNumber > next.gameNumber || (old.gameNumber === next.gameNumber && old.tick > next.tick))) return;
-    write("save", state);
+    const parsed = JSON.parse(state);
+    if (parsed.recording && await writeActiveRecording(state)) {
+      // Full history remains durable; the marker prevents localStorage quota failures.
+      const latest = stamp(read("save"));
+      if (latest && (latest.gameNumber > next.gameNumber || (latest.gameNumber === next.gameNumber && latest.tick > next.tick))) return;
+      write("save", JSON.stringify({ ...parsed, recording: undefined }));
+    } else {
+      const persisted = write("save", state);
+      if (!persisted && !warnedSaveFailure && typeof window !== "undefined") {
+        warnedSaveFailure = true;
+        window.dispatchEvent(new CustomEvent("history-sync-error", { detail: "Browser storage is full or unavailable. This game is only in memory; export its history before closing the page." }));
+      }
+      if (persisted) warnedSaveFailure = false;
+    }
   },
   async claimGameNumber() {
     const n = Math.max(Number(read("game-number")) || 0, stamp(read("save"))?.gameNumber || 0) + 1;

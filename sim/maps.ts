@@ -1,4 +1,4 @@
-import { MATCH_MAPS, COLS, ROWS, WORLDS, applyFreePlay, freshGame, gateTiles, gateLayout, gateHpAt, gateBlockedTiles, isBarnTile, isGateTile, parseGame, serializeGame, queueFenceRepair, gameTick } from '../client/src/game';
+import { MATCH_MAPS, COLS, ROWS, WORLDS, applyFreePlay, freshGame, gateTiles, gateLayout, gateHpAt, gateBlockedTiles, isBarnTile, isGateTile, resolveWorldGrants, parseTileKey, ANIMALS, parseGame, serializeGame, queueFenceRepair, gameTick } from '../client/src/game';
 import { freshVersus, applyMatchAction } from '../client/src/versus';
 let checks = 0;
 function check(ok: boolean, label: string) { if (!ok) throw new Error(label); checks++; }
@@ -28,6 +28,27 @@ for (const map of MATCH_MAPS) {
     check(applyFreePlay(game,map.id,head?.id ?? ''), `${map.id}: valid solo setup`);
     check(Object.keys(game.sides.E.plants).length === (head?.enemyPlants.length ?? 0), `${map.id}: preserves head start count`);
     check(Object.values(game.sides.E.plants).every(plant => !isGateTile(game,plant.r,plant.c) && !isBarnTile(plant.r,plant.c)), `${map.id}: grants avoid fences/barns`);
+    const preview = resolveWorldGrants(map, head);
+    const positions = (units: { species: string; r: number; c: number }[]) => units.map(({ species, r, c }) => ({ species, r, c }));
+    check(JSON.stringify(positions(Object.values(game.sides.E.plants))) === JSON.stringify(preview.enemyPlants), `${map.id}: preview plants match actual placements`);
+    check(JSON.stringify(positions(game.sides.E.animals)) === JSON.stringify(positions(preview.enemyAnimals)), `${map.id}: preview animals match actual placements`);
+    check(game.sides.P.coins === 45 && game.sides.E.coins === 45, `${map.id}: both purses remain equal`);
+    const occupied = new Set(Object.values(game.sides.E.plants).map(p => `${p.r},${p.c}`));
+    for (const animal of game.sides.E.animals) {
+      check(animal.r <= 2 && !isBarnTile(animal.r,animal.c) && !isGateTile(game,animal.r,animal.c), `${map.id}: animals start near their barn on open ground`);
+      const tile = `${animal.r},${animal.c}`;
+      check(!occupied.has(tile), `${map.id}: animals have distinct tiles clear of starting plants`);
+      occupied.add(tile);
+      check(animal.path.length > 0 && animal.path.length <= ANIMALS[animal.species].pathCap, `${map.id}: animals have a route within their allowance`);
+      let from = animal;
+      for (const waypoint of animal.path) {
+        const step = parseTileKey(waypoint);
+        check(Math.abs(step.r-from.r)+Math.abs(step.c-from.c) === 1, `${map.id}: preset route takes orthogonal single steps`);
+        const penned = head?.enemyAnimals.some(g => g.penned && g.species === animal.species);
+        check((penned || !isGateTile(game,step.r,step.c)) && !isBarnTile(step.r,step.c), `${map.id}: routes avoid barns; only penned animals intentionally break fences`);
+        from = { ...animal, ...step };
+      }
+    }
     for(let tick=0;tick<10;tick++) gameTick(game);
   }
 }

@@ -1,8 +1,9 @@
-import { useState, type ReactNode } from "react";
-import { ANIMALS, MATCH_MAPS, MATCH_MAPS_BY_ID, mapForWorld, PLANTS, PLANT_IDS, WORLDS, WORLDS_BY_ID, coordLabel, type GameState, type WorldDef } from "./game";
+import { HistoryInsights } from "./HistoryInsights";
+import { useEffect, useState, type ReactNode } from "react";
+import { ANIMALS, MATCH_MAPS, MATCH_MAPS_BY_ID, mapForWorld, PLANTS, PLANT_IDS, WORLDS, WORLDS_BY_ID, coordLabel, resolveWorldGrants, type GameState, type MatchMap, type WorldDef } from "./game";
 import { soloMode, type WorldResult, type SoloMode } from "./game-storage";
 import { LOADOUTS, LOADOUTS_BY_ID, LOADOUT_ASPECTS } from "./library";
-import { gameTime, historyProfile, stageLeaderboard, type MatchRun } from "./match-history";
+import { gameTime, historyProfile, isHistoryPlayer, stageLeaderboard, type MatchRun } from "./match-history";
 import { BARN_HEALTH_OPTIONS } from "./match-settings";
 import { MatchHistory, StageLeaderboard } from "./MatchHistory";
 import { FieldDictionary } from "./FieldDictionary";
@@ -19,13 +20,13 @@ const CAMPAIGN_TACTICS: Record<string, string> = {
 };
 
 
-function startingForces(world: WorldDef) {
+function startingForces(world: WorldDef, map: MatchMap = mapForWorld(world.id)) {
   const plants = PLANT_IDS.flatMap((id) => {
     const count = world.enemyPlants.filter(({ species }) => species === id).length;
     const { name, icon } = PLANTS[id];
     return count ? [`${icon} ${count} ${name}${count === 1 ? "" : "s"}`] : [];
   });
-  const animals = world.enemyAnimals.map(({ species, r, c }) =>
+  const animals = resolveWorldGrants(map, world).enemyAnimals.map(({ species, r, c }) =>
     `${ANIMALS[species].icon} ${ANIMALS[species].name} at ${coordLabel(r, c)}`);
   return [...plants, ...animals].join(" · ") || "Empty field";
 }
@@ -52,6 +53,7 @@ export function ChallengeHub({ game, results, archive, landing, saves, onResume,
   const [view, setView] = useState<"campaign" | "free-play" | "history" | "multiplayer" | "dictionary" | "strategies" | "settings">(initialMultiplayer ? "multiplayer" : "campaign");
   const [opponent, setOpponent] = useState(game.oppLoadout);
   const [terrain, setTerrain] = useState("crossroads");
+  const [historyView, setHistoryView] = useState<"games" | "results">("games");
   const [headStart, setHeadStart] = useState("");
   const [barnHealth, setBarnHealth] = useState(200);
   const resumeSave = Object.values(saves).filter((saved): saved is GameState => !!saved && !saved.gameOver && !saved.tutorial)
@@ -61,10 +63,16 @@ export function ChallengeHub({ game, results, archive, landing, saves, onResume,
   const solo = view === "campaign" || view === "free-play" || view === "history";
   const freePlay = view === "free-play";
   const [profile] = useState(() => archive ? historyProfile() : undefined);
+  const [, refreshLinkedProfiles] = useState(0);
+  useEffect(() => {
+    const refresh = () => refreshLinkedProfiles(n => n + 1);
+    window.addEventListener("history-profile-linked", refresh);
+    return () => window.removeEventListener("history-profile-linked", refresh);
+  }, []);
   const rankings = stageLeaderboard(archive ?? [], stageId);
   const bestByStage = new Map<string, number>();
   for (const run of archive ?? []) {
-    if (run.mode === "solo" && run.playerId === profile?.id && run.result === "win") {
+    if (run.mode === "solo" && profile && isHistoryPlayer(run.playerId, profile.id) && run.result === "win") {
       bestByStage.set(run.stageId, Math.min(run.seconds, bestByStage.get(run.stageId) ?? Infinity));
     }
   }
@@ -115,7 +123,11 @@ export function ChallengeHub({ game, results, archive, landing, saves, onResume,
           <div className="hubHeading">
             <h3>Match history</h3>
           </div>
-          {profile ? <MatchHistory runs={archive ?? []} playerId={profile.id} /> : <p className="hubCopy">No completed matches yet.</p>}
+          <nav className="historyTabs" aria-label="History views">
+            <button type="button" className="hubBack" aria-pressed={historyView === "games"} onClick={() => setHistoryView("games")}>Games</button>
+            <button type="button" className="hubBack" aria-pressed={historyView === "results"} onClick={() => setHistoryView("results")}>Results</button>
+          </nav>
+          {profile ? historyView === "results" ? <HistoryInsights runs={archive ?? []} playerId={profile.id} /> : <MatchHistory runs={archive ?? []} playerId={profile.id} active={game} /> : <p className="hubCopy">No completed matches yet.</p>}
         </section>
       ) : freePlay ? (
         <section className="hubContent hubFreePlayLayout" aria-label="Free Play">
@@ -145,10 +157,10 @@ export function ChallengeHub({ game, results, archive, landing, saves, onResume,
           <div className="hubSetupFields">
             <label><span>Map</span><span className="setupFieldValue"><select aria-label="Map" value={terrain} onChange={event => setTerrain(event.target.value)}>
               {MATCH_MAPS.map(map => <option key={map.id} value={map.id}>{map.name} · {map.basics}</option>)}
-            </select><span className="mapSummary"><MapPreview map={chosenMap} /><small>{chosenMap.description}</small></span></span></label>
+            </select><span className="mapSummary"><MapPreview map={chosenMap} headStart={WORLDS_BY_ID[headStart]} /><small>{chosenMap.description} Enemy barn at top; icons show starting units.</small></span></span></label>
             <label><span>Enemy head start</span><select value={headStart} onChange={event => setHeadStart(event.target.value)}>
               <option value="">Empty field</option>
-              {WORLDS.filter(world => world.enemyPlants.length || world.enemyAnimals.length).map(world => <option key={world.id} value={world.id}>{world.name} — {startingForces(world)}</option>)}
+              {WORLDS.filter(world => world.enemyPlants.length || world.enemyAnimals.length).map(world => <option key={world.id} value={world.id}>{world.name} — {startingForces(world, chosenMap)}</option>)}
             </select></label>
             <label><span>Starting barn HP</span><select value={barnHealth} onChange={event => setBarnHealth(Number(event.target.value))}>
               {BARN_HEALTH_OPTIONS.map(hp => <option key={hp} value={hp}>{hp} HP</option>)}
@@ -190,6 +202,7 @@ export function ChallengeHub({ game, results, archive, landing, saves, onResume,
               <h4>{stage.n}. {stage.name}</h4>
               <span className="hubDifficulty" data-difficulty={stage.difficulty}>{stage.difficulty}</span>
             </div>
+            {bestByStage.has(stage.id) && <p className="hubCopy">Your best win: {gameTime(bestByStage.get(stage.id)!)}</p>}
             <dl className="hubFacts">
               <div>
                 <dt>Enemy AI</dt>
@@ -199,8 +212,9 @@ export function ChallengeHub({ game, results, archive, landing, saves, onResume,
                 </dd>
               </div>
               <div><dt>Barn health</dt><dd>Yours 200 HP · Enemy {stage.enemyBarnHP ?? 200} HP</dd></div>
-              <div><dt>Map</dt><dd className="mapSummary"><MapPreview map={campaignMap} /><span><strong>{campaignMap.name}</strong>{campaignMap.description}</span></dd></div>
+              <div><dt>Map</dt><dd className="mapSummary"><MapPreview map={campaignMap} headStart={stage} /><span><strong>{campaignMap.name}</strong>{campaignMap.description}<small>Enemy barn at top; icons show starting units.</small></span></dd></div>
               <div><dt>Enemy head start</dt><dd>{startingForces(stage)}</dd></div>
+              <div><dt>Starting coins</dt><dd>45 each · Enemy head start is extra</dd></div>
             </dl>
             <button
               type="button"

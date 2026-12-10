@@ -1,6 +1,6 @@
 import {
   applyMap, ANIMALS, ANIMAL_IDS, COLS, DEFAULT_RULES, PLANT_IDS, ROWS, UPGRADES,
-  barnFrontTiles, buyWaterDrop, callFarmerHome, cancelFarmerWork, clearFarmerWork, clearOrderQueue,
+  barnFrontTiles, beginGameRecording, buyWaterDrop, callFarmerHome, cancelFarmerWork, clearFarmerWork, clearOrderQueue,
   enqueueAnimalOrder, enqueueSeedOrder, enqueueUpgradeOrder, freshGame, injectPlantTask,
   isBarnTile, key, moveFarmerWork, moveQueuedOrder, other, parseTileKeyStrict, processOrderQueue,
   queueFenceRepair, queueRepairUnit, removeQueuedOrder, runPlay, setPlantWatering, setStartingBarnHealth, stageOf,
@@ -28,6 +28,7 @@ export function freshVersus(barnHealth = 200, mapId = "crossroads"): GameState {
   game.versus = true;
   game.oppLoadout = "";
   game.log = [];
+  beginGameRecording(game);
   return game;
 }
 
@@ -157,6 +158,7 @@ export function playerView(game: GameState, viewer: SideId): GameState {
 
   return {
     ...game,
+    recording: undefined,
     endResult,
     log: game.log.filter((entry) => entry.side === viewer && entry.kind !== "end"),
     sides: {

@@ -18,7 +18,7 @@
 // the hunt/drive launch planners start their routes at the doors;
 // and route drawing (App.tsx drawStartTiles) starts only on the
 // doors. Challenge/playbook preset animals are placed on the
-// field by applyWorld, already past the midline — they never exit
+// field by applyWorld, near their barn — they never exit
 // a barn and are exempt (§4 pins that they are untouched).
 //
 // This suite is the STANDING ASSERTION the fix ships with:
@@ -44,7 +44,7 @@
 
 import {
   ANIMALS, applyWorld, barnFrontTiles, barnTiles, freshGame, gameTick, isBarnFrontTile, isBarnTile, key, parseTileKey, spawnAnimal,
-  WORLDS_BY_ID,
+  WORLDS_BY_ID, resolveWorldGrants, mapForWorld,
   type GameState, type SideId,
 } from "../client/src/game";
 import { LOADOUTS } from "../client/src/library";
@@ -118,9 +118,19 @@ function isSubsequence(needle: string[], hay: string[]): boolean {
     "80 launches across both sides, all on " +
       barnFrontTiles("P").map((t) => key(t.r, t.c)).join("/") + " / " +
       barnFrontTiles("E").map((t) => key(t.r, t.c)).join("/"));
-  check("no-route launches: both doors are used on each side",
-    seen.P.size === 2 && seen.E.size === 2,
+  check("no-route launches: deterministic first clear door on each side",
+    seen.P.size === 1 && seen.E.size === 1 && seen.P.has("8,3") && seen.E.has("2,3"),
     "P doors seen: " + [...seen.P].join(", ") + " · E doors seen: " + [...seen.E].join(", "));
+}
+
+// The second door is used when the preferred door is occupied.
+for (const side of ["P", "E"] as SideId[]) {
+  const game = freshGame(); game.sides[side].coins = 500;
+  spawnAnimal(game, side, "chicken", side === "P");
+  spawnAnimal(game, side, "chicken", side === "P");
+  check("blocked first door: launch uses the second clear door on " + side,
+    game.sides[side].animals[1]?.c === 4,
+    game.sides[side].animals.map(a => key(a.r, a.c)).join(", "));
 }
 
 /* ---------- §2 side / corner starts are re-based at the doors ---------- */
@@ -195,15 +205,15 @@ function isSubsequence(needle: string[], hay: string[]): boolean {
     if (!w.enemyAnimals.length) continue;
     const gs: GameState = freshGame(w.oppLoadout);
     applyWorld(gs, w.id);
-    for (const g of w.enemyAnimals) {
+    for (const g of resolveWorldGrants(mapForWorld(w.id), w).enemyAnimals) {
       placed++;
       const a = gs.sides.E.animals.find((x) => x.species === g.species && x.r === g.r && x.c === g.c);
       if (!a) bad = w.id + ": preset " + g.species + " not at " + key(g.r, g.c);
     }
   }
-  check("world presets: granted animals stand exactly where the world dealt them",
+  check("world presets: granted animals match resolved starting positions",
     bad === "" && placed > 0,
-    bad || placed + " preset animals across the worlds, positions unchanged (they start past the midline)");
+    bad || placed + " preset animals across the worlds, positions match the preview (near their barn)");
 }
 
 /* ---------- §5 full games: every exit crosses a front door ---------- */

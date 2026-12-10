@@ -1,23 +1,24 @@
-# Building this web artifact
+# Working in this repository
 
-This directory is a web artifact — a TypeScript space: a React client in
+This repository contains a TypeScript app: a React client in
 `client/`, server actions in `server/src/actions.ts`, the schema in
 `server/src/schema.ts`, and Drizzle SQL migrations in `drizzle/` (see
 `space.json` for its runtime and slug).
 
-Build, audit, and ship it only through the web-artifact tools your builder
-instructions describe. Do not hand-edit the built bundle under
-`~/workspace/ts-spaces/<slug>/.space-build/`, and do not `bun run build`:
-neither publishes the artifact.
+Work directly in this repository. The primary assistant may inspect and edit
+source files, run local checks, and build using the repository's scripts.
+A local build does not publish or deploy the app. Do not hand-edit generated
+build output; change the source instead.
 
-If you are not the builder subagent (for example, the main assistant landed
-here), do not build from this directory. List the existing artifacts and
-request a change by describing the edit — that spawns a builder to do the
-work.
+Use one AI agent by default. Only use sub-agents when they are genuinely
+needed and the user has explicitly approved their use for the task. Do not
+delegate automatically or require a builder subagent to make changes.
 
-## This artifact's data
+Keep communication concise and technical. Discuss any dependency or package
+installation with the user and obtain approval before installing it.
 
-This artifact's data lives in `~/workspace/ts-spaces/<slug>/app.db`, managed by
-the app. If you are the main agent, follow your own Artifacts instructions for
-reading and changing a web artifact's records. Do not run sqlite or scripts
-against `~/workspace/ts-spaces/<slug>/app.db`.
+## App data
+
+Use the app's supported data access and migration workflows. Do not directly
+modify a live app database with SQLite or ad hoc scripts unless the user
+explicitly authorizes that operation.

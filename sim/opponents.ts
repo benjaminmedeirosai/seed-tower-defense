@@ -262,11 +262,9 @@ console.log("");
   // ticks until his seed is IN THE GROUND (his farmer carries it
   // out), with E pinned broke throughout, and only then watches
   // the copy come due.
-  const seq = [0.1, 0.0]; // note the copy (chance roll), minimal delay
-  let i = 0;
   const realRandom = Math.random;
-  Math.random = () => (i < seq.length ? seq[i++]! : 0.99); // improvisation stays out of the way
   const gs = freshGame(OPPONENT_LOADOUT_ID);
+  gs.aiMirrorSeen = 1; // The next visible planting is the second action and is copied.
   orderSeed(gs, "P", "coin", 8, 3, true);
   for (let t = 0; t < 60 && !Object.values(gs.sides.P.plants).some((p) => p.r === 8 && p.c === 3); t++) {
     gs.sides.E.coins = 0;
@@ -286,7 +284,7 @@ console.log("");
     "held while broke: " + heldWhileBroke + " · landed once affordable: " + landedWhenPaid);
 
   const gs2 = freshGame(OPPONENT_LOADOUT_ID);
-  i = 0;
+  gs2.aiMirrorSeen = 1;
   orderSeed(gs2, "P", "coin", 8, 3, true);
   for (let t = 0; t < 90; t++) {
     gs2.sides.E.coins = 0; // never paid: the stale copy must expire

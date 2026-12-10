@@ -1,3 +1,5 @@
+import { ProfileSettings } from "./ProfileSettings";
+import { recordAction } from "./game-recording";
 import { prepareTutorialScenario, tutorialScenarioProgress, tutorialGameAt } from "./tutorial-scenarios";
 import { useCallback, useEffect, useLayoutEffect, useId, useRef, useState, type CSSProperties, type FocusEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -23,7 +25,7 @@ ANIMALS, ANIMAL_IDS, ATTACK_PERIOD, BARN_COINS_PER_TICK, BELL_GUARD_SECONDS, COI
 PLANTS, PLANT_IDS, REPAIR_HP_PER_UNIT, REPAIR_TICKS_PER_UNIT, ROWS, TICK_MS,
 barnFrontTiles, bucketCap, buyWaterDrop, callFarmerHome, canSwapFarmerWork, farmerTaskId, farmerTaskIsActive, farmerUpgradePayment, farmerWorkEntries, seedWorkId,
 coordLabel, describeOrder, dist, enqueueAnimalOrder, enqueueSeedOrder, enqueueUpgradeOrder, fmtRate,
-applyFreePlay, freshGame, gameTick, gateHpAt, GATE_MAX_HP, gateLayout, gateStandingAt, injectPlantTask, isBarnTile, key, logEvent, moveQueuedOrder, orderBlockReason, orderCost, other, parseGame, parseTileKeyStrict, plantAt, plantAttackDamage, plantCoinInterval, plantMatureHp, plantThornDamage, plantEmoji, queueFenceRepair, queueRepairUnit,
+applyFreePlay, beginGameRecording, freshGame, gameTick, gateHpAt, GATE_MAX_HP, gateLayout, gateStandingAt, injectPlantTask, isBarnTile, key, logEvent, moveQueuedOrder, orderBlockReason, orderCost, other, parseGame, parseTileKeyStrict, plantAt, plantAttackDamage, plantCoinInterval, plantMatureHp, plantThornDamage, plantEmoji, queueFenceRepair, queueRepairUnit,
 plannedUpgradeLevel, plantRangeTiles, processOrderQueue, pumpRate, queuedSeedWaterDemand, removeQueuedOrder, runPlay, sanitizeRules, serializeGame,
 MATCH_MAPS_BY_ID, canonicalTerrain, stageOf, soilPowerApprox, terrainAt, terrainGrowthAt, TERRAIN_NAME, upgCost, upgDef, upgGainText, upgValueAt, upgValueText, WATER_BUY_PRICE, waterDropFits, waterSummary,
 applyWorld, WORLDS_BY_ID,
@@ -791,6 +793,13 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
   const finishedSolo = hasArchive && gs?.gameOver && !gs.tutorial ? gs : null;
   const refreshArchive = archive.refetch;
   useEffect(() => {
+    const updated = () => { void refreshArchive(); };
+    const failed = (event: Event) => toastRef.current((event as CustomEvent<string>).detail);
+    window.addEventListener("match-history-updated", updated);
+    window.addEventListener("history-sync-error", failed);
+    return () => { window.removeEventListener("match-history-updated", updated); window.removeEventListener("history-sync-error", failed); };
+  }, [refreshArchive]);
+  useEffect(() => {
     if (!finishedSolo) return;
     const run = soloRun(finishedSolo);
     if (run) void storeRun(run).then(() => refreshArchive());
@@ -928,6 +937,7 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
       }
       const world = worldId ? WORLDS_BY_ID[worldId] : undefined;
       if (!world && parsed) {
+        beginGameRecording(parsed, true);
         gsRef.current = parsed;
         setGs(parsed);
         if (landing || !parsed.gameOver) setSetupOpen(true);
@@ -955,6 +965,7 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
       }
       const g = freshGame(world ? world.oppLoadout : OPPONENT_LOADOUT_ID, n);
       if (world) applyWorld(g, world.id);
+      beginGameRecording(g);
 
       gsRef.current = g;
       setGs(g);
@@ -1010,6 +1021,7 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
       if (settled && incomingJson !== serverRulesRef.current) {
         serverRulesRef.current = incomingJson;
         if (incomingJson !== JSON.stringify(g.sides.P.rules)) {
+          recordAction(g, "P", "set-rules", { rules: incoming }, "command", "system");
           g.sides.P.rules = incoming;
           logEvent(g, "P", "rules", "📜 Barn Rules updated by the barn manager");
           commit(g);
@@ -1523,6 +1535,11 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
   };
   const newGame = (loadoutId: string, worldId?: string, freePlay?: { terrain: string; headStart: string; barnHealth: number }) => {
     void (async () => {
+      const current = gsRef.current;
+      if (current && !current.gameOver && !current.tutorial && api === browserStorage) {
+        const stopped = soloRun(current, true);
+        if (stopped) await storeRun(stopped);
+      }
       // The new match claims the next game number (server-side
       // counter — a wiped match's number is never reused). If the
       // claim can't be reached, fall back to the local next number
@@ -1537,6 +1554,7 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
       const g = freshGame(world ? world.oppLoadout : loadoutId, n);
       if (world) applyWorld(g, world.id);
       else if (freePlay) applyFreePlay(g, freePlay.terrain, freePlay.headStart, freePlay.barnHealth);
+      beginGameRecording(g);
       gsRef.current = g;
       animRef.current = freshAnim();
       setSel({ type: "none" });
@@ -2349,6 +2367,7 @@ export function App({ api, online, landing = false, openLobby, multiplayerConten
   const FarmerStatusTag = wideLayout ? "div" : "button";
   const settingsContent = (
         <>
+          <ProfileSettings />
           <fieldset className="enemyColorSettings displayFrameSettings">
             <legend>Display</legend>
             <div className="panelPlacementSettings">

@@ -692,7 +692,7 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 .game .hubSetupFields select { font: inherit; font-size: 12px; font-weight: 400; color: var(--g-ink2); min-height: 36px; padding: 6px; }
 .game .setupFieldValue { display: grid; gap: 8px; min-width: 0; }
 .game .mapSummary { display: flex; align-items: start; gap: 10px; min-width: 0; color: var(--g-ink2); line-height: 1.4; }
-.game .mapSummary small { font-size: 12px; font-weight: 400; }
+.game .mapSummary small { display: block; font-size: 12px; font-weight: 400; }
 .game .mapPreview { display: block; width: 56px; height: 77px; flex: 0 0 56px; border-radius: 4px; }
 .game .lobbyContent .match-map { grid-column: 1 / -1; }
 .game .lobbyMatchSummary { display: grid; gap: 12px; }
@@ -706,7 +706,7 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 .game .lobbyContent .matchMapBasics { margin: -4px 0 0; font-size: 12px; line-height: 1.4; }
 .game .matchSetupPreview { grid-column: 2; grid-row: 2; }
 .game .matchSetupPreview .mapPreview { width: 100%; height: auto; }
-.game .hubFacts .mapPreview { width: 72px; height: 99px; flex-basis: 72px; }
+.game .hubFacts .mapPreview, .game .hubFreePlaySetup .mapPreview { width: 96px; height: 132px; flex-basis: 96px; }
 .game .hubFacts > div:has(.mapSummary) { align-items: start; }
 
 /* Tutorial is a first-class destination beside the guide. */
@@ -719,3 +719,18 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 @container (min-width: 760px) {
   .game .hubModes { grid-template-columns: repeat(7,minmax(0,1fr)); }
 }
+
+.game .leaderboardRows strong small { display: block; font-size: 11px; font-weight: 400; color: #adb88f; }
+
+.game .profileSettings form { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
+.game .profileSettings label { display: grid; gap: 6px; flex: 1; min-width: 160px; }
+.game .profileSettings input, .game .historyFilters select { width: 100%; min-height: 44px; padding: 8px; border: 1px solid var(--g-line); border-radius: 8px; background: var(--g-panel2); color: var(--g-ink); font: inherit; }
+.game .historyTabs { display: flex; gap: 8px; margin-bottom: 16px; }
+.game .historyTabs [aria-pressed="true"] { border-color: var(--g-gold); }
+.game .historyFilters { display: flex; flex-wrap: wrap; gap: 12px; }
+.game .historyFilters label { display: grid; gap: 6px; flex: 1; min-width: 150px; }
+.game .historyStatsScroll { overflow-x: auto; margin: 12px 0 24px; }
+.game .historyStatsScroll table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.game .historyStatsScroll caption { text-align: left; margin-bottom: 8px; }
+.game .historyStatsScroll th, .game .historyStatsScroll td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--g-line); }
+.game .historyStatsScroll td { font-variant-numeric: tabular-nums; }

@@ -1,0 +1,135 @@
+Campaign AI results: 12 stages, 9 AIs, 5 fixed seeds each, 3600 game seconds per match.
+Normal player rules and 200 HP barn; each stage retains its assigned enemy AI and setup.
+W/L/T/D = player wins / losses / timeouts / draws. Timeouts are unfinished, not losses.
+
+1. First Steps
+  Baseline AI        0W / 4L / 1T / 0D
+  Sunflower Opener   0W / 5L / 0T / 0D
+  Pig Punish         0W / 5L / 0T / 0D
+  Pressure Offense   0W / 5L / 0T / 0D
+  Bramble Screen     0W / 1L / 4T / 0D
+  Long Garden        2W / 3L / 0T / 0D
+  Adaptive           1W / 3L / 1T / 0D
+  Row Sweep          2W / 3L / 0T / 0D
+  Pod Rush (play)    0W / 5L / 0T / 0D
+
+2. First Harvest
+  Baseline AI        2W / 3L / 0T / 0D
+  Sunflower Opener   4W / 1L / 0T / 0D
+  Pig Punish         4W / 0L / 1T / 0D
+  Pressure Offense   0W / 0L / 5T / 0D
+  Bramble Screen     0W / 0L / 5T / 0D
+  Long Garden        0W / 5L / 0T / 0D
+  Adaptive           4W / 1L / 0T / 0D
+  Row Sweep          4W / 1L / 0T / 0D
+  Pod Rush (play)    0W / 5L / 0T / 0D
+
+3. The Long Fence
+  Baseline AI        0W / 5L / 0T / 0D
+  Sunflower Opener   0W / 5L / 0T / 0D
+  Pig Punish         0W / 5L / 0T / 0D
+  Pressure Offense   0W / 5L / 0T / 0D
+  Bramble Screen     0W / 5L / 0T / 0D
+  Long Garden        0W / 5L / 0T / 0D
+  Adaptive           0W / 5L / 0T / 0D
+  Row Sweep          0W / 5L / 0T / 0D
+  Pod Rush (play)    0W / 5L / 0T / 0D
+
+4. Pod Line Head Start
+  Baseline AI        0W / 5L / 0T / 0D
+  Sunflower Opener   0W / 5L / 0T / 0D
+  Pig Punish         0W / 5L / 0T / 0D
+  Pressure Offense   0W / 5L / 0T / 0D
+  Bramble Screen     0W / 0L / 5T / 0D
+  Long Garden        0W / 5L / 0T / 0D
+  Adaptive           0W / 3L / 2T / 0D
+  Row Sweep          0W / 5L / 0T / 0D
+  Pod Rush (play)    0W / 5L / 0T / 0D
+
+5. The First Wave
+  Baseline AI        0W / 5L / 0T / 0D
+  Sunflower Opener   0W / 5L / 0T / 0D
+  Pig Punish         0W / 5L / 0T / 0D
+  Pressure Offense   0W / 0L / 5T / 0D
+  Bramble Screen     0W / 0L / 5T / 0D
+  Long Garden        0W / 5L / 0T / 0D
+  Adaptive           0W / 5L / 0T / 0D
+  Row Sweep          0W / 5L / 0T / 0D
+  Pod Rush (play)    0W / 5L / 0T / 0D
+
+6. Fortress
+  Baseline AI        0W / 3L / 2T / 0D
+  Sunflower Opener   0W / 0L / 5T / 0D
+  Pig Punish         0W / 0L / 5T / 0D
+  Pressure Offense   0W / 0L / 5T / 0D
+  Bramble Screen     0W / 2L / 3T / 0D
+  Long Garden        0W / 0L / 5T / 0D
+  Adaptive           0W / 3L / 2T / 0D
+  Row Sweep          0W / 0L / 5T / 0D
+  Pod Rush (play)    0W / 5L / 0T / 0D
+
+7. Garden Watch
+  Baseline AI        0W / 5L / 0T / 0D
+  Sunflower Opener   0W / 0L / 5T / 0D
+  Pig Punish         0W / 0L / 5T / 0D
+  Pressure Offense   0W / 0L / 5T / 0D
+  Bramble Screen     0W / 0L / 5T / 0D
+  Long Garden        0W / 0L / 5T / 0D
+  Adaptive           0W / 0L / 5T / 0D
+  Row Sweep          0W / 0L / 5T / 0D
+  Pod Rush (play)    0W / 0L / 5T / 0D
+
+8. Siege of the Keeps
+  Baseline AI        0W / 3L / 2T / 0D
+  Sunflower Opener   0W / 0L / 5T / 0D
+  Pig Punish         0W / 0L / 5T / 0D
+  Pressure Offense   0W / 0L / 5T / 0D
+  Bramble Screen     0W / 0L / 5T / 0D
+  Long Garden        0W / 0L / 5T / 0D
+  Adaptive           0W / 0L / 5T / 0D
+  Row Sweep          0W / 5L / 0T / 0D
+  Pod Rush (play)    0W / 5L / 0T / 0D
+
+9. The Eastern Crown
+  Baseline AI        0W / 5L / 0T / 0D
+  Sunflower Opener   0W / 5L / 0T / 0D
+  Pig Punish         0W / 5L / 0T / 0D
+  Pressure Offense   0W / 5L / 0T / 0D
+  Bramble Screen     0W / 5L / 0T / 0D
+  Long Garden        0W / 5L / 0T / 0D
+  Adaptive           0W / 5L / 0T / 0D
+  Row Sweep          0W / 5L / 0T / 0D
+  Pod Rush (play)    0W / 5L / 0T / 0D
+
+10. Orchard Barrage
+  Baseline AI        0W / 0L / 5T / 0D
+  Sunflower Opener   0W / 0L / 5T / 0D
+  Pig Punish         0W / 0L / 5T / 0D
+  Pressure Offense   0W / 0L / 5T / 0D
+  Bramble Screen     0W / 0L / 5T / 0D
+  Long Garden        0W / 4L / 1T / 0D
+  Adaptive           0W / 0L / 5T / 0D
+  Row Sweep          0W / 0L / 5T / 0D
+  Pod Rush (play)    0W / 5L / 0T / 0D
+
+11. Chicken King
+  Baseline AI        0W / 5L / 0T / 0D
+  Sunflower Opener   0W / 5L / 0T / 0D
+  Pig Punish         0W / 5L / 0T / 0D
+  Pressure Offense   0W / 5L / 0T / 0D
+  Bramble Screen     0W / 5L / 0T / 0D
+  Long Garden        0W / 5L / 0T / 0D
+  Adaptive           0W / 5L / 0T / 0D
+  Row Sweep          0W / 5L / 0T / 0D
+  Pod Rush (play)    0W / 5L / 0T / 0D
+
+12. Royal Roost
+  Baseline AI        0W / 5L / 0T / 0D
+  Sunflower Opener   0W / 5L / 0T / 0D
+  Pig Punish         0W / 5L / 0T / 0D
+  Pressure Offense   0W / 5L / 0T / 0D
+  Bramble Screen     0W / 5L / 0T / 0D
+  Long Garden        0W / 5L / 0T / 0D
+  Adaptive           0W / 5L / 0T / 0D
+  Row Sweep          0W / 5L / 0T / 0D
+  Pod Rush (play)    0W / 5L / 0T / 0D

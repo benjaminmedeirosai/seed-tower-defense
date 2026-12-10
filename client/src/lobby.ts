@@ -329,6 +329,15 @@ export function openLobby(
     }
   }
 
+  function renameMember(id: string, next: string) {
+    const member = roster.get(id);
+    const clean = next.replace(/\s+/g, " ").trim().slice(0, 24);
+    if (!member || !clean) return;
+    roster.set(id, { ...member, name: clean });
+    if (match) for (const side of SIDES) if (match.seats[side].peerId === id) match.seats[side].name = clean;
+    broadcastRoom(); publishMatch();
+  }
+
   function publishMatch() {
     if (!match) return;
     saveRecovery();
@@ -484,6 +493,8 @@ export function openLobby(
           broadcastRoom();
         }
         startHistorySync(conn);
+      } else if (value.type === "display-name" && typeof value.name === "string") {
+        renameMember(conn.peer, value.name);
       } else if (value.type === "screenshot" && hosting && Number.isSafeInteger(value.request) && isScreenshot(value.image)) {
         update({ screenshot: { image: value.image, sender: member.name } });
         send(conn, { type: "screenshot-received", request: value.request });
@@ -698,6 +709,13 @@ export function openLobby(
   claim();
   return {
     close() { saveRecovery(true); window.removeEventListener("pagehide", saveOnExit); closed = true; clearInterval(heartbeat); reset(); },
+    rename(next: string) {
+      const clean = next.replace(/\s+/g, " ").trim().slice(0, 24);
+      if (!clean) return;
+      name = clean;
+      if (hosting) renameMember(hostId, clean);
+      else send(uplink, { type: "display-name", name: clean });
+    },
     retry() {
       reset();
       handOff = null;

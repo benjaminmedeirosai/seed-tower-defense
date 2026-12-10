@@ -1,3 +1,4 @@
+import { recordAction, startRecording, validRecording, type GameRecording } from "./game-recording";
 import type { TutorialScenario } from "./tutorial-scenarios";
 // Seed Tower Defense — game engine.
 //
@@ -16,7 +17,7 @@ import type { TutorialScenario } from "./tutorial-scenarios";
 //    it to the server on every tick and restore it verbatim on open. Game
 //    time is a tick count only — nothing here reads a wall clock.
 
-import { LOADOUTS_BY_ID, OPPONENT_LOADOUT_ID, PLAYS_BY_ID, TACTICS_BY_ID, type PlayDef } from "./library";
+import { LOADOUTS, LOADOUTS_BY_ID, OPPONENT_LOADOUT_ID, PLAYS_BY_ID, TACTICS_BY_ID, type PlayDef } from "./library";
 
 export const ROWS = 11;
 export const COLS = 8;
@@ -572,6 +573,7 @@ export function setBarnRules(gs: GameState, sideId: SideId, patch: Partial<BarnR
   const before = JSON.stringify(side.rules);
   side.rules = sanitizeRules({ ...side.rules, ...patch });
   if (JSON.stringify(side.rules) !== before) {
+    recordAction(gs, sideId, "set-rules", { rules: side.rules }, "command", byPlayer ? "player" : "ai");
     logEvent(gs, sideId, "rules", "📜 Barn Rules updated — the posted rules at the barn changed");
     if (byPlayer) recordPlayer(gs, { type: "rules" });
   }
@@ -584,7 +586,8 @@ export function setBarnRules(gs: GameState, sideId: SideId, patch: Partial<BarnR
    explicitly (species, tile, and that its drops hit 0). The log is part
    of the saved state, is shown in-game (dictionary → Match Log), and is
    readable outside the game through the getMatchLog action so a finished
-   match can be reviewed in chat. Capped so a long match stays small. */
+   match can be reviewed in chat. The live log is a short tail; recorded
+   matches retain every event in recording.events. */
 
 export type LogKind =
   | "start" | "seed" | "planted" | "animal" | "upgrade" | "policy" | "rules"
@@ -599,9 +602,15 @@ export interface LogEntry {
 
 export const LOG_CAP = 400;
 
+export function beginGameRecording(gs: GameState, resumed = false): void {
+  startRecording(gs, { plants: PLANTS, animals: ANIMALS, upgrades: UPGRADES, tacticParams: Object.fromEntries(Object.values(TACTICS_BY_ID).map(t => [t.id, t.params])), matureAge: MATURE_AGE, tickMs: TICK_MS, loadouts: LOADOUTS, gate: gateLayout(gs) }, resumed);
+}
+
 export function logEvent(gs: GameState, side: SideId, kind: LogKind, text: string): void {
   if (!Array.isArray(gs.log)) gs.log = [];
-  gs.log.push({ tick: gs.tick, side, kind, text });
+  const event = { tick: gs.tick, side, kind, text };
+  gs.log.push(event);
+  if (gs.recording && !(gs as GameState & { __forecast?: boolean }).__forecast) gs.recording.events.push({ ...event });
   if (gs.log.length > LOG_CAP) gs.log.splice(0, gs.log.length - LOG_CAP);
 }
 
@@ -1080,6 +1089,10 @@ export type PlayerAction =
   | { type: "rules" };
 
 export interface GameState {
+  recording?: GameRecording;
+  /** Persisted deterministic Baseline decision counters. */
+  aiDecision?: number;
+  aiMirrorSeen?: number;
   /** Isolated practice session: no opponent decisions or match records. */
   tutorial?: true;
   tutorialScenario?: TutorialScenario;
@@ -1289,7 +1302,7 @@ export function spawnRow(side: SideId): number {
  *  every launch, and every route planner in the engine starts its
  *  routes here, so the route a tactic prices is the route the
  *  animal walks. (Challenge/playbook preset animals are placed on
- *  the field by applyWorld, already past the midline — they never
+ *  the field by applyWorld near their barn — they never
  *  exit a barn and are unaffected.) */
 export function barnFrontTiles(side: SideId): { r: number; c: number }[] {
   const r = spawnRow(side);
@@ -1530,6 +1543,7 @@ export function buyWaterDrop(
     if (byPlayer) notify("Not enough coins — a drop costs 🪙 " + WATER_BUY_PRICE);
     return false;
   }
+  recordAction(gs, sideId, "buy-water", { drops: 1, cost: WATER_BUY_PRICE });
   spendCoins(gs, side, "water", WATER_BUY_PRICE);
   side.water = Math.min(side.tankCap, side.water + 1);
   (side.waterStats ??= freshWaterStats(gs.tick)).bought++;
@@ -2180,6 +2194,7 @@ export function parseGame(json: string): GameState | null {
       typeof data.oppLoadout === "string" && LOADOUTS_BY_ID[data.oppLoadout]
         ? data.oppLoadout
         : OPPONENT_LOADOUT_ID;
+    const savedDrive = data.aiDrive;
     {
       const rawDrive = (data.aiDrive ?? {}) as Partial<AiDriveState>;
       const num = (v: unknown, dflt: number): number =>
@@ -2202,6 +2217,12 @@ export function parseGame(json: string): GameState | null {
         foeLaunches: numList(rawDrive.foeLaunches),
       };
     }
+    if (data.aiDrive && typeof data.aiDrive === "object") {
+      const raw = savedDrive;
+      if (raw?.sweep && [raw.sweep.nextAct, raw.sweep.phase, raw.sweep.count].every((n: unknown) => typeof n === "number" && Number.isSafeInteger(n) && n >= 0)) data.aiDrive.sweep = { ...raw.sweep };
+      if (raw?.play && [raw.play.nextAct, raw.play.phase].every((n: unknown) => typeof n === "number" && Number.isSafeInteger(n) && n >= 0)
+        && [raw.play.doneSteps, raw.play.gateSkipped].every(a => Array.isArray(a) && a.every((n: unknown) => typeof n === "number" && Number.isSafeInteger(n) && n >= 0))) data.aiDrive.play = { ...raw.play };
+    }
     // The per-strategy activity feed was removed (too much
     // information — each tactic's live progress line carries its
     // state now); drop any legacy feed a save still carries.
@@ -2218,6 +2239,9 @@ export function parseGame(json: string): GameState | null {
         if (a.hitBarn !== true) a.hitBarn = a.barnTold === true;
       }
     }
+    if (!validRecording(data.recording)) delete data.recording;
+    data.aiDecision = Number.isSafeInteger(data.aiDecision) && data.aiDecision! >= 0 ? data.aiDecision : 0;
+    data.aiMirrorSeen = Number.isSafeInteger(data.aiMirrorSeen) && data.aiMirrorSeen! >= 0 ? data.aiMirrorSeen : 0;
     data.plantBalanceVersion = 1;
     return data;
   } catch {
@@ -2408,9 +2432,11 @@ function recordPlayer(gs: GameState, action: PlayerAction): void {
   const loadout = LOADOUTS_BY_ID[gs.oppLoadout] ?? LOADOUTS_BY_ID[OPPONENT_LOADOUT_ID];
   if (!loadout?.tactics.some((r) => r.tactic === "mirror-opponent")) return;
   const p = TACTICS_BY_ID["mirror-opponent"]!.params;
-  if (Math.random() < (p.chance ?? 0.5)) {
+  gs.aiMirrorSeen = (gs.aiMirrorSeen ?? 0) + 1;
+  const every = Math.max(1, Math.round(1 / (p.chance ?? 0.5)));
+  if (gs.aiMirrorSeen % every === 0) {
     gs.aiMirror.push({
-      at: gs.tick + (p.delayBase ?? 4) + Math.floor(Math.random() * (p.delaySpan ?? 5)),
+      at: gs.tick + (p.delayBase ?? 4),
       action,
     });
   }
@@ -2633,13 +2659,11 @@ let forecastDepth = 0;
 /** A forecast clone: a deep copy of the match with every AI
  *  decision-maker gagged — the opponent drivers do not run
  *  (runOpponentLoadout reads the __forecast flag and returns),
- *  the mirror's noted copies are cleared, and randomness is
- *  pinned to a fixed seed while the clone steps, so the action
- *  clone and the idle clone draw the same luck and the delta
- *  prices the ACTION, not the dice. The world itself — farmers,
+ *  the mirror's noted copies are cleared. Both clones follow the same
+ *  deterministic rules so their difference prices the action. The world itself — farmers,
  *  plants, animals, water, thirst — ticks for real. */
 function cloneForForecast(gs: GameState): GameState {
-  const clone = JSON.parse(JSON.stringify(gs)) as GameState;
+  const clone = JSON.parse(JSON.stringify({ ...gs, recording: undefined })) as GameState;
   (clone as unknown as { __forecast?: boolean }).__forecast = true;
   clone.aiMirror = [];
   return clone;
@@ -2669,7 +2693,7 @@ function applyForecastAction(clone: GameState, sideId: SideId, action: ForecastA
 
 /** THE FORECAST GATE (doctrine — library: "forecast-gate"). Clone
  *  the match twice; apply the action in one clone and nothing in
- *  the other; step both FORECAST_TICKS ticks with pinned luck;
+ *  the other; step both FORECAST_TICKS ticks deterministically;
  *  score both with forecastScore. The delta is what the action
  *  itself is worth over doing nothing — coins spent, own assets
  *  lost or gained, damage dealt to the enemy, all in one number.
@@ -2679,23 +2703,11 @@ function applyForecastAction(clone: GameState, sideId: SideId, action: ForecastA
 export function forecastAction(gs: GameState, sideId: SideId, action: ForecastAction): { delta: number } {
   if (forecastDepth > 0) return { delta: 0 };
   forecastDepth++;
-  const realRandom = Math.random;
-  let seed = 0x2f6e2b1;
-  const pinned = (): number => {
-    seed = (seed * 1103515245 + 12345) & 0x7fffffff;
-    return seed / 0x7fffffff;
-  };
   try {
     const run = (withAction: boolean): number => {
       const clone = cloneForForecast(gs);
       if (withAction) applyForecastAction(clone, sideId, action);
-      seed = 0x2f6e2b1;
-      Math.random = pinned;
-      try {
-        for (let i = 0; i < FORECAST_TICKS; i++) gameTick(clone, silent);
-      } finally {
-        Math.random = realRandom;
-      }
+      for (let i = 0; i < FORECAST_TICKS; i++) gameTick(clone, silent);
       return forecastScore(clone, sideId);
     };
     const acted = run(true);
@@ -2703,7 +2715,6 @@ export function forecastAction(gs: GameState, sideId: SideId, action: ForecastAc
     return { delta: acted - idle };
   } finally {
     forecastDepth--;
-    Math.random = realRandom;
   }
 }
 
@@ -2881,6 +2892,7 @@ export function orderSeed(
   // for one (4,0) Coinflower, the second order placed while the
   // first seed was mid-field in its farmer's hands).
   if (side.farmers.some((f) => f.seedJob && f.seedJob.r === r && f.seedJob.c === c)) return false;
+  recordAction(gs, sideId, "seed-paid", { species, r, c, cost: def.cost }, "executed");
   spendCoins(gs, side, "seeds", def.cost);
   side.seedQueue.push({ r, c, species, workOrder: nextFarmerWorkOrder(side) });
   // HIDDEN INFORMATION (the player's report, 2026-12-05): an enemy
@@ -2960,11 +2972,11 @@ function animalAt(side: Side, r: number, c: number): boolean {
   return side.animals.some((animal) => animal.r === r && animal.c === c);
 }
 
-function animalLaunchPath(gs: GameState, side: SideId, species: AnimalId, drawn: string[], choose = false): string[] | null {
+function animalLaunchPath(gs: GameState, side: SideId, species: AnimalId, drawn: string[], _choose = false): string[] | null {
   if (!drawn.length) {
     const clear = barnFrontTiles(side).filter(({ r, c }) => !animalAt(gs.sides[side], r, c));
     if (!clear.length) return null;
-    const tile = clear[choose && clear.length > 1 ? Math.floor(Math.random() * clear.length) : 0]!;
+    const tile = clear[0]!;
     return [key(tile.r, tile.c)];
   }
   const path = frontDoorPath(side, drawn.slice(0, ANIMALS[species].pathCap));
@@ -3046,6 +3058,7 @@ export function spawnAnimal(
     if (dr !== 0) face = { dr, dc: 0 };
     else if (dc !== 0) face = { dr: 0, dc };
   }
+  recordAction(gs, sideId, "animal-launched", { species, path, drawnPath: opts.path ?? [], cost: def.cost, animalId: gs.uid }, "executed");
   side.animals.push({
     id: nextUid(gs),
     side: sideId,
@@ -3151,6 +3164,7 @@ function installUpgrade(gs: GameState, sideId: SideId, upgId: string): void {
   const prev = side.upg[id];
   if (prev >= MAX_UPGRADE_LEVEL) return;
   const cost = upgCost(def, prev);
+  recordAction(gs, sideId, "upgrade-installed", { id: upgId, level: prev + 2, cost }, "executed");
   side.upg[id]++;
   let detail = "";
   if (upgId === "pitchfork") {
@@ -3171,6 +3185,7 @@ function installUpgrade(gs: GameState, sideId: SideId, upgId: string): void {
 export function setPolicy(gs: GameState, sideId: SideId, policyId: string, byPlayer: boolean): void {
   const side = gs.sides[sideId];
   if (side.rules.watering === policyId) return;
+  recordAction(gs, sideId, "set-policy", { id: policyDef(policyId).id });
   side.rules = { ...side.rules, watering: policyDef(policyId).id };
   const def = policyDef(policyId);
   logEvent(gs, sideId, "policy", def.icon + " Watering behavior → " + def.name + " — " + def.blurb);
@@ -3262,6 +3277,7 @@ export function enqueueSeedOrder(
     return false;
   }
   const order: QueuedOrder = { kind: "seed", species, r, c };
+  recordAction(gs, sideId, "queue-order", { order });
   side.orderQueue.push(order);
   // The queue is the PLAYER's surface: his entries log in full.
   // An enemy order (no AI path uses this queue today) would log
@@ -3293,6 +3309,7 @@ export function enqueueAnimalOrder(
     path: opts.path ? opts.path.slice() : [],
     attackMode: opts.attackMode ?? "enroute",
   };
+  recordAction(gs, sideId, "queue-order", { order });
   side.orderQueue.push(order);
   if (gs.versus || sideId === "P") {
     logEvent(
@@ -3371,6 +3388,7 @@ export function enqueueUpgradeOrder(
     return false;
   }
   const order: QueuedOrder = { kind: "upgrade", upgrade: upgId };
+  recordAction(gs, sideId, "queue-order", { order });
   side.orderQueue.push(order);
   if (gs.versus || sideId === "P") {
     logEvent(
@@ -3975,6 +3993,7 @@ export function moveQueuedOrder(gs: GameState, sideId: SideId, index: number, di
   const q = gs.sides[sideId].orderQueue;
   const j = index + dir;
   if (index < 0 || index >= q.length || j < 0 || j >= q.length) return;
+  recordAction(gs, sideId, "move-order", { index, dir, order: q[index] });
   const tmp = q[index]!;
   q[index] = q[j]!;
   q[j] = tmp;
@@ -3985,6 +4004,7 @@ export function removeQueuedOrder(gs: GameState, sideId: SideId, index: number):
   const side = gs.sides[sideId];
   const q = side.orderQueue;
   if (index < 0 || index >= q.length) return;
+  recordAction(gs, sideId, "remove-order", { index, order: q[index] });
   const [gone] = q.splice(index, 1);
   if (gone) logEvent(gs, sideId, "queue", "📋 Queue: removed " + describeOrder(gone, side));
   if (gone?.kind === "upgrade") {
@@ -3995,6 +4015,7 @@ export function removeQueuedOrder(gs: GameState, sideId: SideId, index: number):
 export function clearOrderQueue(gs: GameState, sideId: SideId): void {
   const q = gs.sides[sideId].orderQueue;
   if (!q.length) return;
+  recordAction(gs, sideId, "clear-orders", { count: q.length });
   logEvent(gs, sideId, "queue", "📋 Queue cleared — " + q.length + " order" + (q.length === 1 ? "" : "s") + " dropped");
   gs.sides[sideId].orderQueue = [];
 }
@@ -4083,6 +4104,7 @@ export function injectPlantTask(gs: GameState, sideId: SideId, farmerId: number,
   if (!Array.isArray(f.tasks)) f.tasks = [];
   const k = key(r, c);
   if (f.tasks.some((t) => t.kind === "plant" && t.key === k)) return false;
+  recordAction(gs, sideId, "water-plant", { farmerId, r, c });
   f.tasks.push({ kind: "plant", key: k, workOrder: nextFarmerWorkOrder(side) });
   logEvent(
     gs, sideId, "queue",
@@ -4098,6 +4120,7 @@ export function setPlantWatering(gs: GameState, sideId: SideId, r: number, c: nu
   const tile = key(r, c);
   const plant = side.plants[tile];
   if (!plant) return false;
+  recordAction(gs, sideId, "set-plant-watering", { r, c, enabled });
   plant.wateringOff = !enabled;
   if (!enabled) for (const farmer of side.farmers) {
     farmer.tasks = farmer.tasks.filter(task => task.kind !== "plant" || task.key !== tile);
@@ -4121,6 +4144,7 @@ export function queueRepairUnit(gs: GameState, sideId: SideId, farmerId?: number
   if (!f) return false;
   if (!Array.isArray(f.tasks)) f.tasks = [];
   const workOrder = gs.versus || sideId === "P" ? nextFarmerWorkOrder(side) : undefined;
+  recordAction(gs, sideId, "repair-barn", { farmerId: f.id });
   f.tasks.push({ kind: "repair", workOrder });
   const n = f.tasks.filter((t) => t.kind === "repair").length;
   logEvent(
@@ -4138,6 +4162,7 @@ export function queueFenceRepair(gs: GameState, sideId: SideId, farmerId: number
   const layout = gateLayout(gs);
   const hp = gateHpAt(gs, r, c);
   if (!farmer || !layout || hp <= 0 || hp >= layout.hp) return false;
+  recordAction(gs, sideId, "repair-fence", { farmerId, r, c });
   farmer.tasks.push({ kind: "fence-repair", key: key(r, c), workOrder: nextFarmerWorkOrder(side) });
   logEvent(gs, sideId, "queue", `🔨 Fence repair queued at ${coordLabel(r, c)} — +10 HP for 1 coin, 1s beside the fence`);
   return true;
@@ -4208,6 +4233,7 @@ export function moveFarmerWork(gs: GameState, sideId: SideId, id: string, direct
   const entry = waiting[index]!;
   const neighbor = waiting[next]!;
   if (!canSwapFarmerWork(entry, neighbor)) return false;
+  recordAction(gs, sideId, "move-farmer-work", { id, direction });
   waiting[index] = neighbor;
   waiting[next] = entry;
   for (const farmer of side.farmers) farmer.tasks = farmerTaskIsActive(farmer, 0, side.seedQueue[0]) ? farmer.tasks.slice(0, 1) : [];
@@ -4271,6 +4297,7 @@ export function cancelFarmerWork(gs: GameState, sideId: SideId, id: string): boo
   const entries = farmerWorkEntries(side);
   const entry = entries.find((item) => item.id === id);
   if (!entry) return false;
+  recordAction(gs, sideId, "cancel-farmer-work", { id });
   if (entry.kind === "task" && entry.task.kind === "upgrade") {
     const upgrade = entry.task.upgrade;
     const paid = paidUpgradeEntries(side, upgrade);
@@ -4287,6 +4314,7 @@ export function cancelFarmerWork(gs: GameState, sideId: SideId, id: string): boo
 
 export function clearFarmerWork(gs: GameState, sideId: SideId): void {
   const entries = farmerWorkEntries(gs.sides[sideId]);
+  if (entries.length) recordAction(gs, sideId, "clear-farmer-work", { count: entries.length });
   for (const entry of entries.reverse()) cancelFarmerWorkEntry(gs, sideId, entry);
   if (entries.length > 0) logEvent(gs, sideId, "queue", "Farmer job queue cleared");
 }
@@ -4299,6 +4327,7 @@ export function callFarmerHome(gs: GameState, sideId: SideId, farmerId: number):
   const side = gs.sides[sideId];
   const f = side.farmers.find((x) => x.id === farmerId);
   if (!f || f.state === "defend") return false;
+  recordAction(gs, sideId, "call-home", { farmerId });
   interruptRepair(gs, f);
   if (f.seedJob) {
     side.seedQueue.unshift(f.seedJob);
@@ -4740,7 +4769,7 @@ export const BARN_BITE_CD = ATTACK_PERIOD;
  *  (gated on the step tick), so a pass along the barn's long side
  *  (~3 steps adjacent) turns aside a bit over half the time and a
  *  corner clip (~1 step) about a quarter of the time. */
-export const BARN_PASS_BITE_CHANCE = 0.25;
+export const BARN_PASS_BITE_CHANCE = 1;
 
 export function inDefenseZone(sideId: SideId, r: number, c: number): boolean {
   for (const t of barnTiles(sideId)) {
@@ -5129,6 +5158,7 @@ function farmerTick(gs: GameState, f: Farmer, notify: Notify): void {
         // seed is hidden information (symmetric both ways: the
         // player learns the enemy's targets only when they plant,
         // and the Mirror copies only planted results).
+        recordAction(gs, f.side, "seed-planted", { species: sp, r: t.r, c: t.c, farmerId: f.id }, "executed");
         if (f.side === "P") recordPlayer(gs, { type: "plant", species: sp, r: t.r, c: t.c });
         // CONTESTED TILES: this tile just fell. Any seed order for
         // it — either side's, queued or already being carried — is
@@ -5916,17 +5946,14 @@ function animalTick(gs: GameState, a: Animal, notify: Notify): void {
     }
   }
 
-  // PASSING BITE: the animal still has route left, but it is
-  // standing beside the enemy barn. On the tick it would take its
-  // next step, it may stop and bite the barn instead of walking on
-  // (BARN_PASS_BITE_CHANCE) — routes that pass the barn feed the
-  // barn hits the farmer's mark depends on. Stopping spends the
+  // PASSING BITE: an animal beside the enemy barn always stops to attack
+  // on its next step. Stopping spends the
   // route: from here the animal is a barn attacker like any other
   // (for the Pig, biteBarn is its slam — the plants beside the barn
   // are inside the same slam).
   if (onPath && a.moveCd <= 0 && a.atkCd <= 0) {
     const bt = nearestBarnTile(a, foeId);
-    if (dist(a, bt) <= 1 && Math.random() < BARN_PASS_BITE_CHANCE) {
+    if (dist(a, bt) <= 1) {
       a.path = [];
       biteBarn(gs, a, notify);
       return;
@@ -5939,18 +5966,8 @@ function animalTick(gs: GameState, a: Animal, notify: Notify): void {
   // and it simply follows its route like every other animal, faster.)
   const moveTarget = onPath ? parseTileKey(a.path[0]!) : nearestBarnTile(a, foeId);
   const headingToBarn = !onPath;
-  // Once the drawn route ends, mix row and column moves along a
-  // shortest approach to the nearest barn tile. Weighting by remaining
-  // distance gives varied staircases and straight runs without wandering
-  // or carrying the last route arrow all the way to the board edge.
-  let next = stepTile(a, moveTarget);
-  if (headingToBarn && a.moveCd <= 0) {
-    const rowsLeft = Math.abs(moveTarget.r - a.r);
-    const colsLeft = Math.abs(moveTarget.c - a.c);
-    if (rowsLeft && colsLeft && Math.random() < colsLeft / (rowsLeft + colsLeft)) {
-      next = stepTileAlt(a, moveTarget);
-    }
-  }
+  // Equal shortest approaches use a fixed tie-break: rows first, then columns.
+  const next = stepTile(a, moveTarget);
   const nextIsBarn = isOwnBarn(foeId, next.r, next.c);
 
   // Reaching the enemy barn: bite it, and keep biting until killed.
@@ -6225,7 +6242,7 @@ function flipRow(r: number): number {
  *  adopted as its own. (Used by the Mirror Opponent tactic.) Returns
  *  whether the copy actually happened — a copy blocked by the board
  *  (zones full, past planting capacity, tile taken) did not. */
-function aiExecute(gs: GameState, action: PlayerAction): boolean {
+function aiExecute(gs: GameState, action: PlayerAction, side: SideId): boolean {
   if (action.type === "plant") {
     const r = flipRow(action.r);
     const c = COLS - 1 - action.c;
@@ -6238,27 +6255,27 @@ function aiExecute(gs: GameState, action: PlayerAction): boolean {
       // full → the copy is held; it does not scatter. Planting
       // Capacity doctrine: the copy is also held when the garden is
       // already all the farmer can water at that distance.
-      if (isEconomyTile(gs, "E", r, c) && !isBarnTile(r, c) && plantingWithinCapacity(gs, "E", "coin", r, c)) {
-        if (orderSeed(gs, "E", "coin", r, c, false)) return true;
+      if (isEconomyTile(gs, side, r, c) && !isBarnTile(r, c) && plantingWithinCapacity(gs, side, "coin", r, c)) {
+        if (orderSeed(gs, side, "coin", r, c, false)) return true;
       }
-      const spot = pickEconomyTile(gs, "E");
-      if (spot && plantingWithinCapacity(gs, "E", "coin", spot.r, spot.c)) return orderSeed(gs, "E", "coin", spot.r, spot.c, false);
+      const spot = pickEconomyTile(gs, side);
+      if (spot && plantingWithinCapacity(gs, side, "coin", spot.r, spot.c)) return orderSeed(gs, side, "coin", spot.r, spot.c, false);
       return false;
     }
-    if (!isBarnTile(r, c) && plantingWithinCapacity(gs, "E", action.species, r, c)) return orderSeed(gs, "E", action.species, r, c, false);
+    if (!isBarnTile(r, c) && plantingWithinCapacity(gs, side, action.species, r, c)) return orderSeed(gs, side, action.species, r, c, false);
     return false;
   } else if (action.type === "animal") {
-    return spawnAnimal(gs, "E", action.species, false);
+    return spawnAnimal(gs, side, action.species, false);
   } else if (action.type === "upgrade") {
-    return buyUpgrade(gs, "E", action.id, false);
+    return buyUpgrade(gs, side, action.id, false);
   } else if (action.type === "policy") {
-    setPolicy(gs, "E", action.id, false);
+    setPolicy(gs, side, action.id, false);
     return true;
   } else if (action.type === "rules") {
     // A mirrored rules change: the enemy adopts the same bell setting
     // the player just posted.
-    const pr = gs.sides.P.rules;
-    setBarnRules(gs, "E", { bell: pr.bell }, false);
+    const pr = gs.sides[other(side)].rules;
+    setBarnRules(gs, side, { bell: pr.bell }, false);
     return true;
   }
   return false;
@@ -6266,11 +6283,11 @@ function aiExecute(gs: GameState, action: PlayerAction): boolean {
 
 /** What a noted copy would cost the opponent right now (0 for the
  *  free adoptions — policy and bell rule). */
-function mirrorCopyPrice(gs: GameState, action: PlayerAction): number {
+function mirrorCopyPrice(gs: GameState, action: PlayerAction, side: SideId): number {
   if (action.type === "plant") return PLANTS[action.species].cost;
   if (action.type === "animal") return ANIMALS[action.species].cost;
   if (action.type === "upgrade") {
-    const lvl = plannedUpgradeLevel(gs.sides.E, action.id);
+    const lvl = plannedUpgradeLevel(gs.sides[side], action.id);
     return upgCost(upgDef(action.id), lvl);
   }
   return 0;
@@ -6286,20 +6303,20 @@ function mirrorCopyPrice(gs: GameState, action: PlayerAction): number {
  *  opponent CAN afford but the board refuses (zones full, past
  *  planting capacity) is spent: those blocks are the doctrines
  *  working as written, not a reason to retry forever. */
-function mirrorOpponentTick(gs: GameState): void {
+function mirrorOpponentTick(gs: GameState, side: SideId): void {
   const hold = TACTICS_BY_ID["mirror-opponent"]!.params.holdTicks ?? 60;
   for (let i = gs.aiMirror.length - 1; i >= 0; i--) {
     const note = gs.aiMirror[i]!;
     if (gs.tick < note.at) continue;
-    if (note.action.type === "upgrade" && plannedUpgradeLevel(gs.sides.E, note.action.id) >= MAX_UPGRADE_LEVEL) {
+    if (note.action.type === "upgrade" && plannedUpgradeLevel(gs.sides[side], note.action.id) >= MAX_UPGRADE_LEVEL) {
       gs.aiMirror.splice(i, 1);
       continue;
     }
-    if (mirrorCopyPrice(gs, note.action) > gs.sides.E.coins) {
+    if (mirrorCopyPrice(gs, note.action, side) > gs.sides[side].coins) {
       if (gs.tick - note.at > hold) gs.aiMirror.splice(i, 1);
       continue;
     }
-    aiExecute(gs, note.action);
+    aiExecute(gs, note.action, side);
     gs.aiMirror.splice(i, 1);
   }
 }
@@ -6313,8 +6330,8 @@ const IMPROV_UPGRADE_IDS = ["pump", "tank", "bucket", "pitchfork", "speed"] as c
  *  (the tactic once spent 40 of its 45 starting coins on a Pump
  *  before it had a single plant, and then could afford nothing —
  *  not a seed, not a copied action — for most of the early game). */
-function improvAffordableUpgrades(gs: GameState): string[] {
-  const me = gs.sides.E;
+function improvAffordableUpgrades(gs: GameState, side: SideId): string[] {
+  const me = gs.sides[side];
   return IMPROV_UPGRADE_IDS.filter((id) => {
     const lvl = plannedUpgradeLevel(me, id);
     return lvl < MAX_UPGRADE_LEVEL && me.coins - upgCost(upgDef(id), lvl) >= PLANTS.coin.cost;
@@ -6329,76 +6346,49 @@ function improvAffordableUpgrades(gs: GameState): string[] {
  *  the price afterwards burned the check silently (an opponent under
  *  🪙 30 wasted every animal and upgrade roll, which is most of the
  *  mix). Policy is always affordable, so a check can always act. */
-function aiRandom(gs: GameState): void {
-  const p = TACTICS_BY_ID["improvisation"]!.params;
-  const me = gs.sides.E;
-  const seedPrice = Math.min(...PLANT_IDS.map((id) => PLANTS[id].cost));
-  const kinds: { kind: "plant" | "animal" | "upgrade" | "policy"; w: number }[] = [];
-  if (me.coins >= seedPrice) kinds.push({ kind: "plant", w: p.plantCut ?? 0.42 });
-  if (me.coins >= Math.min(...ANIMAL_IDS.map((id) => ANIMALS[id].cost))) {
-    kinds.push({ kind: "animal", w: (p.animalCut ?? 0.78) - (p.plantCut ?? 0.42) });
-  }
-  if (improvAffordableUpgrades(gs).length > 0) {
-    kinds.push({ kind: "upgrade", w: (p.upgradeCut ?? 0.9) - (p.animalCut ?? 0.78) });
-  }
-  kinds.push({ kind: "policy", w: 1 - (p.upgradeCut ?? 0.9) });
-  const totalW = kinds.reduce((s, k) => s + k.w, 0);
-  let roll = Math.random() * totalW;
-  let kind: (typeof kinds)[number]["kind"] = "policy";
-  for (const k of kinds) {
-    roll -= k.w;
-    if (roll < 0) {
-      kind = k.kind;
-      break;
-    }
-  }
-  if (kind === "plant") {
-    let species = PLANT_IDS[Math.floor(Math.random() * PLANT_IDS.length)]!;
-    // The enemy's planting zone: the rows of its own half just in front
-    // of its barn, scaled to the board height (rows 2-5 on a 12-row board).
-    const zoneRows = Math.max(2, Math.floor((ROWS - 4) / 2));
-    const r = 2 + Math.floor(Math.random() * zoneRows);
-    const c = Math.floor(Math.random() * COLS);
+function aiInitiative(gs: GameState, side: SideId): void {
+  const me = gs.sides[side];
+  const turn = gs.aiDecision ?? 0;
+  gs.aiDecision = turn + 1;
+  const kinds = ["plant"];
+  if (me.coins >= Math.min(...ANIMAL_IDS.map(id => ANIMALS[id].cost))) kinds.push("animal");
+  if (improvAffordableUpgrades(gs, side).length) kinds.push("upgrade");
+  kinds.push("policy");
+  const kind = kinds[turn % kinds.length];
+  if (kind === "plant" && me.coins >= PLANTS.coin.cost) {
+    const species = PLANT_IDS[Math.floor(turn / kinds.length) % PLANT_IDS.length]!;
     if (species === "coin") {
-      // Economy Placement doctrine: an improvised Coinflower goes to a
-      // doctrine spot (barn flank first, then back row), never to the
-      // random mid-field tile rolled above. Both zones full → plant a
-      // different plant on the rolled tile instead of scattering.
-      const spot = pickEconomyTile(gs, "E");
-      if (spot && plantingWithinCapacity(gs, "E", "coin", spot.r, spot.c)) {
-        orderSeed(gs, "E", "coin", spot.r, spot.c, false);
-        return;
+      const spot = pickEconomyTile(gs, side);
+      if (spot && plantingWithinCapacity(gs, side, species, spot.r, spot.c)) orderSeed(gs, side, species, spot.r, spot.c, false);
+    } else {
+      const zoneRows = Math.max(2, Math.floor((ROWS - 4) / 2));
+      // Stable scan through every planting tile; occupied or illegal plots are skipped.
+      for (let i = 0; i < zoneRows * COLS; i++) {
+        const plot = (turn + i) % (zoneRows * COLS);
+        const row = 2 + Math.floor(plot / COLS), r = side === "E" ? row : flipRow(row), c = plot % COLS;
+        if (plantingWithinCapacity(gs, side, species, r, c) && orderSeed(gs, side, species, r, c, false)) break;
       }
-      const others = PLANT_IDS.filter((id) => id !== "coin");
-      species = others[Math.floor(Math.random() * others.length)]!;
     }
-    // Planting Capacity doctrine: an improvised planting that would
-    // push the garden past what the farmer can water at that distance
-    // is held — the action is spent, the seed is not.
-    if (plantingWithinCapacity(gs, "E", species, r, c)) orderSeed(gs, "E", species, r, c, false);
   } else if (kind === "animal") {
-    // The launch list keeps its weighting (Chicken twice), filtered
-    // to the species the purse covers — a Pig rolled at 🪙 35 was
-    // another silently burned check.
-    const picks = (["chicken", "chicken", "pig", "goat"] as AnimalId[]).filter((id) => ANIMALS[id].cost <= me.coins);
-    const sp = picks[Math.floor(Math.random() * picks.length)]!;
-    spawnAnimal(gs, "E", sp, false);
+    const picks = (["chicken", "chicken", "pig", "goat"] as AnimalId[]).filter(id => ANIMALS[id].cost <= me.coins);
+    spawnAnimal(gs, side, picks[Math.floor(turn / kinds.length) % picks.length]!, false);
   } else if (kind === "upgrade") {
-    const options = improvAffordableUpgrades(gs);
-    buyUpgrade(gs, "E", options[Math.floor(Math.random() * options.length)]!, false);
-  } else {
-    setPolicy(gs, "E", POLICIES[Math.floor(Math.random() * POLICIES.length)]!.id, false);
+    const options = improvAffordableUpgrades(gs, side);
+    buyUpgrade(gs, side, options[Math.floor(turn / kinds.length) % options.length]!, false);
+  } else if (kind === "policy") {
+    setPolicy(gs, side, POLICIES[Math.floor(turn / kinds.length) % POLICIES.length]!.id, false);
   }
 }
 
-/** IMPROVISATION tactic: on its period dial, with its act-chance dial,
- *  take one random legal action. */
-function improvisationTick(gs: GameState): void {
+/** Fixed cadence replaces the old probability roll: at the default dials,
+ *  initiative acts every 14 ticks, with a persistent round-robin choice. */
+function improvisationTick(gs: GameState, side: SideId): void {
   const p = TACTICS_BY_ID["improvisation"]!.params;
   gs.aiTimer++;
-  if (gs.aiTimer >= (p.period ?? 7)) {
+  const period = Math.max(1, Math.round((p.period ?? 7) / (p.chance ?? 0.5)));
+  if (gs.aiTimer >= period) {
     gs.aiTimer = 0;
-    if (Math.random() < (p.chance ?? 0.5)) aiRandom(gs);
+    aiInitiative(gs, side);
   }
 }
 
@@ -7329,6 +7319,7 @@ export function runPlay(gs: GameState, sideId: SideId, playId: string, notify: N
   const play = PLAYS_BY_ID[playId];
   const res: PlayRunResult = { queued: 0, alreadyStanding: 0, gateBlocked: 0 };
   if (!play) return res;
+  recordAction(gs, sideId, "run-play", { id: playId }, "executed");
   for (let i = 0; i < play.steps.length; i++) {
     const status = playStepStatus(gs, sideId, play, i);
     if (status === "done") {
@@ -7438,9 +7429,10 @@ export interface WorldPlantGrant {
 }
 export interface WorldAnimalGrant {
   species: AnimalId;
-  /** The tile the animal already stands on — past the enemy barn,
-   *  advanced toward the player's. It marches on the player's barn
-   *  from there (see applyWorld). */
+  /** Start inside a fenced pen and chew through its screen before advancing. */
+  penned?: boolean;
+  /** Preferred starting tile near the enemy barn. Blocked tiles are
+   *  relocated within the barn area for the selected map. */
   r: number;
   c: number;
 }
@@ -7475,9 +7467,10 @@ export interface WorldDef {
   /** Mature, full-water plants standing at the first tick. */
   enemyPlants: WorldPlantGrant[];
   playerPlants: WorldPlantGrant[];
-  /** Enemy animals already advanced onto the field at the first
-   *  tick, marching on the player's barn. */
+  /** Enemy animals starting near their barn, marching toward the player. */
   enemyAnimals: WorldAnimalGrant[];
+  /** Explicit siege formations may occupy the entire orchard across midfield. */
+  forwardPlants?: boolean;
   /** The field deficit, stated plainly for the detail view:
    *  "You start against: …". */
   deficit: string;
@@ -7492,6 +7485,7 @@ export const WORLDS: WorldDef[] = [
     id: "first-steps",
     mapId: "crossroads",
     n: 1,
+    enemyBarnHP: 100,
     icon: "🌱",
     name: "First Steps",
     mapName: "First Steps",
@@ -7503,14 +7497,15 @@ export const WORLDS: WorldDef[] = [
     enemyPlants: [],
     playerPlants: [],
     enemyAnimals: [],
-    deficit: "nothing — an even start; only the fence and the Baseline stand between you and their barn",
-    line: "The standard match: gate on the midline, even start, the Baseline across the fence.",
-    chips: ["🚧 Gate ×4", "🌾 Standard band", "⚖️ Even start", "🤖 Baseline AI"],
+    deficit: "no starting units; only the fence and the Baseline stand between you and their barn",
+    line: "Gate on the midline, an empty field, and the Baseline defending a 100 HP barn across the fence.",
+    chips: ["🚧 Gate ×4", "🌾 Standard band", "🏚️ Enemy barn: 100 HP", "🤖 Baseline AI"],
   },
   {
     id: "open-field",
     mapId: "crossroads",
     n: 2,
+    enemyBarnHP: 100,
     icon: "🌻",
     name: "First Harvest",
     mapName: "First Harvest",
@@ -7530,7 +7525,7 @@ export const WORLDS: WorldDef[] = [
     id: "the-long-fence",
     mapId: "narrow-divide",
     n: 3,
-    enemyBarnHP: 250,
+    enemyBarnHP: 200,
     icon: "🧱",
     name: "The Long Fence",
     mapName: "Long Fence",
@@ -7553,7 +7548,7 @@ export const WORLDS: WorldDef[] = [
     id: "pod-line-head-start",
     mapId: "narrow-divide",
     n: 4,
-    enemyBarnHP: 300,
+    enemyBarnHP: 200,
     icon: "🫛",
     name: "Pod Line Head Start",
     mapName: "Pod Line",
@@ -7580,12 +7575,12 @@ export const WORLDS: WorldDef[] = [
     id: "rich-enemy",
     mapId: "clover-basin",
     n: 5,
-    enemyBarnHP: 350,
+    enemyBarnHP: 200,
     icon: "🌊",
     name: "The First Wave",
     mapName: "First Wave",
     difficulty: "Hard",
-    difficultyBasis: "field deficit 🪙 70 — an economy already running, a Pod pair forward, a Chicken already through",
+    difficultyBasis: "field deficit 🪙 70 — an economy already running, a Pod pair forward, a Chicken near the enemy barn",
     oppLoadout: "pressure-offense",
     gate: null,
     terrainRows: null,
@@ -7596,21 +7591,21 @@ export const WORLDS: WorldDef[] = [
       { species: "pod", r: 4, c: 4 },
     ],
     playerPlants: [],
-    enemyAnimals: [{ species: "chicken", r: 6, c: 4 }],
-    deficit: "2 Coinflowers already producing, 2 mature Pods on the fertile band, and a Chicken already past the midline, marching on your barn",
-    line: "Nothing here is a purse: the enemy's garden is already growing, its Pods already stand on the band, and its first Chicken is already past the midline. Pressure Offense just keeps the wave coming.",
-    chips: ["🌿 Clover Basin", "🌻 Enemy: 2 Coinflowers producing", "🫛 Enemy: 2 mature Pods forward", "🐓 Enemy: a Chicken already through", "🤖 Pressure Offense"],
+    enemyAnimals: [{ species: "chicken", r: 2, c: 4 }],
+    deficit: "2 Coinflowers already producing, 2 mature Pods on the fertile band, and a Chicken starting near the enemy barn",
+    line: "Nothing here is a purse: the enemy's garden is already growing, its Pods already stand on the band, and its first Chicken starts near the barn. Pressure Offense just keeps the wave coming.",
+    chips: ["🌿 Clover Basin", "🌻 Enemy: 2 Coinflowers producing", "🫛 Enemy: 2 mature Pods forward", "🐓 Enemy: a Chicken near the enemy barn", "🤖 Pressure Offense"],
   },
   {
     id: "fortress",
     mapId: "clover-basin",
     n: 6,
-    enemyBarnHP: 400,
+    enemyBarnHP: 200,
     icon: "🏰",
     name: "Fortress",
     mapName: "Fortress",
     difficulty: "Brutal",
-    difficultyBasis: "field deficit 🪙 120 — a defended barn, a held band, and a Pig already through",
+    difficultyBasis: "field deficit 🪙 120 — a defended barn, a held band, and a Pig near the enemy barn",
     oppLoadout: "long-garden",
     gate: null,
     terrainRows: null,
@@ -7624,56 +7619,96 @@ export const WORLDS: WorldDef[] = [
       { species: "pod", r: 4, c: 4 },
     ],
     playerPlants: [],
-    enemyAnimals: [{ species: "pig", r: 6, c: 3 }],
-    deficit: "a defended barn — 2 Brambles with a Coinflower behind each — a Snapper and 2 Pods holding the fertile band, and a Pig already past the midline",
-    line: "The enemy barn starts defended by ground, not gold: Brambles on its doorstep with Coinflowers behind them, a Snapper and Pods holding the band, a Pig already through — and a Long Garden growing behind the wall.",
-    chips: ["🌿 Clover Basin", "🏰 Enemy: 2 Brambles + 2 Coinflowers at the barn", "🫛 Enemy: Snapper + 2 Pods on the band", "🐖 Enemy: a Pig already through", "🤖 Long Garden"],
+    enemyAnimals: [{ species: "pig", r: 2, c: 3 }],
+    deficit: "a defended barn — 2 Brambles with a Coinflower behind each — a Snapper and 2 Pods holding the fertile band, and a Pig starting near the enemy barn",
+    line: "The enemy barn starts defended by ground, not gold: Brambles on its doorstep with Coinflowers behind them, a Snapper and Pods holding the band, a Pig near the enemy barn — and a Long Garden growing behind the wall.",
+    chips: ["🌿 Clover Basin", "🏰 Enemy: 2 Brambles + 2 Coinflowers at the barn", "🫛 Enemy: Snapper + 2 Pods on the band", "🐖 Enemy: a Pig near the enemy barn", "🤖 Long Garden"],
   },
   {
-    id: "garden-watch", n: 7, mapId: "garden-keeps", enemyBarnHP: 450,
+    id: "garden-watch", n: 7, mapId: "garden-keeps", enemyBarnHP: 300,
     icon: "🛡️", name: "Garden Watch", mapName: "Garden Watch", difficulty: "Brutal",
-    difficultyBasis: "field deficit 🪙 140 — a full garden and two Chickens outside the walls",
+    difficultyBasis: "field deficit 🪙 140 — a symmetric firing line and two Chickens",
     oppLoadout: "bramble-screen", gate: keepFence(), terrainRows: null,
     enemyPlants: [
-      { species: "coin", r: 0, c: 2 }, { species: "coin", r: 0, c: 5 }, { species: "coin", r: 1, c: 2 },
-      { species: "bramble", r: 1, c: 5 }, { species: "bramble", r: 2, c: 2 }, { species: "bramble", r: 2, c: 5 },
-      { species: "pod", r: 2, c: 3 }, { species: "pod", r: 2, c: 4 },
+      { species: "coin", r: 0, c: 2 }, { species: "coin", r: 0, c: 5 },
+      { species: "bramble", r: 1, c: 2 }, { species: "bramble", r: 1, c: 5 },
+      { species: "pod", r: 2, c: 2 }, { species: "pod", r: 2, c: 3 },
+      { species: "pod", r: 2, c: 4 }, { species: "pod", r: 2, c: 5 },
     ],
-    playerPlants: [], enemyAnimals: [{ species: "chicken", r: 4, c: 2 }, { species: "chicken", r: 4, c: 5 }],
-    deficit: "3 Coinflowers, 3 Brambles, 2 Pods, and 2 Chickens already outside the enemy keep",
-    line: "Break into a fully planted keep while two advance Chickens test your own walls.",
-    chips: ["🏰 Garden Keeps", "🌻 Enemy: 3 Coinflowers", "🛡️ Enemy: 5 defenders", "🐓 Enemy: 2 Chickens"],
+    playerPlants: [], enemyAnimals: [{ species: "chicken", r: 2, c: 0 }, { species: "chicken", r: 2, c: 7 }],
+    deficit: "2 Coinflowers, 2 Brambles, 4 Pods, and 2 Chickens beside the enemy keep near its barn",
+    line: "A symmetric four-Pod firing line guards the keep while two Chickens set out along opposite flanks.",
+    chips: ["🏰 Garden Keeps", "🌻 Enemy: 2 Coinflowers", "🫛 Enemy: 4 Pods", "🐓 Enemy: 2 Chickens"],
   },
   {
-    id: "keep-siege", n: 8, mapId: "garden-keeps", enemyBarnHP: 500,
+    id: "keep-siege", n: 8, mapId: "garden-keeps", enemyBarnHP: 300,
     icon: "🏰", name: "Siege of the Keeps", mapName: "Keep Siege", difficulty: "Brutal",
-    difficultyBasis: "field deficit 🪙 170 — a full garden, a Pig, and a Goat",
+    difficultyBasis: "field deficit 🪙 160 — a symmetric Bramble garden and two Goats",
     oppLoadout: "long-garden", gate: keepFence(), terrainRows: null,
     enemyPlants: [
-      { species: "coin", r: 0, c: 2 }, { species: "coin", r: 0, c: 5 }, { species: "coin", r: 1, c: 2 },
-      { species: "bramble", r: 1, c: 5 }, { species: "bramble", r: 2, c: 2 }, { species: "bramble", r: 2, c: 5 },
+      { species: "coin", r: 0, c: 2 }, { species: "coin", r: 0, c: 5 },
+      { species: "bramble", r: 1, c: 2 }, { species: "bramble", r: 1, c: 5 },
+      { species: "bramble", r: 2, c: 2 }, { species: "bramble", r: 2, c: 5 },
       { species: "pod", r: 2, c: 3 }, { species: "pod", r: 2, c: 4 },
     ],
-    playerPlants: [], enemyAnimals: [{ species: "pig", r: 4, c: 3 }, { species: "goat", r: 4, c: 5 }],
-    deficit: "3 Coinflowers, 3 Brambles, 2 Pods, and a Pig and Goat already outside the enemy keep",
-    line: "The same walled gardens, now backed by a heavier siege force and a tougher enemy barn.",
-    chips: ["🏰 Garden Keeps", "🌻 Enemy: 3 Coinflowers", "🐖 Enemy: Pig + Goat", "🤖 Long Garden"],
+    playerPlants: [], enemyAnimals: [{ species: "goat", r: 2, c: 0 }, { species: "goat", r: 2, c: 7 }],
+    deficit: "2 Coinflowers, 4 Brambles, 2 Pods, and 2 Goats beside the enemy keep near its barn",
+    line: "A symmetric Bramble screen shields the garden while a Goat sets out on each flank.",
+    chips: ["🏰 Garden Keeps", "🌻 Enemy: 2 Coinflowers", "🌵 Enemy: 4 Brambles", "🐐 Enemy: 2 Goats"],
   },
   {
-    id: "eastern-crown", n: 9, mapId: "east-orchard", enemyBarnHP: 550,
+    id: "chicken-king", n: 9, mapId: "double-pens", enemyBarnHP: 300,
+    icon: "🐓", name: "Chicken King", mapName: "Chicken King", difficulty: "Brutal",
+    difficultyBasis: "field deficit 🪙 180 — six Chickens behind a fence screen",
+    oppLoadout: "pressure-offense", gate: penFence(), terrainRows: null,
+    enemyPlants: [], playerPlants: [],
+    enemyAnimals: penChickens([0]),
+    deficit: "6 Chickens filling the western rear pen; the fence must fall before they can advance",
+    line: "Six Chickens crowd one rear pen. Build your defense while they chew through the fence; both barns have the same protected pens.",
+    chips: ["🚧 Double Pens", "🐓 Enemy: 6 penned Chickens", "⏳ One fence row before release", "🤖 Pressure Offense"],
+  },
+  {
+    id: "royal-roost", n: 10, mapId: "double-pens", enemyBarnHP: 300,
+    icon: "🐔", name: "Royal Roost", mapName: "Royal Roost", difficulty: "Brutal",
+    difficultyBasis: "field deficit 🪙 360 — twelve Chickens behind two fence screens",
+    oppLoadout: "pressure-offense", gate: penFence(), terrainRows: null,
+    enemyPlants: [], playerPlants: [],
+    enemyAnimals: penChickens([0, 5]),
+    deficit: "12 Chickens filling both enemy rear pens, each behind one row of fences",
+    line: "Both royal pens are full. Use the fence-breaking interval to prepare for Chicken waves on both flanks.",
+    chips: ["🚧 Double Pens", "🐓 Enemy: 12 penned Chickens", "⏳ One fence row on each flank", "🤖 Pressure Offense"],
+  },  {
+    id: "eastern-crown", n: 11, mapId: "east-orchard", enemyBarnHP: 300,
     icon: "👑", name: "The Eastern Crown", mapName: "Eastern Crown", difficulty: "Brutal",
-    difficultyBasis: "field deficit 🪙 200 — ten mature plants and two advanced Pigs",
+    difficultyBasis: "field deficit 🪙 200 — an orchard defense and a mixed animal trio",
     oppLoadout: "pressure-offense", gate: orchardFence(), terrainRows: null,
     enemyPlants: [
-      { species: "coin", r: 2, c: 2 }, { species: "coin", r: 2, c: 5 }, { species: "coin", r: 2, c: 6 }, { species: "coin", r: 2, c: 7 },
+      { species: "coin", r: 1, c: 5 }, { species: "coin", r: 1, c: 6 }, { species: "coin", r: 1, c: 7 },
       { species: "bramble", r: 3, c: 6 }, { species: "bramble", r: 3, c: 7 },
-      { species: "pod", r: 4, c: 4 }, { species: "pod", r: 4, c: 5 }, { species: "pod", r: 4, c: 6 }, { species: "pod", r: 4, c: 7 },
+      { species: "pod", r: 4, c: 6 }, { species: "pod", r: 4, c: 7 }, { species: "pod", r: 5, c: 6 },
     ],
-    playerPlants: [], enemyAnimals: [{ species: "pig", r: 6, c: 3 }, { species: "pig", r: 6, c: 6 }],
-    deficit: "4 Coinflowers, 2 Brambles, 4 Pods, and 2 Pigs already past the midline",
-    line: "Breach the fenced eastern orchard through its central entrance while two Pigs press the other lanes.",
-    chips: ["🌿 East Orchard", "🌻 Enemy: 4 Coinflowers", "🫛 Enemy: 4 Pods", "🐖 Enemy: 2 Pigs"],
+    playerPlants: [], enemyAnimals: [
+      { species: "chicken", r: 2, c: 2 }, { species: "goat", r: 2, c: 3 }, { species: "pig", r: 2, c: 4 },
+    ],
+    deficit: "3 rear Coinflowers, 2 Brambles, 3 Pods, and a Chicken, Goat, and Pig near the enemy barn",
+    line: "Breach the eastern orchard while a Chicken, Goat, and Pig set out from the barn. Three rear Coinflowers fund the defense.",
+    chips: ["🌿 East Orchard", "🌻 Enemy: 3 rear Coinflowers", "🫛 Enemy: 3 Pods", "🐓🐐🐖 Enemy: mixed trio"],
   },
+  {
+    id: "orchard-barrage", n: 12, mapId: "east-orchard", enemyBarnHP: 300,
+    icon: "🫛", name: "Orchard Barrage", mapName: "Orchard Barrage", difficulty: "Brutal",
+    difficultyBasis: "field deficit 🪙 130 — all ten orchard tiles hold mature Pod Shooters",
+    oppLoadout: "long-garden", gate: orchardFence(), terrainRows: null, forwardPlants: true,
+    enemyPlants: [
+      { species: "coin", r: 1, c: 5 }, { species: "coin", r: 1, c: 6 }, { species: "coin", r: 1, c: 7 },
+      ...Array.from({ length: 10 }, (_, i): WorldPlantGrant => ({ species: "pod", r: 3 + Math.floor(i / 2), c: 6 + i % 2 })),
+    ],
+    playerPlants: [], enemyAnimals: [],
+    deficit: "3 rear Coinflowers and 10 mature Pod Shooters filling the entire fenced orchard, including its southern half",
+    line: "Every tile inside the eastern orchard is a mature Pod Shooter. Use the preparation time before the enemy sends animals to break the firing line.",
+    chips: ["🌿 East Orchard", "🫛 Enemy: 10 Pods fill the orchard", "🌻 Enemy: 3 rear Coinflowers", "🐾 No starting animals"],
+  },
+
 ];
 export const WORLDS_BY_ID: Record<string, WorldDef> = Object.fromEntries(WORLDS.map((w) => [w.id, w]));
 
@@ -7731,6 +7766,18 @@ function orchardFence(): GateLayout {
   }
   return { row: 2, cols: [5, 6, 7], hp: GATE_MAX_HP, tiles };
 }
+/** Board edges and barn walls close each six-tile rear pen. One fence
+ *  row faces midfield, mirrored at the other end of the board. */
+function penFence(): GateLayout {
+  const cols = [0, 1, 2, 5, 6, 7];
+  return { row: 2, cols, hp: GATE_MAX_HP,
+    tiles: [2, ROWS - 3].flatMap(r => cols.map(c => ({ r, c }))) };
+}
+function penChickens(starts: number[]): WorldAnimalGrant[] {
+  return starts.flatMap(c => Array.from({ length: 6 }, (_, i) => ({
+    species: "chicken" as const, r: Math.floor(i / 3), c: c + i % 3, penned: true,
+  })));
+}
 export const MATCH_MAPS: MatchMap[] = [
   { id: "crossroads", basics: "Middle band, 4 fences", name: "Crossroads", description: "A fertile middle band divided by four fence sections.", terrain: canonicalTerrain(), gate: STANDARD_GATE },
   { id: "greenway", basics: "Wide fertile band, no fences", name: "Greenway", description: "Five fertile center rows, with no fences to slow an advance.", terrain: worldTerrain([{ rows: [3, 7], kind: "f" }]), gate: null },
@@ -7739,6 +7786,7 @@ export const MATCH_MAPS: MatchMap[] = [
   { id: "ribbon-fields", basics: "Alternating soil columns", name: "Ribbon Fields", description: "Mirrored ribbons of dry soil, grass, and fertile ground run the length of the field.", terrain: mapSoil((_r, c) => (["a", "n", "f", "n", "n", "f", "n", "a"] as const)[c]!), gate: null },
   { id: "clover-basin", basics: "Fertile center, dry edges", name: "Clover Basin", description: "A rounded fertile patch sits in a grass basin, surrounded by dry edges.", terrain: mapSoil((r, c) => (r - 5) ** 2 + (c - 3.5) ** 2 <= 4 ? "f" : r === 0 || r === ROWS - 1 || c === 0 || c === COLS - 1 ? "a" : "n"), gate: null },
   { id: "twin-lanes", basics: "2 fertile columns", name: "Twin Lanes", description: "Two fertile columns connect the barns through open grass.", terrain: mapSoil((r, c) => c === 3 || c === 4 ? "f" : r === 0 || r === ROWS - 1 ? "a" : "n"), gate: null },
+  { id: "double-pens", basics: "Rear pens, single fence screens", name: "Double Pens", description: "Two 3×2 rear pens flank each barn. Board edges and barn walls close the pens; one fence row screens each pen from midfield. The center lane stays open.", terrain: mapSoil((r, c) => Math.min(r, ROWS - 1 - r) < 2 && (c < 3 || c > 4) ? "f" : "n"), gate: penFence() },
   { id: "east-orchard", basics: "Fenced orchard, 1 entrance", name: "East Orchard", description: "Fences enclose the fertile eastern orchard, with one entrance on the middle row at F6.", terrain: mapSoil((r, c) => r >= 3 && r <= 7 && c >= 6 ? "f" : r === 0 || r === ROWS - 1 ? "a" : "n"), gate: orchardFence() },
 ];
 export const MATCH_MAPS_BY_ID: Record<string, MatchMap> = Object.fromEntries(MATCH_MAPS.map(map => [map.id, map]));
@@ -7757,10 +7805,75 @@ export function applyMap(gs: GameState, mapId: string): boolean {
   return true;
 }
 
+/** Resolve starting units once for both previews and actual match setup. */
+export function resolveWorldGrants(map: Pick<MatchMap, "gate">, world?: Pick<WorldDef, "enemyPlants" | "playerPlants" | "enemyAnimals" | "forwardPlants">) {
+  const occupied = new Set(gateTiles(map.gate).map(t => key(t.r, t.c)));
+  const tiles = Array.from({ length: ROWS * COLS }, (_, i) => ({ r: Math.floor(i / COLS), c: i % COLS }));
+  // Keep preset animals outside sealed gardens, with an open route to midfield.
+  const open = tiles.filter(t => !isBarnTile(t.r, t.c) && !occupied.has(key(t.r, t.c)));
+  const queue = open.filter(t => t.r === Math.floor(ROWS / 2));
+  const reachable = new Set(queue.map(t => key(t.r, t.c)));
+  for (let i = 0; i < queue.length; i++) {
+    for (const t of open) {
+      const k = key(t.r, t.c);
+      if (!reachable.has(k) && dist(queue[i]!, t) === 1) {
+        reachable.add(k);
+        queue.push(t);
+      }
+    }
+  }
+  const place = <T extends WorldPlantGrant | WorldAnimalGrant>(source: T, side: SideId, animal = false): T[] => {
+    const penned = animal && "penned" in source && source.penned;
+    const valid = (t: { r: number; c: number }) => !isBarnTile(t.r, t.c) && !occupied.has(key(t.r, t.c))
+      && (animal ? t.r <= spawnRow("E") && (penned || reachable.has(key(t.r, t.c)))
+        : world?.forwardPlants || (side === "E" ? t.r <= Math.floor(ROWS / 2) : t.r >= Math.floor(ROWS / 2)));
+    const tile = valid(source) ? source : tiles.filter(valid)
+      .sort((a, b) => dist(a, source) - dist(b, source))[0];
+    if (!tile) return [];
+    occupied.add(key(tile.r, tile.c));
+    return [{ ...source, r: tile.r, c: tile.c }];
+  };
+  return {
+    enemyPlants: (world?.enemyPlants ?? []).flatMap(g => place(g, "E")),
+    playerPlants: (world?.playerPlants ?? []).flatMap(g => place(g, "P")),
+    enemyAnimals: (world?.enemyAnimals ?? []).flatMap(g => place(g, "E", true)),
+  };
+}
+
+/** Orthogonal route toward the player's barn, avoiding the starting fences.
+ *  If a keep encloses the barn, stop at the closest reachable approach. */
+function worldAnimalRoute(gate: GateLayout | null, start: WorldAnimalGrant): string[] {
+  if (start.penned) {
+    // A penned animal must break the fence screen rather than bypass its pen.
+    return Array.from({ length: ROWS - 3 - start.r }, (_, i) => key(start.r + i + 1, start.c));
+  }
+  const blocked = new Set(gateTiles(gate).map(t => key(t.r, t.c)));
+  const prev = new Map<string, string>();
+  const queue = [start];
+  const startKey = key(start.r, start.c);
+  prev.set(startKey, "");
+  const distance = (t: { r: number; c: number }) => Math.min(...barnTiles("P").map(b => dist(t, b)));
+  let closest = start;
+  for (let i = 0; i < queue.length; i++) {
+    const t = queue[i]!;
+    if (distance(t) < distance(closest)) closest = t;
+    if (distance(t) === 1) break;
+    for (const [dr, dc] of [[1, 0], [0, -1], [0, 1], [-1, 0]] as const) {
+      const r = t.r + dr, c = t.c + dc, k = key(r, c);
+      if (r < 0 || r >= ROWS || c < 0 || c >= COLS || prev.has(k) || blocked.has(k) || isBarnTile(r, c)) continue;
+      prev.set(k, key(t.r, t.c));
+      queue.push({ ...start, r, c });
+    }
+  }
+  const path: string[] = [];
+  for (let k = key(closest.r, closest.c); k !== startKey; k = prev.get(k)!) path.unshift(k);
+  return path;
+}
+
 /** Apply a world to a FRESH match: its gate, its dealt terrain
  *  (which becomes the match's scar baseline), its granted plants
  *  (mature, full water, at their soil-scaled HP), and its granted
- *  animals (already advanced, marching on the player's barn).
+ *  animals (near their barn, routed toward the player's).
  *  Purses are never touched — every world starts both sides at
  *  the standard 🪙 45; the deficit is on the field, not in a bank.
  *  The defending loadout is the world's own — freshGame was called
@@ -7790,6 +7903,7 @@ export function applyFreePlay(gs: GameState, mapId: string, headStartId: string,
     ...WORLDS[0]!, gate: map.gate, terrainRows: null,
     name: map.name,
     enemyPlants: head?.enemyPlants ?? [], enemyAnimals: head?.enemyAnimals ?? [],
+    forwardPlants: head?.forwardPlants,
     playerPlants: [], deficit: head?.deficit ?? "Empty field",
   }, false);
 }
@@ -7809,17 +7923,8 @@ function applyWorldSetup(gs: GameState, w: WorldDef | undefined, campaign: boole
     gs.terrain = worldTerrain(w.terrainRows);
     gs.baseTerrain = gs.terrain;
   }
-  const grant = (sideId: SideId, source: WorldPlantGrant): void => {
-    // A head start's formation may intersect a different map's fences.
-    // Move only blocked grants to the nearest open tile on that side.
-    let g = source;
-    if (isGateTile(gs, g.r, g.c) || isBarnTile(g.r, g.c) || plantAt(gs, g.r, g.c)) {
-      const open = Array.from({ length: ROWS * COLS }, (_, i) => ({ r: Math.floor(i / COLS), c: i % COLS }))
-        .filter(tile => (sideId === "E" ? tile.r <= Math.floor(ROWS / 2) : tile.r >= Math.floor(ROWS / 2)) && !isBarnTile(tile.r, tile.c) && !isGateTile(gs, tile.r, tile.c) && !plantAt(gs, tile.r, tile.c))
-        .sort((a, b) => Math.abs(a.r - g.r) + Math.abs(a.c - g.c) - Math.abs(b.r - g.r) - Math.abs(b.c - g.c))[0];
-      if (!open) return;
-      g = { ...source, ...open };
-    }
+  const grants = resolveWorldGrants({ gate: w.gate }, w);
+  const grant = (sideId: SideId, g: WorldPlantGrant): void => {
     const maxHp = plantMatureHp(g.species, terrainAt(gs, g.r, g.c));
     gs.sides[sideId].plants[key(g.r, g.c)] = {
       side: sideId, species: g.species, r: g.r, c: g.c,
@@ -7827,18 +7932,13 @@ function applyWorldSetup(gs: GameState, w: WorldDef | undefined, campaign: boole
       coinT: 0, healT: 0, coinsGen: 0, lastHit: -99, flash: 0, fxTiles: [], fxT: 0,
     };
   };
-  for (const g of w.enemyPlants) grant("E", g);
-  for (const g of w.playerPlants) grant("P", g);
-  // Granted animals start ADVANCED: already standing on their
-  // tile, mid-march — a straight route south toward the player's
-  // barn, then loose on the barn, the same shape a launched animal
-  // follows once its drawn tiles run out. Built directly (not via
-  // spawnAnimal): no purse is charged and no launch is logged —
-  // they were simply already there when the match began.
-  for (const g of w.enemyAnimals) {
+  for (const g of grants.enemyPlants) grant("E", g);
+  for (const g of grants.playerPlants) grant("P", g);
+  // Grants are free assets near the barn. Route around existing fences;
+  // an enclosed enemy keep is approached from outside before chewing in.
+  for (const g of grants.enemyAnimals) {
     const def = ANIMALS[g.species];
-    const path: string[] = [];
-    for (let r = g.r + 1; r <= ROWS - 3 && path.length < def.pathCap; r++) path.push(key(r, g.c));
+    const path = worldAnimalRoute(w.gate, g).slice(0, def.pathCap);
     gs.sides.E.animals.push({
       id: nextUid(gs),
       side: "E",
@@ -8021,7 +8121,9 @@ export function driveLineStrike(gs: GameState, sideId: SideId): "launched" | "sa
   return "launched";
 }
 
-export function runOpponentLoadout(gs: GameState): void {
+/** Default calls drive the campaign enemy. Simulations may drive either seat,
+ *  supplying that seat's loadout and swapping its independent AI state first. */
+export function runOpponentLoadout(gs: GameState, side: SideId = "E", loadoutId = gs.oppLoadout): void {
   // A forecast clone ticks the world but makes no decisions: the
   // Forecast Gate prices an action against a world that reacts
   // physically (fire, thirst, retaliation), not one that also
@@ -8031,40 +8133,40 @@ export function runOpponentLoadout(gs: GameState): void {
   // standing line has farmed two plantings and the strike is being
   // saved for, the loadout makes NO other decision — every coin
   // pools for the answer (see driveLineStrike).
-  if (driveLineStrike(gs, "E") === "saving") return;
-  const loadout = LOADOUTS_BY_ID[gs.oppLoadout] ?? LOADOUTS_BY_ID[OPPONENT_LOADOUT_ID];
+  if (driveLineStrike(gs, side) === "saving") return;
+  const loadout = LOADOUTS_BY_ID[loadoutId] ?? LOADOUTS_BY_ID[OPPONENT_LOADOUT_ID];
   if (!loadout) return;
   if (!gs.aiDrive) gs.aiDrive = freshAiDrive(); // hand-built states in the sims
   for (const ref of loadout.tactics) {
-    if (ref.tactic === "mirror-opponent") mirrorOpponentTick(gs);
-    else if (ref.tactic === "improvisation") improvisationTick(gs);
+    if (ref.tactic === "mirror-opponent") mirrorOpponentTick(gs, side);
+    else if (ref.tactic === "improvisation") improvisationTick(gs, side);
   }
   switch (loadout.id) {
     case "sunflower-opener":
-      openerDriverTick(gs, "E");
+      openerDriverTick(gs, side);
       break;
     case "pig-punish":
-      pigPunishDriverTick(gs, "E");
+      pigPunishDriverTick(gs, side);
       break;
     case "pressure-offense":
-      pressureDriverTick(gs, "E");
+      pressureDriverTick(gs, side);
       break;
     case "bramble-screen":
-      screenDriverTick(gs, "E");
+      screenDriverTick(gs, side);
       break;
     case "long-garden":
-      longGardenDriverTick(gs, "E");
+      longGardenDriverTick(gs, side);
       break;
     case "adaptive":
-      adaptiveDriverTick(gs, "E");
+      adaptiveDriverTick(gs, side);
       break;
     case "row-sweep":
       if (!gs.aiDrive.sweep) gs.aiDrive.sweep = { nextAct: 0, phase: 0, count: 0 };
-      driveRowSweep(gs, "E", gs.aiDrive.sweep);
+      driveRowSweep(gs, side, gs.aiDrive.sweep);
       break;
     case "play-rush":
       if (!gs.aiDrive.play) gs.aiDrive.play = { nextAct: 0, phase: 0, doneSteps: [], gateSkipped: [] };
-      drivePlayRush(gs, "E", gs.aiDrive.play);
+      drivePlayRush(gs, side, gs.aiDrive.play);
       break;
   }
 }

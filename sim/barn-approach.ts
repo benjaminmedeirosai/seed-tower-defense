@@ -25,7 +25,7 @@ try {
         assert(step <= 1, "every move remains orthogonal");
         if (step) { moves++; assert.equal(distance(), before.d - 1, "every move approaches the barn"); }
         if (tick === 0) {
-          if (roll === 0) assert.equal(a.c, 1, "column-first variation");
+          assert.equal(a.c, 0, "fixed row-first tie-break ignores ambient randomness");
           if (roll === 0.999) assert.equal(a.c, 0, "row-first variation");
         }
       }
@@ -35,4 +35,4 @@ try {
     }
   }
 } finally { Math.random = originalRandom; }
-console.log(`${cases} barn approaches passed: all animals, both sides, varied shortest orthogonal paths.`);
+console.log(`${cases} barn approaches passed: all animals, both sides, deterministic shortest orthogonal paths.`);

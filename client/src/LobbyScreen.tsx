@@ -1,8 +1,8 @@
+import { historyProfile, setDisplayName } from "./match-history";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { MapPreview } from "./MapPreview";
 import { App } from "./App";
 import { OverlaySheet } from "./OverlaySheet";
-import { ScreenshotPreview, ScreenshotShare } from "./ScreenshotShare";
 import { browserStorage } from "./game-storage";
 import { BARN_HEALTH_OPTIONS, MATCH_SPEEDS, isPhoneViewport, readDeviceStats, type DeviceStats } from "./match-settings";
 import { MATCH_MAPS, MATCH_MAPS_BY_ID, other } from "./game";
@@ -11,11 +11,8 @@ import { lobbyRoom, openLobby, sessionToken, type LobbyState } from "./lobby";
 function lastRoom() { try { return localStorage.getItem("seed-tower-defense:last-lobby"); } catch { return null; } }
 
 function savedName() {
-  try {
-    return localStorage.getItem("seed-tower-defense:player-name") ?? "";
-  } catch {
-    return "";
-  }
+  const name = historyProfile().name;
+  return name === "Local player" ? "" : name;
 }
 
 export default function LobbyScreen({ onHub, onPhone, menuShell }: {
@@ -27,7 +24,7 @@ export default function LobbyScreen({ onHub, onPhone, menuShell }: {
   const [enterMatch, setEnterMatch] = useState(false);
   const [roomInput, setRoomInput] = useState(room);
   const [name, setName] = useState(savedName);
-  const [player, setPlayer] = useState<string>(() => savedName() || "Farmer");
+  const [player] = useState<string>(() => savedName() || "Farmer");
   const [named, setNamed] = useState(() => !!savedName());
   const [state, setState] = useState<LobbyState>();
   const [notice, setNotice] = useState<{ message: string } | null>(null);
@@ -50,7 +47,7 @@ export default function LobbyScreen({ onHub, onPhone, menuShell }: {
 
   useEffect(() => {
     if (!player) return;
-    const lobby = openLobby(room, player, setState, (message) => setNotice({ message }), {
+    const lobby = openLobby(room, savedName() || player, setState, (message) => setNotice({ message }), {
       token: sessionToken(), device: readDeviceStats(),
     });
     let resizeTimer: ReturnType<typeof setTimeout>;
@@ -67,6 +64,15 @@ export default function LobbyScreen({ onHub, onPhone, menuShell }: {
       lobby.close();
     };
   }, [player, room]);
+
+  useEffect(() => {
+    const renamed = () => {
+      const next = historyProfile().name;
+      setName(next); setNamed(true); session.current?.rename(next);
+    };
+    window.addEventListener("history-profile-changed", renamed);
+    return () => window.removeEventListener("history-profile-changed", renamed);
+  }, []);
 
   const match = state?.match;
   const otherDevice = match?.players[other(match.side)].device
@@ -149,18 +155,7 @@ export default function LobbyScreen({ onHub, onPhone, menuShell }: {
                   })}
                 </details>
               )}
-              {isHost && state.screenshot && (
-                <details className="lobby-screenshot">
-                  <summary>Screenshot from {state.screenshot.sender}</summary>
-                  <ScreenshotPreview screenshot={state.screenshot} />
-                </details>
-              )}
-              {!isHost && (
-                <details className="lobby-screenshot">
-                  <summary>Screenshot sharing</summary>
-                  <ScreenshotShare send={sendScreenshot} />
-                </details>
-              )}
+
           </div>}
           </div>
           <div className="lobbyMatchColumn">
@@ -169,9 +164,8 @@ export default function LobbyScreen({ onHub, onPhone, menuShell }: {
               event.preventDefault();
               const displayName = name.trim().slice(0, 24);
               if (!displayName) return;
-              try { localStorage.setItem("seed-tower-defense:player-name", displayName); } catch { /* This visit still works. */ }
+              setDisplayName(displayName);
               setNamed(true);
-              setPlayer(displayName);
             }}>
               <label>Display name
                 <input value={name} onChange={(event) => setName(event.target.value)} maxLength={24} required autoComplete="nickname" />

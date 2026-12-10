@@ -95,6 +95,7 @@ function hasSustainedOscillation(seq: string[]): boolean {
 /* ---------- Part 1: a destroyed section is open ground ---------- */
 {
   const gs = freshGame("fortress");
+  gs.tutorial = true; // Isolate farmer pathing from autonomous AI decisions.
   gs.aiTimer = 0;
   gs.gateHp[1] = 0; // the (5,3) section is destroyed; (5,2), (5,4), (5,5) stand
   gs.sides.P.water = 10;
@@ -119,6 +120,7 @@ function hasSustainedOscillation(seq: string[]): boolean {
 }
 {
   const gs = freshGame("fortress");
+  gs.tutorial = true; // Isolate farmer pathing from autonomous AI decisions.
   gs.aiTimer = 0;
   gs.gateHp[1] = 0;
   gs.sides.P.coins = 50;
@@ -140,6 +142,7 @@ function hasSustainedOscillation(seq: string[]): boolean {
 /* ---------- Part 2: arrival beats recall (the live glitch) ---------- */
 {
   const gs = freshGame("fortress");
+  gs.tutorial = true; // Isolate farmer pathing from autonomous AI decisions.
   gs.aiTimer = 0;
   gs.gateHp[1] = 0; // (5,3) destroyed — his route to row 4 runs through it
   // His posted rules, as played: leash on, bell finish, wilt-first.
@@ -191,6 +194,7 @@ function hasSustainedOscillation(seq: string[]): boolean {
 /* ---------- Part 3: the memoryless detour (Game 15's shape) ---------- */
 {
   const gs = freshGame();
+  gs.tutorial = true; // The test supplies its own enemy units.
   gs.aiTimer = 0;
   gs.gateHp = [0, 0, 0, 100]; // only the (5,5) section stands — his save exactly
   gs.sides.E.farmers = [];

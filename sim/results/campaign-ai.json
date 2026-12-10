@@ -1,0 +1,5407 @@
+{
+  "samples": 5,
+  "horizon": 3600,
+  "elapsedSeconds": 41.437,
+  "runs": [
+    {
+      "stage": 1,
+      "player": "baseline-ai",
+      "enemy": "baseline-ai",
+      "seed": 911000,
+      "result": "lose",
+      "ticks": 1018,
+      "playerHP": 0,
+      "enemyHP": 100
+    },
+    {
+      "stage": 1,
+      "player": "baseline-ai",
+      "enemy": "baseline-ai",
+      "seed": 911037,
+      "result": "lose",
+      "ticks": 1289,
+      "playerHP": 0,
+      "enemyHP": 100
+    },
+    {
+      "stage": 1,
+      "player": "baseline-ai",
+      "enemy": "baseline-ai",
+      "seed": 911074,
+      "result": "lose",
+      "ticks": 3095,
+      "playerHP": 0,
+      "enemyHP": 100
+    },
+    {
+      "stage": 1,
+      "player": "baseline-ai",
+      "enemy": "baseline-ai",
+      "seed": 911111,
+      "result": "lose",
+      "ticks": 807,
+      "playerHP": 0,
+      "enemyHP": 99
+    },
+    {
+      "stage": 1,
+      "player": "baseline-ai",
+      "enemy": "baseline-ai",
+      "seed": 911148,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 92,
+      "enemyHP": 36
+    },
+    {
+      "stage": 1,
+      "player": "sunflower-opener",
+      "enemy": "baseline-ai",
+      "seed": 911000,
+      "result": "lose",
+      "ticks": 533,
+      "playerHP": 0,
+      "enemyHP": 100
+    },
+    {
+      "stage": 1,
+      "player": "sunflower-opener",
+      "enemy": "baseline-ai",
+      "seed": 911037,
+      "result": "lose",
+      "ticks": 978,
+      "playerHP": 0,
+      "enemyHP": 100
+    },
+    {
+      "stage": 1,
+      "player": "sunflower-opener",
+      "enemy": "baseline-ai",
+      "seed": 911074,
+      "result": "lose",
+      "ticks": 671,
+      "playerHP": 0,
+      "enemyHP": 100
+    },
+    {
+      "stage": 1,
+      "player": "sunflower-opener",
+      "enemy": "baseline-ai",
+      "seed": 911111,
+      "result": "lose",
+      "ticks": 585,
+      "playerHP": 0,
+      "enemyHP": 100
+    },
+    {
+      "stage": 1,
+      "player": "sunflower-opener",
+      "enemy": "baseline-ai",
+      "seed": 911148,
+      "result": "lose",
+      "ticks": 492,
+      "playerHP": 0,
+      "enemyHP": 100
+    },
+    {
+      "stage": 1,
+      "player": "pig-punish",
+      "enemy": "baseline-ai",
+      "seed": 911000,
+      "result": "lose",
+      "ticks": 1531,
+      "playerHP": 0,
+      "enemyHP": 100
+    },
+    {
+      "stage": 1,
+      "player": "pig-punish",
+      "enemy": "baseline-ai",
+      "seed": 911037,
+      "result": "lose",
+      "ticks": 971,
+      "playerHP": 0,
+      "enemyHP": 100
+    },
+    {
+      "stage": 1,
+      "player": "pig-punish",
+      "enemy": "baseline-ai",
+      "seed": 911074,
+      "result": "lose",
+      "ticks": 1561,
+      "playerHP": 0,
+      "enemyHP": 100
+    },
+    {
+      "stage": 1,
+      "player": "pig-punish",
+      "enemy": "baseline-ai",
+      "seed": 911111,
+      "result": "lose",
+      "ticks": 1412,
+      "playerHP": 0,
+      "enemyHP": 100
+    },
+    {
+      "stage": 1,
+      "player": "pig-punish",
+      "enemy": "baseline-ai",
+      "seed": 911148,
+      "result": "lose",
+      "ticks": 2098,
+      "playerHP": 0,
+      "enemyHP": 100
+    },
+    {
+      "stage": 1,
+      "player": "pressure-offense",
+      "enemy": "baseline-ai",
+      "seed": 911000,
+      "result": "lose",
+      "ticks": 568,
+      "playerHP": 0,
+      "enemyHP": 48
+    },
+    {
+      "stage": 1,
+      "player": "pressure-offense",
+      "enemy": "baseline-ai",
+      "seed": 911037,
+      "result": "lose",
+      "ticks": 761,
+      "playerHP": 0,
+      "enemyHP": 40
+    },
+    {
+      "stage": 1,
+      "player": "pressure-offense",
+      "enemy": "baseline-ai",
+      "seed": 911074,
+      "result": "lose",
+      "ticks": 1025,
+      "playerHP": 0,
+      "enemyHP": 95
+    },
+    {
+      "stage": 1,
+      "player": "pressure-offense",
+      "enemy": "baseline-ai",
+      "seed": 911111,
+      "result": "lose",
+      "ticks": 2117,
+      "playerHP": 0,
+      "enemyHP": 23
+    },
+    {
+      "stage": 1,
+      "player": "pressure-offense",
+      "enemy": "baseline-ai",
+      "seed": 911148,
+      "result": "lose",
+      "ticks": 2310,
+      "playerHP": 0,
+      "enemyHP": 57
+    },
+    {
+      "stage": 1,
+      "player": "bramble-screen",
+      "enemy": "baseline-ai",
+      "seed": 911000,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 166,
+      "enemyHP": 32
+    },
+    {
+      "stage": 1,
+      "player": "bramble-screen",
+      "enemy": "baseline-ai",
+      "seed": 911037,
+      "result": "lose",
+      "ticks": 3216,
+      "playerHP": 0,
+      "enemyHP": 100
+    },
+    {
+      "stage": 1,
+      "player": "bramble-screen",
+      "enemy": "baseline-ai",
+      "seed": 911074,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 200,
+      "enemyHP": 72
+    },
+    {
+      "stage": 1,
+      "player": "bramble-screen",
+      "enemy": "baseline-ai",
+      "seed": 911111,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 200,
+      "enemyHP": 42
+    },
+    {
+      "stage": 1,
+      "player": "bramble-screen",
+      "enemy": "baseline-ai",
+      "seed": 911148,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 200,
+      "enemyHP": 41
+    },
+    {
+      "stage": 1,
+      "player": "long-garden",
+      "enemy": "baseline-ai",
+      "seed": 911000,
+      "result": "lose",
+      "ticks": 439,
+      "playerHP": 0,
+      "enemyHP": 100
+    },
+    {
+      "stage": 1,
+      "player": "long-garden",
+      "enemy": "baseline-ai",
+      "seed": 911037,
+      "result": "lose",
+      "ticks": 612,
+      "playerHP": 0,
+      "enemyHP": 100
+    },
+    {
+      "stage": 1,
+      "player": "long-garden",
+      "enemy": "baseline-ai",
+      "seed": 911074,
+      "result": "lose",
+      "ticks": 700,
+      "playerHP": 0,
+      "enemyHP": 100
+    },
+    {
+      "stage": 1,
+      "player": "long-garden",
+      "enemy": "baseline-ai",
+      "seed": 911111,
+      "result": "win",
+      "ticks": 191,
+      "playerHP": 200,
+      "enemyHP": 0
+    },
+    {
+      "stage": 1,
+      "player": "long-garden",
+      "enemy": "baseline-ai",
+      "seed": 911148,
+      "result": "win",
+      "ticks": 291,
+      "playerHP": 104,
+      "enemyHP": 0
+    },
+    {
+      "stage": 1,
+      "player": "adaptive",
+      "enemy": "baseline-ai",
+      "seed": 911000,
+      "result": "lose",
+      "ticks": 1401,
+      "playerHP": 0,
+      "enemyHP": 100
+    },
+    {
+      "stage": 1,
+      "player": "adaptive",
+      "enemy": "baseline-ai",
+      "seed": 911037,
+      "result": "lose",
+      "ticks": 1088,
+      "playerHP": 0,
+      "enemyHP": 100
+    },
+    {
+      "stage": 1,
+      "player": "adaptive",
+      "enemy": "baseline-ai",
+      "seed": 911074,
+      "result": "lose",
+      "ticks": 1569,
+      "playerHP": 0,
+      "enemyHP": 100
+    },
+    {
+      "stage": 1,
+      "player": "adaptive",
+      "enemy": "baseline-ai",
+      "seed": 911111,
+      "result": "win",
+      "ticks": 191,
+      "playerHP": 200,
+      "enemyHP": 0
+    },
+    {
+      "stage": 1,
+      "player": "adaptive",
+      "enemy": "baseline-ai",
+      "seed": 911148,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 100,
+      "enemyHP": 100
+    },
+    {
+      "stage": 1,
+      "player": "row-sweep",
+      "enemy": "baseline-ai",
+      "seed": 911000,
+      "result": "win",
+      "ticks": 3002,
+      "playerHP": 108,
+      "enemyHP": 0
+    },
+    {
+      "stage": 1,
+      "player": "row-sweep",
+      "enemy": "baseline-ai",
+      "seed": 911037,
+      "result": "win",
+      "ticks": 1317,
+      "playerHP": 168,
+      "enemyHP": 0
+    },
+    {
+      "stage": 1,
+      "player": "row-sweep",
+      "enemy": "baseline-ai",
+      "seed": 911074,
+      "result": "lose",
+      "ticks": 728,
+      "playerHP": 0,
+      "enemyHP": 100
+    },
+    {
+      "stage": 1,
+      "player": "row-sweep",
+      "enemy": "baseline-ai",
+      "seed": 911111,
+      "result": "lose",
+      "ticks": 1170,
+      "playerHP": 0,
+      "enemyHP": 100
+    },
+    {
+      "stage": 1,
+      "player": "row-sweep",
+      "enemy": "baseline-ai",
+      "seed": 911148,
+      "result": "lose",
+      "ticks": 1893,
+      "playerHP": 0,
+      "enemyHP": 100
+    },
+    {
+      "stage": 1,
+      "player": "play-rush",
+      "enemy": "baseline-ai",
+      "seed": 911000,
+      "result": "lose",
+      "ticks": 809,
+      "playerHP": 0,
+      "enemyHP": 76
+    },
+    {
+      "stage": 1,
+      "player": "play-rush",
+      "enemy": "baseline-ai",
+      "seed": 911037,
+      "result": "lose",
+      "ticks": 613,
+      "playerHP": 0,
+      "enemyHP": 64
+    },
+    {
+      "stage": 1,
+      "player": "play-rush",
+      "enemy": "baseline-ai",
+      "seed": 911074,
+      "result": "lose",
+      "ticks": 2152,
+      "playerHP": 0,
+      "enemyHP": 23
+    },
+    {
+      "stage": 1,
+      "player": "play-rush",
+      "enemy": "baseline-ai",
+      "seed": 911111,
+      "result": "lose",
+      "ticks": 1942,
+      "playerHP": 0,
+      "enemyHP": 52
+    },
+    {
+      "stage": 1,
+      "player": "play-rush",
+      "enemy": "baseline-ai",
+      "seed": 911148,
+      "result": "lose",
+      "ticks": 502,
+      "playerHP": 0,
+      "enemyHP": 100
+    },
+    {
+      "stage": 2,
+      "player": "baseline-ai",
+      "enemy": "sunflower-opener",
+      "seed": 912000,
+      "result": "lose",
+      "ticks": 2319,
+      "playerHP": 0,
+      "enemyHP": 100
+    },
+    {
+      "stage": 2,
+      "player": "baseline-ai",
+      "enemy": "sunflower-opener",
+      "seed": 912037,
+      "result": "lose",
+      "ticks": 1196,
+      "playerHP": 0,
+      "enemyHP": 100
+    },
+    {
+      "stage": 2,
+      "player": "baseline-ai",
+      "enemy": "sunflower-opener",
+      "seed": 912074,
+      "result": "lose",
+      "ticks": 865,
+      "playerHP": 0,
+      "enemyHP": 100
+    },
+    {
+      "stage": 2,
+      "player": "baseline-ai",
+      "enemy": "sunflower-opener",
+      "seed": 912111,
+      "result": "win",
+      "ticks": 2615,
+      "playerHP": 200,
+      "enemyHP": 0
+    },
+    {
+      "stage": 2,
+      "player": "baseline-ai",
+      "enemy": "sunflower-opener",
+      "seed": 912148,
+      "result": "win",
+      "ticks": 1341,
+      "playerHP": 200,
+      "enemyHP": 0
+    },
+    {
+      "stage": 2,
+      "player": "sunflower-opener",
+      "enemy": "sunflower-opener",
+      "seed": 912000,
+      "result": "win",
+      "ticks": 361,
+      "playerHP": 120,
+      "enemyHP": 0
+    },
+    {
+      "stage": 2,
+      "player": "sunflower-opener",
+      "enemy": "sunflower-opener",
+      "seed": 912037,
+      "result": "win",
+      "ticks": 361,
+      "playerHP": 120,
+      "enemyHP": 0
+    },
+    {
+      "stage": 2,
+      "player": "sunflower-opener",
+      "enemy": "sunflower-opener",
+      "seed": 912074,
+      "result": "lose",
+      "ticks": 639,
+      "playerHP": 0,
+      "enemyHP": 100
+    },
+    {
+      "stage": 2,
+      "player": "sunflower-opener",
+      "enemy": "sunflower-opener",
+      "seed": 912111,
+      "result": "win",
+      "ticks": 361,
+      "playerHP": 120,
+      "enemyHP": 0
+    },
+    {
+      "stage": 2,
+      "player": "sunflower-opener",
+      "enemy": "sunflower-opener",
+      "seed": 912148,
+      "result": "win",
+      "ticks": 361,
+      "playerHP": 120,
+      "enemyHP": 0
+    },
+    {
+      "stage": 2,
+      "player": "pig-punish",
+      "enemy": "sunflower-opener",
+      "seed": 912000,
+      "result": "win",
+      "ticks": 1391,
+      "playerHP": 200,
+      "enemyHP": 0
+    },
+    {
+      "stage": 2,
+      "player": "pig-punish",
+      "enemy": "sunflower-opener",
+      "seed": 912037,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 200,
+      "enemyHP": 58
+    },
+    {
+      "stage": 2,
+      "player": "pig-punish",
+      "enemy": "sunflower-opener",
+      "seed": 912074,
+      "result": "win",
+      "ticks": 2978,
+      "playerHP": 200,
+      "enemyHP": 0
+    },
+    {
+      "stage": 2,
+      "player": "pig-punish",
+      "enemy": "sunflower-opener",
+      "seed": 912111,
+      "result": "win",
+      "ticks": 2175,
+      "playerHP": 200,
+      "enemyHP": 0
+    },
+    {
+      "stage": 2,
+      "player": "pig-punish",
+      "enemy": "sunflower-opener",
+      "seed": 912148,
+      "result": "win",
+      "ticks": 187,
+      "playerHP": 200,
+      "enemyHP": 0
+    },
+    {
+      "stage": 2,
+      "player": "pressure-offense",
+      "enemy": "sunflower-opener",
+      "seed": 912000,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 56,
+      "enemyHP": 64
+    },
+    {
+      "stage": 2,
+      "player": "pressure-offense",
+      "enemy": "sunflower-opener",
+      "seed": 912037,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 80,
+      "enemyHP": 91
+    },
+    {
+      "stage": 2,
+      "player": "pressure-offense",
+      "enemy": "sunflower-opener",
+      "seed": 912074,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 80,
+      "enemyHP": 94
+    },
+    {
+      "stage": 2,
+      "player": "pressure-offense",
+      "enemy": "sunflower-opener",
+      "seed": 912111,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 80,
+      "enemyHP": 94
+    },
+    {
+      "stage": 2,
+      "player": "pressure-offense",
+      "enemy": "sunflower-opener",
+      "seed": 912148,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 80,
+      "enemyHP": 64
+    },
+    {
+      "stage": 2,
+      "player": "bramble-screen",
+      "enemy": "sunflower-opener",
+      "seed": 912000,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 200,
+      "enemyHP": 61
+    },
+    {
+      "stage": 2,
+      "player": "bramble-screen",
+      "enemy": "sunflower-opener",
+      "seed": 912037,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 200,
+      "enemyHP": 61
+    },
+    {
+      "stage": 2,
+      "player": "bramble-screen",
+      "enemy": "sunflower-opener",
+      "seed": 912074,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 200,
+      "enemyHP": 61
+    },
+    {
+      "stage": 2,
+      "player": "bramble-screen",
+      "enemy": "sunflower-opener",
+      "seed": 912111,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 200,
+      "enemyHP": 61
+    },
+    {
+      "stage": 2,
+      "player": "bramble-screen",
+      "enemy": "sunflower-opener",
+      "seed": 912148,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 200,
+      "enemyHP": 61
+    },
+    {
+      "stage": 2,
+      "player": "long-garden",
+      "enemy": "sunflower-opener",
+      "seed": 912000,
+      "result": "lose",
+      "ticks": 470,
+      "playerHP": 0,
+      "enemyHP": 100
+    },
+    {
+      "stage": 2,
+      "player": "long-garden",
+      "enemy": "sunflower-opener",
+      "seed": 912037,
+      "result": "lose",
+      "ticks": 470,
+      "playerHP": 0,
+      "enemyHP": 100
+    },
+    {
+      "stage": 2,
+      "player": "long-garden",
+      "enemy": "sunflower-opener",
+      "seed": 912074,
+      "result": "lose",
+      "ticks": 485,
+      "playerHP": 0,
+      "enemyHP": 100
+    },
+    {
+      "stage": 2,
+      "player": "long-garden",
+      "enemy": "sunflower-opener",
+      "seed": 912111,
+      "result": "lose",
+      "ticks": 470,
+      "playerHP": 0,
+      "enemyHP": 100
+    },
+    {
+      "stage": 2,
+      "player": "long-garden",
+      "enemy": "sunflower-opener",
+      "seed": 912148,
+      "result": "lose",
+      "ticks": 461,
+      "playerHP": 0,
+      "enemyHP": 100
+    },
+    {
+      "stage": 2,
+      "player": "adaptive",
+      "enemy": "sunflower-opener",
+      "seed": 912000,
+      "result": "win",
+      "ticks": 856,
+      "playerHP": 49,
+      "enemyHP": 0
+    },
+    {
+      "stage": 2,
+      "player": "adaptive",
+      "enemy": "sunflower-opener",
+      "seed": 912037,
+      "result": "lose",
+      "ticks": 493,
+      "playerHP": 0,
+      "enemyHP": 100
+    },
+    {
+      "stage": 2,
+      "player": "adaptive",
+      "enemy": "sunflower-opener",
+      "seed": 912074,
+      "result": "win",
+      "ticks": 1266,
+      "playerHP": 14,
+      "enemyHP": 0
+    },
+    {
+      "stage": 2,
+      "player": "adaptive",
+      "enemy": "sunflower-opener",
+      "seed": 912111,
+      "result": "win",
+      "ticks": 970,
+      "playerHP": 81,
+      "enemyHP": 0
+    },
+    {
+      "stage": 2,
+      "player": "adaptive",
+      "enemy": "sunflower-opener",
+      "seed": 912148,
+      "result": "win",
+      "ticks": 1119,
+      "playerHP": 93,
+      "enemyHP": 0
+    },
+    {
+      "stage": 2,
+      "player": "row-sweep",
+      "enemy": "sunflower-opener",
+      "seed": 912000,
+      "result": "lose",
+      "ticks": 1152,
+      "playerHP": 0,
+      "enemyHP": 100
+    },
+    {
+      "stage": 2,
+      "player": "row-sweep",
+      "enemy": "sunflower-opener",
+      "seed": 912037,
+      "result": "win",
+      "ticks": 706,
+      "playerHP": 152,
+      "enemyHP": 0
+    },
+    {
+      "stage": 2,
+      "player": "row-sweep",
+      "enemy": "sunflower-opener",
+      "seed": 912074,
+      "result": "win",
+      "ticks": 706,
+      "playerHP": 152,
+      "enemyHP": 0
+    },
+    {
+      "stage": 2,
+      "player": "row-sweep",
+      "enemy": "sunflower-opener",
+      "seed": 912111,
+      "result": "win",
+      "ticks": 706,
+      "playerHP": 152,
+      "enemyHP": 0
+    },
+    {
+      "stage": 2,
+      "player": "row-sweep",
+      "enemy": "sunflower-opener",
+      "seed": 912148,
+      "result": "win",
+      "ticks": 767,
+      "playerHP": 152,
+      "enemyHP": 0
+    },
+    {
+      "stage": 2,
+      "player": "play-rush",
+      "enemy": "sunflower-opener",
+      "seed": 912000,
+      "result": "lose",
+      "ticks": 487,
+      "playerHP": 0,
+      "enemyHP": 100
+    },
+    {
+      "stage": 2,
+      "player": "play-rush",
+      "enemy": "sunflower-opener",
+      "seed": 912037,
+      "result": "lose",
+      "ticks": 413,
+      "playerHP": 0,
+      "enemyHP": 98
+    },
+    {
+      "stage": 2,
+      "player": "play-rush",
+      "enemy": "sunflower-opener",
+      "seed": 912074,
+      "result": "lose",
+      "ticks": 406,
+      "playerHP": 0,
+      "enemyHP": 92
+    },
+    {
+      "stage": 2,
+      "player": "play-rush",
+      "enemy": "sunflower-opener",
+      "seed": 912111,
+      "result": "lose",
+      "ticks": 406,
+      "playerHP": 0,
+      "enemyHP": 92
+    },
+    {
+      "stage": 2,
+      "player": "play-rush",
+      "enemy": "sunflower-opener",
+      "seed": 912148,
+      "result": "lose",
+      "ticks": 381,
+      "playerHP": 0,
+      "enemyHP": 100
+    },
+    {
+      "stage": 3,
+      "player": "baseline-ai",
+      "enemy": "bramble-screen",
+      "seed": 913000,
+      "result": "lose",
+      "ticks": 773,
+      "playerHP": 0,
+      "enemyHP": 150
+    },
+    {
+      "stage": 3,
+      "player": "baseline-ai",
+      "enemy": "bramble-screen",
+      "seed": 913037,
+      "result": "lose",
+      "ticks": 608,
+      "playerHP": 0,
+      "enemyHP": 150
+    },
+    {
+      "stage": 3,
+      "player": "baseline-ai",
+      "enemy": "bramble-screen",
+      "seed": 913074,
+      "result": "lose",
+      "ticks": 1458,
+      "playerHP": 0,
+      "enemyHP": 150
+    },
+    {
+      "stage": 3,
+      "player": "baseline-ai",
+      "enemy": "bramble-screen",
+      "seed": 913111,
+      "result": "lose",
+      "ticks": 546,
+      "playerHP": 0,
+      "enemyHP": 150
+    },
+    {
+      "stage": 3,
+      "player": "baseline-ai",
+      "enemy": "bramble-screen",
+      "seed": 913148,
+      "result": "lose",
+      "ticks": 990,
+      "playerHP": 0,
+      "enemyHP": 150
+    },
+    {
+      "stage": 3,
+      "player": "sunflower-opener",
+      "enemy": "bramble-screen",
+      "seed": 913000,
+      "result": "lose",
+      "ticks": 494,
+      "playerHP": 0,
+      "enemyHP": 150
+    },
+    {
+      "stage": 3,
+      "player": "sunflower-opener",
+      "enemy": "bramble-screen",
+      "seed": 913037,
+      "result": "lose",
+      "ticks": 494,
+      "playerHP": 0,
+      "enemyHP": 150
+    },
+    {
+      "stage": 3,
+      "player": "sunflower-opener",
+      "enemy": "bramble-screen",
+      "seed": 913074,
+      "result": "lose",
+      "ticks": 494,
+      "playerHP": 0,
+      "enemyHP": 150
+    },
+    {
+      "stage": 3,
+      "player": "sunflower-opener",
+      "enemy": "bramble-screen",
+      "seed": 913111,
+      "result": "lose",
+      "ticks": 494,
+      "playerHP": 0,
+      "enemyHP": 150
+    },
+    {
+      "stage": 3,
+      "player": "sunflower-opener",
+      "enemy": "bramble-screen",
+      "seed": 913148,
+      "result": "lose",
+      "ticks": 494,
+      "playerHP": 0,
+      "enemyHP": 150
+    },
+    {
+      "stage": 3,
+      "player": "pig-punish",
+      "enemy": "bramble-screen",
+      "seed": 913000,
+      "result": "lose",
+      "ticks": 1079,
+      "playerHP": 0,
+      "enemyHP": 150
+    },
+    {
+      "stage": 3,
+      "player": "pig-punish",
+      "enemy": "bramble-screen",
+      "seed": 913037,
+      "result": "lose",
+      "ticks": 1079,
+      "playerHP": 0,
+      "enemyHP": 150
+    },
+    {
+      "stage": 3,
+      "player": "pig-punish",
+      "enemy": "bramble-screen",
+      "seed": 913074,
+      "result": "lose",
+      "ticks": 1079,
+      "playerHP": 0,
+      "enemyHP": 150
+    },
+    {
+      "stage": 3,
+      "player": "pig-punish",
+      "enemy": "bramble-screen",
+      "seed": 913111,
+      "result": "lose",
+      "ticks": 1079,
+      "playerHP": 0,
+      "enemyHP": 150
+    },
+    {
+      "stage": 3,
+      "player": "pig-punish",
+      "enemy": "bramble-screen",
+      "seed": 913148,
+      "result": "lose",
+      "ticks": 1079,
+      "playerHP": 0,
+      "enemyHP": 150
+    },
+    {
+      "stage": 3,
+      "player": "pressure-offense",
+      "enemy": "bramble-screen",
+      "seed": 913000,
+      "result": "lose",
+      "ticks": 455,
+      "playerHP": 0,
+      "enemyHP": 134
+    },
+    {
+      "stage": 3,
+      "player": "pressure-offense",
+      "enemy": "bramble-screen",
+      "seed": 913037,
+      "result": "lose",
+      "ticks": 455,
+      "playerHP": 0,
+      "enemyHP": 134
+    },
+    {
+      "stage": 3,
+      "player": "pressure-offense",
+      "enemy": "bramble-screen",
+      "seed": 913074,
+      "result": "lose",
+      "ticks": 455,
+      "playerHP": 0,
+      "enemyHP": 134
+    },
+    {
+      "stage": 3,
+      "player": "pressure-offense",
+      "enemy": "bramble-screen",
+      "seed": 913111,
+      "result": "lose",
+      "ticks": 455,
+      "playerHP": 0,
+      "enemyHP": 134
+    },
+    {
+      "stage": 3,
+      "player": "pressure-offense",
+      "enemy": "bramble-screen",
+      "seed": 913148,
+      "result": "lose",
+      "ticks": 455,
+      "playerHP": 0,
+      "enemyHP": 134
+    },
+    {
+      "stage": 3,
+      "player": "bramble-screen",
+      "enemy": "bramble-screen",
+      "seed": 913000,
+      "result": "lose",
+      "ticks": 1768,
+      "playerHP": 0,
+      "enemyHP": 150
+    },
+    {
+      "stage": 3,
+      "player": "bramble-screen",
+      "enemy": "bramble-screen",
+      "seed": 913037,
+      "result": "lose",
+      "ticks": 1768,
+      "playerHP": 0,
+      "enemyHP": 150
+    },
+    {
+      "stage": 3,
+      "player": "bramble-screen",
+      "enemy": "bramble-screen",
+      "seed": 913074,
+      "result": "lose",
+      "ticks": 1768,
+      "playerHP": 0,
+      "enemyHP": 150
+    },
+    {
+      "stage": 3,
+      "player": "bramble-screen",
+      "enemy": "bramble-screen",
+      "seed": 913111,
+      "result": "lose",
+      "ticks": 1768,
+      "playerHP": 0,
+      "enemyHP": 150
+    },
+    {
+      "stage": 3,
+      "player": "bramble-screen",
+      "enemy": "bramble-screen",
+      "seed": 913148,
+      "result": "lose",
+      "ticks": 1768,
+      "playerHP": 0,
+      "enemyHP": 150
+    },
+    {
+      "stage": 3,
+      "player": "long-garden",
+      "enemy": "bramble-screen",
+      "seed": 913000,
+      "result": "lose",
+      "ticks": 417,
+      "playerHP": 0,
+      "enemyHP": 150
+    },
+    {
+      "stage": 3,
+      "player": "long-garden",
+      "enemy": "bramble-screen",
+      "seed": 913037,
+      "result": "lose",
+      "ticks": 417,
+      "playerHP": 0,
+      "enemyHP": 150
+    },
+    {
+      "stage": 3,
+      "player": "long-garden",
+      "enemy": "bramble-screen",
+      "seed": 913074,
+      "result": "lose",
+      "ticks": 417,
+      "playerHP": 0,
+      "enemyHP": 150
+    },
+    {
+      "stage": 3,
+      "player": "long-garden",
+      "enemy": "bramble-screen",
+      "seed": 913111,
+      "result": "lose",
+      "ticks": 417,
+      "playerHP": 0,
+      "enemyHP": 150
+    },
+    {
+      "stage": 3,
+      "player": "long-garden",
+      "enemy": "bramble-screen",
+      "seed": 913148,
+      "result": "lose",
+      "ticks": 417,
+      "playerHP": 0,
+      "enemyHP": 150
+    },
+    {
+      "stage": 3,
+      "player": "adaptive",
+      "enemy": "bramble-screen",
+      "seed": 913000,
+      "result": "lose",
+      "ticks": 570,
+      "playerHP": 0,
+      "enemyHP": 150
+    },
+    {
+      "stage": 3,
+      "player": "adaptive",
+      "enemy": "bramble-screen",
+      "seed": 913037,
+      "result": "lose",
+      "ticks": 570,
+      "playerHP": 0,
+      "enemyHP": 150
+    },
+    {
+      "stage": 3,
+      "player": "adaptive",
+      "enemy": "bramble-screen",
+      "seed": 913074,
+      "result": "lose",
+      "ticks": 570,
+      "playerHP": 0,
+      "enemyHP": 150
+    },
+    {
+      "stage": 3,
+      "player": "adaptive",
+      "enemy": "bramble-screen",
+      "seed": 913111,
+      "result": "lose",
+      "ticks": 570,
+      "playerHP": 0,
+      "enemyHP": 150
+    },
+    {
+      "stage": 3,
+      "player": "adaptive",
+      "enemy": "bramble-screen",
+      "seed": 913148,
+      "result": "lose",
+      "ticks": 570,
+      "playerHP": 0,
+      "enemyHP": 150
+    },
+    {
+      "stage": 3,
+      "player": "row-sweep",
+      "enemy": "bramble-screen",
+      "seed": 913000,
+      "result": "lose",
+      "ticks": 528,
+      "playerHP": 0,
+      "enemyHP": 150
+    },
+    {
+      "stage": 3,
+      "player": "row-sweep",
+      "enemy": "bramble-screen",
+      "seed": 913037,
+      "result": "lose",
+      "ticks": 528,
+      "playerHP": 0,
+      "enemyHP": 150
+    },
+    {
+      "stage": 3,
+      "player": "row-sweep",
+      "enemy": "bramble-screen",
+      "seed": 913074,
+      "result": "lose",
+      "ticks": 528,
+      "playerHP": 0,
+      "enemyHP": 150
+    },
+    {
+      "stage": 3,
+      "player": "row-sweep",
+      "enemy": "bramble-screen",
+      "seed": 913111,
+      "result": "lose",
+      "ticks": 528,
+      "playerHP": 0,
+      "enemyHP": 150
+    },
+    {
+      "stage": 3,
+      "player": "row-sweep",
+      "enemy": "bramble-screen",
+      "seed": 913148,
+      "result": "lose",
+      "ticks": 528,
+      "playerHP": 0,
+      "enemyHP": 150
+    },
+    {
+      "stage": 3,
+      "player": "play-rush",
+      "enemy": "bramble-screen",
+      "seed": 913000,
+      "result": "lose",
+      "ticks": 481,
+      "playerHP": 0,
+      "enemyHP": 150
+    },
+    {
+      "stage": 3,
+      "player": "play-rush",
+      "enemy": "bramble-screen",
+      "seed": 913037,
+      "result": "lose",
+      "ticks": 481,
+      "playerHP": 0,
+      "enemyHP": 150
+    },
+    {
+      "stage": 3,
+      "player": "play-rush",
+      "enemy": "bramble-screen",
+      "seed": 913074,
+      "result": "lose",
+      "ticks": 481,
+      "playerHP": 0,
+      "enemyHP": 150
+    },
+    {
+      "stage": 3,
+      "player": "play-rush",
+      "enemy": "bramble-screen",
+      "seed": 913111,
+      "result": "lose",
+      "ticks": 481,
+      "playerHP": 0,
+      "enemyHP": 150
+    },
+    {
+      "stage": 3,
+      "player": "play-rush",
+      "enemy": "bramble-screen",
+      "seed": 913148,
+      "result": "lose",
+      "ticks": 481,
+      "playerHP": 0,
+      "enemyHP": 150
+    },
+    {
+      "stage": 4,
+      "player": "baseline-ai",
+      "enemy": "baseline-ai",
+      "seed": 914000,
+      "result": "lose",
+      "ticks": 453,
+      "playerHP": 0,
+      "enemyHP": 200
+    },
+    {
+      "stage": 4,
+      "player": "baseline-ai",
+      "enemy": "baseline-ai",
+      "seed": 914037,
+      "result": "lose",
+      "ticks": 598,
+      "playerHP": 0,
+      "enemyHP": 200
+    },
+    {
+      "stage": 4,
+      "player": "baseline-ai",
+      "enemy": "baseline-ai",
+      "seed": 914074,
+      "result": "lose",
+      "ticks": 799,
+      "playerHP": 0,
+      "enemyHP": 200
+    },
+    {
+      "stage": 4,
+      "player": "baseline-ai",
+      "enemy": "baseline-ai",
+      "seed": 914111,
+      "result": "lose",
+      "ticks": 703,
+      "playerHP": 0,
+      "enemyHP": 200
+    },
+    {
+      "stage": 4,
+      "player": "baseline-ai",
+      "enemy": "baseline-ai",
+      "seed": 914148,
+      "result": "lose",
+      "ticks": 354,
+      "playerHP": 0,
+      "enemyHP": 200
+    },
+    {
+      "stage": 4,
+      "player": "sunflower-opener",
+      "enemy": "baseline-ai",
+      "seed": 914000,
+      "result": "lose",
+      "ticks": 364,
+      "playerHP": 0,
+      "enemyHP": 200
+    },
+    {
+      "stage": 4,
+      "player": "sunflower-opener",
+      "enemy": "baseline-ai",
+      "seed": 914037,
+      "result": "lose",
+      "ticks": 467,
+      "playerHP": 0,
+      "enemyHP": 200
+    },
+    {
+      "stage": 4,
+      "player": "sunflower-opener",
+      "enemy": "baseline-ai",
+      "seed": 914074,
+      "result": "lose",
+      "ticks": 414,
+      "playerHP": 0,
+      "enemyHP": 200
+    },
+    {
+      "stage": 4,
+      "player": "sunflower-opener",
+      "enemy": "baseline-ai",
+      "seed": 914111,
+      "result": "lose",
+      "ticks": 418,
+      "playerHP": 0,
+      "enemyHP": 200
+    },
+    {
+      "stage": 4,
+      "player": "sunflower-opener",
+      "enemy": "baseline-ai",
+      "seed": 914148,
+      "result": "lose",
+      "ticks": 617,
+      "playerHP": 0,
+      "enemyHP": 200
+    },
+    {
+      "stage": 4,
+      "player": "pig-punish",
+      "enemy": "baseline-ai",
+      "seed": 914000,
+      "result": "lose",
+      "ticks": 854,
+      "playerHP": 0,
+      "enemyHP": 200
+    },
+    {
+      "stage": 4,
+      "player": "pig-punish",
+      "enemy": "baseline-ai",
+      "seed": 914037,
+      "result": "lose",
+      "ticks": 884,
+      "playerHP": 0,
+      "enemyHP": 200
+    },
+    {
+      "stage": 4,
+      "player": "pig-punish",
+      "enemy": "baseline-ai",
+      "seed": 914074,
+      "result": "lose",
+      "ticks": 1385,
+      "playerHP": 0,
+      "enemyHP": 200
+    },
+    {
+      "stage": 4,
+      "player": "pig-punish",
+      "enemy": "baseline-ai",
+      "seed": 914111,
+      "result": "lose",
+      "ticks": 922,
+      "playerHP": 0,
+      "enemyHP": 200
+    },
+    {
+      "stage": 4,
+      "player": "pig-punish",
+      "enemy": "baseline-ai",
+      "seed": 914148,
+      "result": "lose",
+      "ticks": 593,
+      "playerHP": 0,
+      "enemyHP": 200
+    },
+    {
+      "stage": 4,
+      "player": "pressure-offense",
+      "enemy": "baseline-ai",
+      "seed": 914000,
+      "result": "lose",
+      "ticks": 696,
+      "playerHP": 0,
+      "enemyHP": 164
+    },
+    {
+      "stage": 4,
+      "player": "pressure-offense",
+      "enemy": "baseline-ai",
+      "seed": 914037,
+      "result": "lose",
+      "ticks": 1226,
+      "playerHP": 0,
+      "enemyHP": 200
+    },
+    {
+      "stage": 4,
+      "player": "pressure-offense",
+      "enemy": "baseline-ai",
+      "seed": 914074,
+      "result": "lose",
+      "ticks": 1158,
+      "playerHP": 0,
+      "enemyHP": 200
+    },
+    {
+      "stage": 4,
+      "player": "pressure-offense",
+      "enemy": "baseline-ai",
+      "seed": 914111,
+      "result": "lose",
+      "ticks": 621,
+      "playerHP": 0,
+      "enemyHP": 181
+    },
+    {
+      "stage": 4,
+      "player": "pressure-offense",
+      "enemy": "baseline-ai",
+      "seed": 914148,
+      "result": "lose",
+      "ticks": 1271,
+      "playerHP": 0,
+      "enemyHP": 176
+    },
+    {
+      "stage": 4,
+      "player": "bramble-screen",
+      "enemy": "baseline-ai",
+      "seed": 914000,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 200,
+      "enemyHP": 93
+    },
+    {
+      "stage": 4,
+      "player": "bramble-screen",
+      "enemy": "baseline-ai",
+      "seed": 914037,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 200,
+      "enemyHP": 63
+    },
+    {
+      "stage": 4,
+      "player": "bramble-screen",
+      "enemy": "baseline-ai",
+      "seed": 914074,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 200,
+      "enemyHP": 200
+    },
+    {
+      "stage": 4,
+      "player": "bramble-screen",
+      "enemy": "baseline-ai",
+      "seed": 914111,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 200,
+      "enemyHP": 185
+    },
+    {
+      "stage": 4,
+      "player": "bramble-screen",
+      "enemy": "baseline-ai",
+      "seed": 914148,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 200,
+      "enemyHP": 200
+    },
+    {
+      "stage": 4,
+      "player": "long-garden",
+      "enemy": "baseline-ai",
+      "seed": 914000,
+      "result": "lose",
+      "ticks": 574,
+      "playerHP": 0,
+      "enemyHP": 200
+    },
+    {
+      "stage": 4,
+      "player": "long-garden",
+      "enemy": "baseline-ai",
+      "seed": 914037,
+      "result": "lose",
+      "ticks": 385,
+      "playerHP": 0,
+      "enemyHP": 200
+    },
+    {
+      "stage": 4,
+      "player": "long-garden",
+      "enemy": "baseline-ai",
+      "seed": 914074,
+      "result": "lose",
+      "ticks": 428,
+      "playerHP": 0,
+      "enemyHP": 200
+    },
+    {
+      "stage": 4,
+      "player": "long-garden",
+      "enemy": "baseline-ai",
+      "seed": 914111,
+      "result": "lose",
+      "ticks": 598,
+      "playerHP": 0,
+      "enemyHP": 200
+    },
+    {
+      "stage": 4,
+      "player": "long-garden",
+      "enemy": "baseline-ai",
+      "seed": 914148,
+      "result": "lose",
+      "ticks": 391,
+      "playerHP": 0,
+      "enemyHP": 200
+    },
+    {
+      "stage": 4,
+      "player": "adaptive",
+      "enemy": "baseline-ai",
+      "seed": 914000,
+      "result": "lose",
+      "ticks": 2568,
+      "playerHP": 0,
+      "enemyHP": 200
+    },
+    {
+      "stage": 4,
+      "player": "adaptive",
+      "enemy": "baseline-ai",
+      "seed": 914037,
+      "result": "lose",
+      "ticks": 2112,
+      "playerHP": 0,
+      "enemyHP": 200
+    },
+    {
+      "stage": 4,
+      "player": "adaptive",
+      "enemy": "baseline-ai",
+      "seed": 914074,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 164,
+      "enemyHP": 200
+    },
+    {
+      "stage": 4,
+      "player": "adaptive",
+      "enemy": "baseline-ai",
+      "seed": 914111,
+      "result": "lose",
+      "ticks": 561,
+      "playerHP": 0,
+      "enemyHP": 200
+    },
+    {
+      "stage": 4,
+      "player": "adaptive",
+      "enemy": "baseline-ai",
+      "seed": 914148,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 82,
+      "enemyHP": 200
+    },
+    {
+      "stage": 4,
+      "player": "row-sweep",
+      "enemy": "baseline-ai",
+      "seed": 914000,
+      "result": "lose",
+      "ticks": 364,
+      "playerHP": 0,
+      "enemyHP": 200
+    },
+    {
+      "stage": 4,
+      "player": "row-sweep",
+      "enemy": "baseline-ai",
+      "seed": 914037,
+      "result": "lose",
+      "ticks": 467,
+      "playerHP": 0,
+      "enemyHP": 200
+    },
+    {
+      "stage": 4,
+      "player": "row-sweep",
+      "enemy": "baseline-ai",
+      "seed": 914074,
+      "result": "lose",
+      "ticks": 414,
+      "playerHP": 0,
+      "enemyHP": 200
+    },
+    {
+      "stage": 4,
+      "player": "row-sweep",
+      "enemy": "baseline-ai",
+      "seed": 914111,
+      "result": "lose",
+      "ticks": 418,
+      "playerHP": 0,
+      "enemyHP": 200
+    },
+    {
+      "stage": 4,
+      "player": "row-sweep",
+      "enemy": "baseline-ai",
+      "seed": 914148,
+      "result": "lose",
+      "ticks": 617,
+      "playerHP": 0,
+      "enemyHP": 200
+    },
+    {
+      "stage": 4,
+      "player": "play-rush",
+      "enemy": "baseline-ai",
+      "seed": 914000,
+      "result": "lose",
+      "ticks": 857,
+      "playerHP": 0,
+      "enemyHP": 200
+    },
+    {
+      "stage": 4,
+      "player": "play-rush",
+      "enemy": "baseline-ai",
+      "seed": 914037,
+      "result": "lose",
+      "ticks": 467,
+      "playerHP": 0,
+      "enemyHP": 200
+    },
+    {
+      "stage": 4,
+      "player": "play-rush",
+      "enemy": "baseline-ai",
+      "seed": 914074,
+      "result": "lose",
+      "ticks": 400,
+      "playerHP": 0,
+      "enemyHP": 200
+    },
+    {
+      "stage": 4,
+      "player": "play-rush",
+      "enemy": "baseline-ai",
+      "seed": 914111,
+      "result": "lose",
+      "ticks": 453,
+      "playerHP": 0,
+      "enemyHP": 200
+    },
+    {
+      "stage": 4,
+      "player": "play-rush",
+      "enemy": "baseline-ai",
+      "seed": 914148,
+      "result": "lose",
+      "ticks": 593,
+      "playerHP": 0,
+      "enemyHP": 200
+    },
+    {
+      "stage": 5,
+      "player": "baseline-ai",
+      "enemy": "pressure-offense",
+      "seed": 915000,
+      "result": "lose",
+      "ticks": 580,
+      "playerHP": 0,
+      "enemyHP": 250
+    },
+    {
+      "stage": 5,
+      "player": "baseline-ai",
+      "enemy": "pressure-offense",
+      "seed": 915037,
+      "result": "lose",
+      "ticks": 448,
+      "playerHP": 0,
+      "enemyHP": 250
+    },
+    {
+      "stage": 5,
+      "player": "baseline-ai",
+      "enemy": "pressure-offense",
+      "seed": 915074,
+      "result": "lose",
+      "ticks": 411,
+      "playerHP": 0,
+      "enemyHP": 250
+    },
+    {
+      "stage": 5,
+      "player": "baseline-ai",
+      "enemy": "pressure-offense",
+      "seed": 915111,
+      "result": "lose",
+      "ticks": 408,
+      "playerHP": 0,
+      "enemyHP": 250
+    },
+    {
+      "stage": 5,
+      "player": "baseline-ai",
+      "enemy": "pressure-offense",
+      "seed": 915148,
+      "result": "lose",
+      "ticks": 307,
+      "playerHP": 0,
+      "enemyHP": 250
+    },
+    {
+      "stage": 5,
+      "player": "sunflower-opener",
+      "enemy": "pressure-offense",
+      "seed": 915000,
+      "result": "lose",
+      "ticks": 303,
+      "playerHP": 0,
+      "enemyHP": 250
+    },
+    {
+      "stage": 5,
+      "player": "sunflower-opener",
+      "enemy": "pressure-offense",
+      "seed": 915037,
+      "result": "lose",
+      "ticks": 227,
+      "playerHP": 0,
+      "enemyHP": 250
+    },
+    {
+      "stage": 5,
+      "player": "sunflower-opener",
+      "enemy": "pressure-offense",
+      "seed": 915074,
+      "result": "lose",
+      "ticks": 303,
+      "playerHP": 0,
+      "enemyHP": 250
+    },
+    {
+      "stage": 5,
+      "player": "sunflower-opener",
+      "enemy": "pressure-offense",
+      "seed": 915111,
+      "result": "lose",
+      "ticks": 227,
+      "playerHP": 0,
+      "enemyHP": 250
+    },
+    {
+      "stage": 5,
+      "player": "sunflower-opener",
+      "enemy": "pressure-offense",
+      "seed": 915148,
+      "result": "lose",
+      "ticks": 303,
+      "playerHP": 0,
+      "enemyHP": 250
+    },
+    {
+      "stage": 5,
+      "player": "pig-punish",
+      "enemy": "pressure-offense",
+      "seed": 915000,
+      "result": "lose",
+      "ticks": 235,
+      "playerHP": 0,
+      "enemyHP": 250
+    },
+    {
+      "stage": 5,
+      "player": "pig-punish",
+      "enemy": "pressure-offense",
+      "seed": 915037,
+      "result": "lose",
+      "ticks": 237,
+      "playerHP": 0,
+      "enemyHP": 250
+    },
+    {
+      "stage": 5,
+      "player": "pig-punish",
+      "enemy": "pressure-offense",
+      "seed": 915074,
+      "result": "lose",
+      "ticks": 235,
+      "playerHP": 0,
+      "enemyHP": 250
+    },
+    {
+      "stage": 5,
+      "player": "pig-punish",
+      "enemy": "pressure-offense",
+      "seed": 915111,
+      "result": "lose",
+      "ticks": 237,
+      "playerHP": 0,
+      "enemyHP": 250
+    },
+    {
+      "stage": 5,
+      "player": "pig-punish",
+      "enemy": "pressure-offense",
+      "seed": 915148,
+      "result": "lose",
+      "ticks": 235,
+      "playerHP": 0,
+      "enemyHP": 250
+    },
+    {
+      "stage": 5,
+      "player": "pressure-offense",
+      "enemy": "pressure-offense",
+      "seed": 915000,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 116,
+      "enemyHP": 250
+    },
+    {
+      "stage": 5,
+      "player": "pressure-offense",
+      "enemy": "pressure-offense",
+      "seed": 915037,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 104,
+      "enemyHP": 250
+    },
+    {
+      "stage": 5,
+      "player": "pressure-offense",
+      "enemy": "pressure-offense",
+      "seed": 915074,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 116,
+      "enemyHP": 250
+    },
+    {
+      "stage": 5,
+      "player": "pressure-offense",
+      "enemy": "pressure-offense",
+      "seed": 915111,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 104,
+      "enemyHP": 250
+    },
+    {
+      "stage": 5,
+      "player": "pressure-offense",
+      "enemy": "pressure-offense",
+      "seed": 915148,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 116,
+      "enemyHP": 250
+    },
+    {
+      "stage": 5,
+      "player": "bramble-screen",
+      "enemy": "pressure-offense",
+      "seed": 915000,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 200,
+      "enemyHP": 250
+    },
+    {
+      "stage": 5,
+      "player": "bramble-screen",
+      "enemy": "pressure-offense",
+      "seed": 915037,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 200,
+      "enemyHP": 250
+    },
+    {
+      "stage": 5,
+      "player": "bramble-screen",
+      "enemy": "pressure-offense",
+      "seed": 915074,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 200,
+      "enemyHP": 250
+    },
+    {
+      "stage": 5,
+      "player": "bramble-screen",
+      "enemy": "pressure-offense",
+      "seed": 915111,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 200,
+      "enemyHP": 250
+    },
+    {
+      "stage": 5,
+      "player": "bramble-screen",
+      "enemy": "pressure-offense",
+      "seed": 915148,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 200,
+      "enemyHP": 250
+    },
+    {
+      "stage": 5,
+      "player": "long-garden",
+      "enemy": "pressure-offense",
+      "seed": 915000,
+      "result": "lose",
+      "ticks": 231,
+      "playerHP": 0,
+      "enemyHP": 250
+    },
+    {
+      "stage": 5,
+      "player": "long-garden",
+      "enemy": "pressure-offense",
+      "seed": 915037,
+      "result": "lose",
+      "ticks": 231,
+      "playerHP": 0,
+      "enemyHP": 250
+    },
+    {
+      "stage": 5,
+      "player": "long-garden",
+      "enemy": "pressure-offense",
+      "seed": 915074,
+      "result": "lose",
+      "ticks": 231,
+      "playerHP": 0,
+      "enemyHP": 250
+    },
+    {
+      "stage": 5,
+      "player": "long-garden",
+      "enemy": "pressure-offense",
+      "seed": 915111,
+      "result": "lose",
+      "ticks": 231,
+      "playerHP": 0,
+      "enemyHP": 250
+    },
+    {
+      "stage": 5,
+      "player": "long-garden",
+      "enemy": "pressure-offense",
+      "seed": 915148,
+      "result": "lose",
+      "ticks": 231,
+      "playerHP": 0,
+      "enemyHP": 250
+    },
+    {
+      "stage": 5,
+      "player": "adaptive",
+      "enemy": "pressure-offense",
+      "seed": 915000,
+      "result": "lose",
+      "ticks": 1092,
+      "playerHP": 0,
+      "enemyHP": 250
+    },
+    {
+      "stage": 5,
+      "player": "adaptive",
+      "enemy": "pressure-offense",
+      "seed": 915037,
+      "result": "lose",
+      "ticks": 1094,
+      "playerHP": 0,
+      "enemyHP": 250
+    },
+    {
+      "stage": 5,
+      "player": "adaptive",
+      "enemy": "pressure-offense",
+      "seed": 915074,
+      "result": "lose",
+      "ticks": 1092,
+      "playerHP": 0,
+      "enemyHP": 250
+    },
+    {
+      "stage": 5,
+      "player": "adaptive",
+      "enemy": "pressure-offense",
+      "seed": 915111,
+      "result": "lose",
+      "ticks": 1094,
+      "playerHP": 0,
+      "enemyHP": 250
+    },
+    {
+      "stage": 5,
+      "player": "adaptive",
+      "enemy": "pressure-offense",
+      "seed": 915148,
+      "result": "lose",
+      "ticks": 1092,
+      "playerHP": 0,
+      "enemyHP": 250
+    },
+    {
+      "stage": 5,
+      "player": "row-sweep",
+      "enemy": "pressure-offense",
+      "seed": 915000,
+      "result": "lose",
+      "ticks": 303,
+      "playerHP": 0,
+      "enemyHP": 250
+    },
+    {
+      "stage": 5,
+      "player": "row-sweep",
+      "enemy": "pressure-offense",
+      "seed": 915037,
+      "result": "lose",
+      "ticks": 227,
+      "playerHP": 0,
+      "enemyHP": 250
+    },
+    {
+      "stage": 5,
+      "player": "row-sweep",
+      "enemy": "pressure-offense",
+      "seed": 915074,
+      "result": "lose",
+      "ticks": 303,
+      "playerHP": 0,
+      "enemyHP": 250
+    },
+    {
+      "stage": 5,
+      "player": "row-sweep",
+      "enemy": "pressure-offense",
+      "seed": 915111,
+      "result": "lose",
+      "ticks": 227,
+      "playerHP": 0,
+      "enemyHP": 250
+    },
+    {
+      "stage": 5,
+      "player": "row-sweep",
+      "enemy": "pressure-offense",
+      "seed": 915148,
+      "result": "lose",
+      "ticks": 303,
+      "playerHP": 0,
+      "enemyHP": 250
+    },
+    {
+      "stage": 5,
+      "player": "play-rush",
+      "enemy": "pressure-offense",
+      "seed": 915000,
+      "result": "lose",
+      "ticks": 590,
+      "playerHP": 0,
+      "enemyHP": 250
+    },
+    {
+      "stage": 5,
+      "player": "play-rush",
+      "enemy": "pressure-offense",
+      "seed": 915037,
+      "result": "lose",
+      "ticks": 233,
+      "playerHP": 0,
+      "enemyHP": 250
+    },
+    {
+      "stage": 5,
+      "player": "play-rush",
+      "enemy": "pressure-offense",
+      "seed": 915074,
+      "result": "lose",
+      "ticks": 590,
+      "playerHP": 0,
+      "enemyHP": 250
+    },
+    {
+      "stage": 5,
+      "player": "play-rush",
+      "enemy": "pressure-offense",
+      "seed": 915111,
+      "result": "lose",
+      "ticks": 233,
+      "playerHP": 0,
+      "enemyHP": 250
+    },
+    {
+      "stage": 5,
+      "player": "play-rush",
+      "enemy": "pressure-offense",
+      "seed": 915148,
+      "result": "lose",
+      "ticks": 590,
+      "playerHP": 0,
+      "enemyHP": 250
+    },
+    {
+      "stage": 6,
+      "player": "baseline-ai",
+      "enemy": "long-garden",
+      "seed": 916000,
+      "result": "lose",
+      "ticks": 159,
+      "playerHP": 0,
+      "enemyHP": 300
+    },
+    {
+      "stage": 6,
+      "player": "baseline-ai",
+      "enemy": "long-garden",
+      "seed": 916037,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 80,
+      "enemyHP": 296
+    },
+    {
+      "stage": 6,
+      "player": "baseline-ai",
+      "enemy": "long-garden",
+      "seed": 916074,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 44,
+      "enemyHP": 300
+    },
+    {
+      "stage": 6,
+      "player": "baseline-ai",
+      "enemy": "long-garden",
+      "seed": 916111,
+      "result": "lose",
+      "ticks": 3558,
+      "playerHP": 0,
+      "enemyHP": 300
+    },
+    {
+      "stage": 6,
+      "player": "baseline-ai",
+      "enemy": "long-garden",
+      "seed": 916148,
+      "result": "lose",
+      "ticks": 168,
+      "playerHP": 0,
+      "enemyHP": 300
+    },
+    {
+      "stage": 6,
+      "player": "sunflower-opener",
+      "enemy": "long-garden",
+      "seed": 916000,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 80,
+      "enemyHP": 300
+    },
+    {
+      "stage": 6,
+      "player": "sunflower-opener",
+      "enemy": "long-garden",
+      "seed": 916037,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 80,
+      "enemyHP": 300
+    },
+    {
+      "stage": 6,
+      "player": "sunflower-opener",
+      "enemy": "long-garden",
+      "seed": 916074,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 80,
+      "enemyHP": 300
+    },
+    {
+      "stage": 6,
+      "player": "sunflower-opener",
+      "enemy": "long-garden",
+      "seed": 916111,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 80,
+      "enemyHP": 300
+    },
+    {
+      "stage": 6,
+      "player": "sunflower-opener",
+      "enemy": "long-garden",
+      "seed": 916148,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 80,
+      "enemyHP": 300
+    },
+    {
+      "stage": 6,
+      "player": "pig-punish",
+      "enemy": "long-garden",
+      "seed": 916000,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 80,
+      "enemyHP": 300
+    },
+    {
+      "stage": 6,
+      "player": "pig-punish",
+      "enemy": "long-garden",
+      "seed": 916037,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 80,
+      "enemyHP": 300
+    },
+    {
+      "stage": 6,
+      "player": "pig-punish",
+      "enemy": "long-garden",
+      "seed": 916074,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 80,
+      "enemyHP": 300
+    },
+    {
+      "stage": 6,
+      "player": "pig-punish",
+      "enemy": "long-garden",
+      "seed": 916111,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 80,
+      "enemyHP": 300
+    },
+    {
+      "stage": 6,
+      "player": "pig-punish",
+      "enemy": "long-garden",
+      "seed": 916148,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 80,
+      "enemyHP": 300
+    },
+    {
+      "stage": 6,
+      "player": "pressure-offense",
+      "enemy": "long-garden",
+      "seed": 916000,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 164,
+      "enemyHP": 300
+    },
+    {
+      "stage": 6,
+      "player": "pressure-offense",
+      "enemy": "long-garden",
+      "seed": 916037,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 164,
+      "enemyHP": 300
+    },
+    {
+      "stage": 6,
+      "player": "pressure-offense",
+      "enemy": "long-garden",
+      "seed": 916074,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 164,
+      "enemyHP": 300
+    },
+    {
+      "stage": 6,
+      "player": "pressure-offense",
+      "enemy": "long-garden",
+      "seed": 916111,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 164,
+      "enemyHP": 300
+    },
+    {
+      "stage": 6,
+      "player": "pressure-offense",
+      "enemy": "long-garden",
+      "seed": 916148,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 164,
+      "enemyHP": 300
+    },
+    {
+      "stage": 6,
+      "player": "bramble-screen",
+      "enemy": "long-garden",
+      "seed": 916000,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 200,
+      "enemyHP": 266
+    },
+    {
+      "stage": 6,
+      "player": "bramble-screen",
+      "enemy": "long-garden",
+      "seed": 916037,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 200,
+      "enemyHP": 266
+    },
+    {
+      "stage": 6,
+      "player": "bramble-screen",
+      "enemy": "long-garden",
+      "seed": 916074,
+      "result": "lose",
+      "ticks": 409,
+      "playerHP": 0,
+      "enemyHP": 300
+    },
+    {
+      "stage": 6,
+      "player": "bramble-screen",
+      "enemy": "long-garden",
+      "seed": 916111,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 200,
+      "enemyHP": 300
+    },
+    {
+      "stage": 6,
+      "player": "bramble-screen",
+      "enemy": "long-garden",
+      "seed": 916148,
+      "result": "lose",
+      "ticks": 405,
+      "playerHP": 0,
+      "enemyHP": 300
+    },
+    {
+      "stage": 6,
+      "player": "long-garden",
+      "enemy": "long-garden",
+      "seed": 916000,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 20,
+      "enemyHP": 300
+    },
+    {
+      "stage": 6,
+      "player": "long-garden",
+      "enemy": "long-garden",
+      "seed": 916037,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 20,
+      "enemyHP": 300
+    },
+    {
+      "stage": 6,
+      "player": "long-garden",
+      "enemy": "long-garden",
+      "seed": 916074,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 20,
+      "enemyHP": 300
+    },
+    {
+      "stage": 6,
+      "player": "long-garden",
+      "enemy": "long-garden",
+      "seed": 916111,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 20,
+      "enemyHP": 300
+    },
+    {
+      "stage": 6,
+      "player": "long-garden",
+      "enemy": "long-garden",
+      "seed": 916148,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 20,
+      "enemyHP": 300
+    },
+    {
+      "stage": 6,
+      "player": "adaptive",
+      "enemy": "long-garden",
+      "seed": 916000,
+      "result": "lose",
+      "ticks": 270,
+      "playerHP": 0,
+      "enemyHP": 300
+    },
+    {
+      "stage": 6,
+      "player": "adaptive",
+      "enemy": "long-garden",
+      "seed": 916037,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 25,
+      "enemyHP": 300
+    },
+    {
+      "stage": 6,
+      "player": "adaptive",
+      "enemy": "long-garden",
+      "seed": 916074,
+      "result": "lose",
+      "ticks": 277,
+      "playerHP": 0,
+      "enemyHP": 300
+    },
+    {
+      "stage": 6,
+      "player": "adaptive",
+      "enemy": "long-garden",
+      "seed": 916111,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 26,
+      "enemyHP": 300
+    },
+    {
+      "stage": 6,
+      "player": "adaptive",
+      "enemy": "long-garden",
+      "seed": 916148,
+      "result": "lose",
+      "ticks": 277,
+      "playerHP": 0,
+      "enemyHP": 300
+    },
+    {
+      "stage": 6,
+      "player": "row-sweep",
+      "enemy": "long-garden",
+      "seed": 916000,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 80,
+      "enemyHP": 300
+    },
+    {
+      "stage": 6,
+      "player": "row-sweep",
+      "enemy": "long-garden",
+      "seed": 916037,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 80,
+      "enemyHP": 300
+    },
+    {
+      "stage": 6,
+      "player": "row-sweep",
+      "enemy": "long-garden",
+      "seed": 916074,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 80,
+      "enemyHP": 300
+    },
+    {
+      "stage": 6,
+      "player": "row-sweep",
+      "enemy": "long-garden",
+      "seed": 916111,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 80,
+      "enemyHP": 300
+    },
+    {
+      "stage": 6,
+      "player": "row-sweep",
+      "enemy": "long-garden",
+      "seed": 916148,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 80,
+      "enemyHP": 300
+    },
+    {
+      "stage": 6,
+      "player": "play-rush",
+      "enemy": "long-garden",
+      "seed": 916000,
+      "result": "lose",
+      "ticks": 344,
+      "playerHP": 0,
+      "enemyHP": 300
+    },
+    {
+      "stage": 6,
+      "player": "play-rush",
+      "enemy": "long-garden",
+      "seed": 916037,
+      "result": "lose",
+      "ticks": 200,
+      "playerHP": 0,
+      "enemyHP": 300
+    },
+    {
+      "stage": 6,
+      "player": "play-rush",
+      "enemy": "long-garden",
+      "seed": 916074,
+      "result": "lose",
+      "ticks": 290,
+      "playerHP": 0,
+      "enemyHP": 300
+    },
+    {
+      "stage": 6,
+      "player": "play-rush",
+      "enemy": "long-garden",
+      "seed": 916111,
+      "result": "lose",
+      "ticks": 283,
+      "playerHP": 0,
+      "enemyHP": 300
+    },
+    {
+      "stage": 6,
+      "player": "play-rush",
+      "enemy": "long-garden",
+      "seed": 916148,
+      "result": "lose",
+      "ticks": 290,
+      "playerHP": 0,
+      "enemyHP": 300
+    },
+    {
+      "stage": 7,
+      "player": "baseline-ai",
+      "enemy": "bramble-screen",
+      "seed": 917000,
+      "result": "lose",
+      "ticks": 1366,
+      "playerHP": 0,
+      "enemyHP": 326
+    },
+    {
+      "stage": 7,
+      "player": "baseline-ai",
+      "enemy": "bramble-screen",
+      "seed": 917037,
+      "result": "lose",
+      "ticks": 1512,
+      "playerHP": 0,
+      "enemyHP": 259
+    },
+    {
+      "stage": 7,
+      "player": "baseline-ai",
+      "enemy": "bramble-screen",
+      "seed": 917074,
+      "result": "lose",
+      "ticks": 1581,
+      "playerHP": 0,
+      "enemyHP": 334
+    },
+    {
+      "stage": 7,
+      "player": "baseline-ai",
+      "enemy": "bramble-screen",
+      "seed": 917111,
+      "result": "lose",
+      "ticks": 2296,
+      "playerHP": 0,
+      "enemyHP": 322
+    },
+    {
+      "stage": 7,
+      "player": "baseline-ai",
+      "enemy": "bramble-screen",
+      "seed": 917148,
+      "result": "lose",
+      "ticks": 1629,
+      "playerHP": 0,
+      "enemyHP": 312
+    },
+    {
+      "stage": 7,
+      "player": "sunflower-opener",
+      "enemy": "bramble-screen",
+      "seed": 917000,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 104,
+      "enemyHP": 350
+    },
+    {
+      "stage": 7,
+      "player": "sunflower-opener",
+      "enemy": "bramble-screen",
+      "seed": 917037,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 104,
+      "enemyHP": 350
+    },
+    {
+      "stage": 7,
+      "player": "sunflower-opener",
+      "enemy": "bramble-screen",
+      "seed": 917074,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 104,
+      "enemyHP": 350
+    },
+    {
+      "stage": 7,
+      "player": "sunflower-opener",
+      "enemy": "bramble-screen",
+      "seed": 917111,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 116,
+      "enemyHP": 350
+    },
+    {
+      "stage": 7,
+      "player": "sunflower-opener",
+      "enemy": "bramble-screen",
+      "seed": 917148,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 92,
+      "enemyHP": 350
+    },
+    {
+      "stage": 7,
+      "player": "pig-punish",
+      "enemy": "bramble-screen",
+      "seed": 917000,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 140,
+      "enemyHP": 350
+    },
+    {
+      "stage": 7,
+      "player": "pig-punish",
+      "enemy": "bramble-screen",
+      "seed": 917037,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 140,
+      "enemyHP": 350
+    },
+    {
+      "stage": 7,
+      "player": "pig-punish",
+      "enemy": "bramble-screen",
+      "seed": 917074,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 140,
+      "enemyHP": 350
+    },
+    {
+      "stage": 7,
+      "player": "pig-punish",
+      "enemy": "bramble-screen",
+      "seed": 917111,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 128,
+      "enemyHP": 350
+    },
+    {
+      "stage": 7,
+      "player": "pig-punish",
+      "enemy": "bramble-screen",
+      "seed": 917148,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 152,
+      "enemyHP": 350
+    },
+    {
+      "stage": 7,
+      "player": "pressure-offense",
+      "enemy": "bramble-screen",
+      "seed": 917000,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 128,
+      "enemyHP": 338
+    },
+    {
+      "stage": 7,
+      "player": "pressure-offense",
+      "enemy": "bramble-screen",
+      "seed": 917037,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 128,
+      "enemyHP": 338
+    },
+    {
+      "stage": 7,
+      "player": "pressure-offense",
+      "enemy": "bramble-screen",
+      "seed": 917074,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 116,
+      "enemyHP": 338
+    },
+    {
+      "stage": 7,
+      "player": "pressure-offense",
+      "enemy": "bramble-screen",
+      "seed": 917111,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 128,
+      "enemyHP": 338
+    },
+    {
+      "stage": 7,
+      "player": "pressure-offense",
+      "enemy": "bramble-screen",
+      "seed": 917148,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 104,
+      "enemyHP": 338
+    },
+    {
+      "stage": 7,
+      "player": "bramble-screen",
+      "enemy": "bramble-screen",
+      "seed": 917000,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 200,
+      "enemyHP": 350
+    },
+    {
+      "stage": 7,
+      "player": "bramble-screen",
+      "enemy": "bramble-screen",
+      "seed": 917037,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 200,
+      "enemyHP": 350
+    },
+    {
+      "stage": 7,
+      "player": "bramble-screen",
+      "enemy": "bramble-screen",
+      "seed": 917074,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 200,
+      "enemyHP": 350
+    },
+    {
+      "stage": 7,
+      "player": "bramble-screen",
+      "enemy": "bramble-screen",
+      "seed": 917111,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 200,
+      "enemyHP": 350
+    },
+    {
+      "stage": 7,
+      "player": "bramble-screen",
+      "enemy": "bramble-screen",
+      "seed": 917148,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 200,
+      "enemyHP": 350
+    },
+    {
+      "stage": 7,
+      "player": "long-garden",
+      "enemy": "bramble-screen",
+      "seed": 917000,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 128,
+      "enemyHP": 350
+    },
+    {
+      "stage": 7,
+      "player": "long-garden",
+      "enemy": "bramble-screen",
+      "seed": 917037,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 128,
+      "enemyHP": 350
+    },
+    {
+      "stage": 7,
+      "player": "long-garden",
+      "enemy": "bramble-screen",
+      "seed": 917074,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 128,
+      "enemyHP": 350
+    },
+    {
+      "stage": 7,
+      "player": "long-garden",
+      "enemy": "bramble-screen",
+      "seed": 917111,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 128,
+      "enemyHP": 350
+    },
+    {
+      "stage": 7,
+      "player": "long-garden",
+      "enemy": "bramble-screen",
+      "seed": 917148,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 128,
+      "enemyHP": 350
+    },
+    {
+      "stage": 7,
+      "player": "adaptive",
+      "enemy": "bramble-screen",
+      "seed": 917000,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 136,
+      "enemyHP": 350
+    },
+    {
+      "stage": 7,
+      "player": "adaptive",
+      "enemy": "bramble-screen",
+      "seed": 917037,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 136,
+      "enemyHP": 350
+    },
+    {
+      "stage": 7,
+      "player": "adaptive",
+      "enemy": "bramble-screen",
+      "seed": 917074,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 160,
+      "enemyHP": 350
+    },
+    {
+      "stage": 7,
+      "player": "adaptive",
+      "enemy": "bramble-screen",
+      "seed": 917111,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 160,
+      "enemyHP": 350
+    },
+    {
+      "stage": 7,
+      "player": "adaptive",
+      "enemy": "bramble-screen",
+      "seed": 917148,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 150,
+      "enemyHP": 350
+    },
+    {
+      "stage": 7,
+      "player": "row-sweep",
+      "enemy": "bramble-screen",
+      "seed": 917000,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 68,
+      "enemyHP": 350
+    },
+    {
+      "stage": 7,
+      "player": "row-sweep",
+      "enemy": "bramble-screen",
+      "seed": 917037,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 68,
+      "enemyHP": 350
+    },
+    {
+      "stage": 7,
+      "player": "row-sweep",
+      "enemy": "bramble-screen",
+      "seed": 917074,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 44,
+      "enemyHP": 350
+    },
+    {
+      "stage": 7,
+      "player": "row-sweep",
+      "enemy": "bramble-screen",
+      "seed": 917111,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 32,
+      "enemyHP": 350
+    },
+    {
+      "stage": 7,
+      "player": "row-sweep",
+      "enemy": "bramble-screen",
+      "seed": 917148,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 68,
+      "enemyHP": 350
+    },
+    {
+      "stage": 7,
+      "player": "play-rush",
+      "enemy": "bramble-screen",
+      "seed": 917000,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 68,
+      "enemyHP": 344
+    },
+    {
+      "stage": 7,
+      "player": "play-rush",
+      "enemy": "bramble-screen",
+      "seed": 917037,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 68,
+      "enemyHP": 344
+    },
+    {
+      "stage": 7,
+      "player": "play-rush",
+      "enemy": "bramble-screen",
+      "seed": 917074,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 44,
+      "enemyHP": 343
+    },
+    {
+      "stage": 7,
+      "player": "play-rush",
+      "enemy": "bramble-screen",
+      "seed": 917111,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 32,
+      "enemyHP": 343
+    },
+    {
+      "stage": 7,
+      "player": "play-rush",
+      "enemy": "bramble-screen",
+      "seed": 917148,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 92,
+      "enemyHP": 344
+    },
+    {
+      "stage": 8,
+      "player": "baseline-ai",
+      "enemy": "long-garden",
+      "seed": 918000,
+      "result": "lose",
+      "ticks": 2751,
+      "playerHP": 0,
+      "enemyHP": 400
+    },
+    {
+      "stage": 8,
+      "player": "baseline-ai",
+      "enemy": "long-garden",
+      "seed": 918037,
+      "result": "lose",
+      "ticks": 106,
+      "playerHP": 0,
+      "enemyHP": 400
+    },
+    {
+      "stage": 8,
+      "player": "baseline-ai",
+      "enemy": "long-garden",
+      "seed": 918074,
+      "result": "lose",
+      "ticks": 105,
+      "playerHP": 0,
+      "enemyHP": 400
+    },
+    {
+      "stage": 8,
+      "player": "baseline-ai",
+      "enemy": "long-garden",
+      "seed": 918111,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 8,
+      "enemyHP": 397
+    },
+    {
+      "stage": 8,
+      "player": "baseline-ai",
+      "enemy": "long-garden",
+      "seed": 918148,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 72,
+      "enemyHP": 393
+    },
+    {
+      "stage": 8,
+      "player": "sunflower-opener",
+      "enemy": "long-garden",
+      "seed": 918000,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 56,
+      "enemyHP": 400
+    },
+    {
+      "stage": 8,
+      "player": "sunflower-opener",
+      "enemy": "long-garden",
+      "seed": 918037,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 56,
+      "enemyHP": 400
+    },
+    {
+      "stage": 8,
+      "player": "sunflower-opener",
+      "enemy": "long-garden",
+      "seed": 918074,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 56,
+      "enemyHP": 400
+    },
+    {
+      "stage": 8,
+      "player": "sunflower-opener",
+      "enemy": "long-garden",
+      "seed": 918111,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 56,
+      "enemyHP": 400
+    },
+    {
+      "stage": 8,
+      "player": "sunflower-opener",
+      "enemy": "long-garden",
+      "seed": 918148,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 56,
+      "enemyHP": 400
+    },
+    {
+      "stage": 8,
+      "player": "pig-punish",
+      "enemy": "long-garden",
+      "seed": 918000,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 72,
+      "enemyHP": 400
+    },
+    {
+      "stage": 8,
+      "player": "pig-punish",
+      "enemy": "long-garden",
+      "seed": 918037,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 72,
+      "enemyHP": 400
+    },
+    {
+      "stage": 8,
+      "player": "pig-punish",
+      "enemy": "long-garden",
+      "seed": 918074,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 72,
+      "enemyHP": 400
+    },
+    {
+      "stage": 8,
+      "player": "pig-punish",
+      "enemy": "long-garden",
+      "seed": 918111,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 72,
+      "enemyHP": 400
+    },
+    {
+      "stage": 8,
+      "player": "pig-punish",
+      "enemy": "long-garden",
+      "seed": 918148,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 72,
+      "enemyHP": 400
+    },
+    {
+      "stage": 8,
+      "player": "pressure-offense",
+      "enemy": "long-garden",
+      "seed": 918000,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 40,
+      "enemyHP": 375
+    },
+    {
+      "stage": 8,
+      "player": "pressure-offense",
+      "enemy": "long-garden",
+      "seed": 918037,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 40,
+      "enemyHP": 375
+    },
+    {
+      "stage": 8,
+      "player": "pressure-offense",
+      "enemy": "long-garden",
+      "seed": 918074,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 40,
+      "enemyHP": 375
+    },
+    {
+      "stage": 8,
+      "player": "pressure-offense",
+      "enemy": "long-garden",
+      "seed": 918111,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 40,
+      "enemyHP": 375
+    },
+    {
+      "stage": 8,
+      "player": "pressure-offense",
+      "enemy": "long-garden",
+      "seed": 918148,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 40,
+      "enemyHP": 375
+    },
+    {
+      "stage": 8,
+      "player": "bramble-screen",
+      "enemy": "long-garden",
+      "seed": 918000,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 200,
+      "enemyHP": 400
+    },
+    {
+      "stage": 8,
+      "player": "bramble-screen",
+      "enemy": "long-garden",
+      "seed": 918037,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 200,
+      "enemyHP": 400
+    },
+    {
+      "stage": 8,
+      "player": "bramble-screen",
+      "enemy": "long-garden",
+      "seed": 918074,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 200,
+      "enemyHP": 400
+    },
+    {
+      "stage": 8,
+      "player": "bramble-screen",
+      "enemy": "long-garden",
+      "seed": 918111,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 200,
+      "enemyHP": 400
+    },
+    {
+      "stage": 8,
+      "player": "bramble-screen",
+      "enemy": "long-garden",
+      "seed": 918148,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 200,
+      "enemyHP": 400
+    },
+    {
+      "stage": 8,
+      "player": "long-garden",
+      "enemy": "long-garden",
+      "seed": 918000,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 72,
+      "enemyHP": 400
+    },
+    {
+      "stage": 8,
+      "player": "long-garden",
+      "enemy": "long-garden",
+      "seed": 918037,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 72,
+      "enemyHP": 400
+    },
+    {
+      "stage": 8,
+      "player": "long-garden",
+      "enemy": "long-garden",
+      "seed": 918074,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 72,
+      "enemyHP": 400
+    },
+    {
+      "stage": 8,
+      "player": "long-garden",
+      "enemy": "long-garden",
+      "seed": 918111,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 72,
+      "enemyHP": 400
+    },
+    {
+      "stage": 8,
+      "player": "long-garden",
+      "enemy": "long-garden",
+      "seed": 918148,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 72,
+      "enemyHP": 400
+    },
+    {
+      "stage": 8,
+      "player": "adaptive",
+      "enemy": "long-garden",
+      "seed": 918000,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 96,
+      "enemyHP": 400
+    },
+    {
+      "stage": 8,
+      "player": "adaptive",
+      "enemy": "long-garden",
+      "seed": 918037,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 96,
+      "enemyHP": 400
+    },
+    {
+      "stage": 8,
+      "player": "adaptive",
+      "enemy": "long-garden",
+      "seed": 918074,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 96,
+      "enemyHP": 400
+    },
+    {
+      "stage": 8,
+      "player": "adaptive",
+      "enemy": "long-garden",
+      "seed": 918111,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 96,
+      "enemyHP": 400
+    },
+    {
+      "stage": 8,
+      "player": "adaptive",
+      "enemy": "long-garden",
+      "seed": 918148,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 96,
+      "enemyHP": 400
+    },
+    {
+      "stage": 8,
+      "player": "row-sweep",
+      "enemy": "long-garden",
+      "seed": 918000,
+      "result": "lose",
+      "ticks": 105,
+      "playerHP": 0,
+      "enemyHP": 400
+    },
+    {
+      "stage": 8,
+      "player": "row-sweep",
+      "enemy": "long-garden",
+      "seed": 918037,
+      "result": "lose",
+      "ticks": 105,
+      "playerHP": 0,
+      "enemyHP": 400
+    },
+    {
+      "stage": 8,
+      "player": "row-sweep",
+      "enemy": "long-garden",
+      "seed": 918074,
+      "result": "lose",
+      "ticks": 105,
+      "playerHP": 0,
+      "enemyHP": 400
+    },
+    {
+      "stage": 8,
+      "player": "row-sweep",
+      "enemy": "long-garden",
+      "seed": 918111,
+      "result": "lose",
+      "ticks": 105,
+      "playerHP": 0,
+      "enemyHP": 400
+    },
+    {
+      "stage": 8,
+      "player": "row-sweep",
+      "enemy": "long-garden",
+      "seed": 918148,
+      "result": "lose",
+      "ticks": 105,
+      "playerHP": 0,
+      "enemyHP": 400
+    },
+    {
+      "stage": 8,
+      "player": "play-rush",
+      "enemy": "long-garden",
+      "seed": 918000,
+      "result": "lose",
+      "ticks": 105,
+      "playerHP": 0,
+      "enemyHP": 400
+    },
+    {
+      "stage": 8,
+      "player": "play-rush",
+      "enemy": "long-garden",
+      "seed": 918037,
+      "result": "lose",
+      "ticks": 105,
+      "playerHP": 0,
+      "enemyHP": 400
+    },
+    {
+      "stage": 8,
+      "player": "play-rush",
+      "enemy": "long-garden",
+      "seed": 918074,
+      "result": "lose",
+      "ticks": 105,
+      "playerHP": 0,
+      "enemyHP": 400
+    },
+    {
+      "stage": 8,
+      "player": "play-rush",
+      "enemy": "long-garden",
+      "seed": 918111,
+      "result": "lose",
+      "ticks": 105,
+      "playerHP": 0,
+      "enemyHP": 400
+    },
+    {
+      "stage": 8,
+      "player": "play-rush",
+      "enemy": "long-garden",
+      "seed": 918148,
+      "result": "lose",
+      "ticks": 105,
+      "playerHP": 0,
+      "enemyHP": 400
+    },
+    {
+      "stage": 9,
+      "player": "baseline-ai",
+      "enemy": "pressure-offense",
+      "seed": 919000,
+      "result": "lose",
+      "ticks": 34,
+      "playerHP": 0,
+      "enemyHP": 450
+    },
+    {
+      "stage": 9,
+      "player": "baseline-ai",
+      "enemy": "pressure-offense",
+      "seed": 919037,
+      "result": "lose",
+      "ticks": 34,
+      "playerHP": 0,
+      "enemyHP": 415
+    },
+    {
+      "stage": 9,
+      "player": "baseline-ai",
+      "enemy": "pressure-offense",
+      "seed": 919074,
+      "result": "lose",
+      "ticks": 34,
+      "playerHP": 0,
+      "enemyHP": 450
+    },
+    {
+      "stage": 9,
+      "player": "baseline-ai",
+      "enemy": "pressure-offense",
+      "seed": 919111,
+      "result": "lose",
+      "ticks": 36,
+      "playerHP": 0,
+      "enemyHP": 450
+    },
+    {
+      "stage": 9,
+      "player": "baseline-ai",
+      "enemy": "pressure-offense",
+      "seed": 919148,
+      "result": "lose",
+      "ticks": 34,
+      "playerHP": 0,
+      "enemyHP": 389
+    },
+    {
+      "stage": 9,
+      "player": "sunflower-opener",
+      "enemy": "pressure-offense",
+      "seed": 919000,
+      "result": "lose",
+      "ticks": 34,
+      "playerHP": 0,
+      "enemyHP": 450
+    },
+    {
+      "stage": 9,
+      "player": "sunflower-opener",
+      "enemy": "pressure-offense",
+      "seed": 919037,
+      "result": "lose",
+      "ticks": 36,
+      "playerHP": 0,
+      "enemyHP": 450
+    },
+    {
+      "stage": 9,
+      "player": "sunflower-opener",
+      "enemy": "pressure-offense",
+      "seed": 919074,
+      "result": "lose",
+      "ticks": 34,
+      "playerHP": 0,
+      "enemyHP": 450
+    },
+    {
+      "stage": 9,
+      "player": "sunflower-opener",
+      "enemy": "pressure-offense",
+      "seed": 919111,
+      "result": "lose",
+      "ticks": 34,
+      "playerHP": 0,
+      "enemyHP": 450
+    },
+    {
+      "stage": 9,
+      "player": "sunflower-opener",
+      "enemy": "pressure-offense",
+      "seed": 919148,
+      "result": "lose",
+      "ticks": 34,
+      "playerHP": 0,
+      "enemyHP": 450
+    },
+    {
+      "stage": 9,
+      "player": "pig-punish",
+      "enemy": "pressure-offense",
+      "seed": 919000,
+      "result": "lose",
+      "ticks": 36,
+      "playerHP": 0,
+      "enemyHP": 450
+    },
+    {
+      "stage": 9,
+      "player": "pig-punish",
+      "enemy": "pressure-offense",
+      "seed": 919037,
+      "result": "lose",
+      "ticks": 36,
+      "playerHP": 0,
+      "enemyHP": 450
+    },
+    {
+      "stage": 9,
+      "player": "pig-punish",
+      "enemy": "pressure-offense",
+      "seed": 919074,
+      "result": "lose",
+      "ticks": 36,
+      "playerHP": 0,
+      "enemyHP": 450
+    },
+    {
+      "stage": 9,
+      "player": "pig-punish",
+      "enemy": "pressure-offense",
+      "seed": 919111,
+      "result": "lose",
+      "ticks": 36,
+      "playerHP": 0,
+      "enemyHP": 450
+    },
+    {
+      "stage": 9,
+      "player": "pig-punish",
+      "enemy": "pressure-offense",
+      "seed": 919148,
+      "result": "lose",
+      "ticks": 36,
+      "playerHP": 0,
+      "enemyHP": 450
+    },
+    {
+      "stage": 9,
+      "player": "pressure-offense",
+      "enemy": "pressure-offense",
+      "seed": 919000,
+      "result": "lose",
+      "ticks": 36,
+      "playerHP": 0,
+      "enemyHP": 417
+    },
+    {
+      "stage": 9,
+      "player": "pressure-offense",
+      "enemy": "pressure-offense",
+      "seed": 919037,
+      "result": "lose",
+      "ticks": 36,
+      "playerHP": 0,
+      "enemyHP": 417
+    },
+    {
+      "stage": 9,
+      "player": "pressure-offense",
+      "enemy": "pressure-offense",
+      "seed": 919074,
+      "result": "lose",
+      "ticks": 36,
+      "playerHP": 0,
+      "enemyHP": 417
+    },
+    {
+      "stage": 9,
+      "player": "pressure-offense",
+      "enemy": "pressure-offense",
+      "seed": 919111,
+      "result": "lose",
+      "ticks": 36,
+      "playerHP": 0,
+      "enemyHP": 417
+    },
+    {
+      "stage": 9,
+      "player": "pressure-offense",
+      "enemy": "pressure-offense",
+      "seed": 919148,
+      "result": "lose",
+      "ticks": 36,
+      "playerHP": 0,
+      "enemyHP": 417
+    },
+    {
+      "stage": 9,
+      "player": "bramble-screen",
+      "enemy": "pressure-offense",
+      "seed": 919000,
+      "result": "lose",
+      "ticks": 36,
+      "playerHP": 0,
+      "enemyHP": 450
+    },
+    {
+      "stage": 9,
+      "player": "bramble-screen",
+      "enemy": "pressure-offense",
+      "seed": 919037,
+      "result": "lose",
+      "ticks": 38,
+      "playerHP": 0,
+      "enemyHP": 450
+    },
+    {
+      "stage": 9,
+      "player": "bramble-screen",
+      "enemy": "pressure-offense",
+      "seed": 919074,
+      "result": "lose",
+      "ticks": 36,
+      "playerHP": 0,
+      "enemyHP": 450
+    },
+    {
+      "stage": 9,
+      "player": "bramble-screen",
+      "enemy": "pressure-offense",
+      "seed": 919111,
+      "result": "lose",
+      "ticks": 36,
+      "playerHP": 0,
+      "enemyHP": 450
+    },
+    {
+      "stage": 9,
+      "player": "bramble-screen",
+      "enemy": "pressure-offense",
+      "seed": 919148,
+      "result": "lose",
+      "ticks": 36,
+      "playerHP": 0,
+      "enemyHP": 450
+    },
+    {
+      "stage": 9,
+      "player": "long-garden",
+      "enemy": "pressure-offense",
+      "seed": 919000,
+      "result": "lose",
+      "ticks": 34,
+      "playerHP": 0,
+      "enemyHP": 450
+    },
+    {
+      "stage": 9,
+      "player": "long-garden",
+      "enemy": "pressure-offense",
+      "seed": 919037,
+      "result": "lose",
+      "ticks": 36,
+      "playerHP": 0,
+      "enemyHP": 450
+    },
+    {
+      "stage": 9,
+      "player": "long-garden",
+      "enemy": "pressure-offense",
+      "seed": 919074,
+      "result": "lose",
+      "ticks": 34,
+      "playerHP": 0,
+      "enemyHP": 450
+    },
+    {
+      "stage": 9,
+      "player": "long-garden",
+      "enemy": "pressure-offense",
+      "seed": 919111,
+      "result": "lose",
+      "ticks": 34,
+      "playerHP": 0,
+      "enemyHP": 450
+    },
+    {
+      "stage": 9,
+      "player": "long-garden",
+      "enemy": "pressure-offense",
+      "seed": 919148,
+      "result": "lose",
+      "ticks": 34,
+      "playerHP": 0,
+      "enemyHP": 450
+    },
+    {
+      "stage": 9,
+      "player": "adaptive",
+      "enemy": "pressure-offense",
+      "seed": 919000,
+      "result": "lose",
+      "ticks": 36,
+      "playerHP": 0,
+      "enemyHP": 450
+    },
+    {
+      "stage": 9,
+      "player": "adaptive",
+      "enemy": "pressure-offense",
+      "seed": 919037,
+      "result": "lose",
+      "ticks": 36,
+      "playerHP": 0,
+      "enemyHP": 450
+    },
+    {
+      "stage": 9,
+      "player": "adaptive",
+      "enemy": "pressure-offense",
+      "seed": 919074,
+      "result": "lose",
+      "ticks": 36,
+      "playerHP": 0,
+      "enemyHP": 450
+    },
+    {
+      "stage": 9,
+      "player": "adaptive",
+      "enemy": "pressure-offense",
+      "seed": 919111,
+      "result": "lose",
+      "ticks": 36,
+      "playerHP": 0,
+      "enemyHP": 450
+    },
+    {
+      "stage": 9,
+      "player": "adaptive",
+      "enemy": "pressure-offense",
+      "seed": 919148,
+      "result": "lose",
+      "ticks": 36,
+      "playerHP": 0,
+      "enemyHP": 450
+    },
+    {
+      "stage": 9,
+      "player": "row-sweep",
+      "enemy": "pressure-offense",
+      "seed": 919000,
+      "result": "lose",
+      "ticks": 34,
+      "playerHP": 0,
+      "enemyHP": 450
+    },
+    {
+      "stage": 9,
+      "player": "row-sweep",
+      "enemy": "pressure-offense",
+      "seed": 919037,
+      "result": "lose",
+      "ticks": 36,
+      "playerHP": 0,
+      "enemyHP": 450
+    },
+    {
+      "stage": 9,
+      "player": "row-sweep",
+      "enemy": "pressure-offense",
+      "seed": 919074,
+      "result": "lose",
+      "ticks": 34,
+      "playerHP": 0,
+      "enemyHP": 450
+    },
+    {
+      "stage": 9,
+      "player": "row-sweep",
+      "enemy": "pressure-offense",
+      "seed": 919111,
+      "result": "lose",
+      "ticks": 34,
+      "playerHP": 0,
+      "enemyHP": 450
+    },
+    {
+      "stage": 9,
+      "player": "row-sweep",
+      "enemy": "pressure-offense",
+      "seed": 919148,
+      "result": "lose",
+      "ticks": 34,
+      "playerHP": 0,
+      "enemyHP": 450
+    },
+    {
+      "stage": 9,
+      "player": "play-rush",
+      "enemy": "pressure-offense",
+      "seed": 919000,
+      "result": "lose",
+      "ticks": 38,
+      "playerHP": 0,
+      "enemyHP": 450
+    },
+    {
+      "stage": 9,
+      "player": "play-rush",
+      "enemy": "pressure-offense",
+      "seed": 919037,
+      "result": "lose",
+      "ticks": 38,
+      "playerHP": 0,
+      "enemyHP": 450
+    },
+    {
+      "stage": 9,
+      "player": "play-rush",
+      "enemy": "pressure-offense",
+      "seed": 919074,
+      "result": "lose",
+      "ticks": 36,
+      "playerHP": 0,
+      "enemyHP": 450
+    },
+    {
+      "stage": 9,
+      "player": "play-rush",
+      "enemy": "pressure-offense",
+      "seed": 919111,
+      "result": "lose",
+      "ticks": 36,
+      "playerHP": 0,
+      "enemyHP": 450
+    },
+    {
+      "stage": 9,
+      "player": "play-rush",
+      "enemy": "pressure-offense",
+      "seed": 919148,
+      "result": "lose",
+      "ticks": 36,
+      "playerHP": 0,
+      "enemyHP": 450
+    },
+    {
+      "stage": 10,
+      "player": "baseline-ai",
+      "enemy": "long-garden",
+      "seed": 920000,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 80,
+      "enemyHP": 460
+    },
+    {
+      "stage": 10,
+      "player": "baseline-ai",
+      "enemy": "long-garden",
+      "seed": 920037,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 16,
+      "enemyHP": 484
+    },
+    {
+      "stage": 10,
+      "player": "baseline-ai",
+      "enemy": "long-garden",
+      "seed": 920074,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 200,
+      "enemyHP": 493
+    },
+    {
+      "stage": 10,
+      "player": "baseline-ai",
+      "enemy": "long-garden",
+      "seed": 920111,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 80,
+      "enemyHP": 82
+    },
+    {
+      "stage": 10,
+      "player": "baseline-ai",
+      "enemy": "long-garden",
+      "seed": 920148,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 200,
+      "enemyHP": 499
+    },
+    {
+      "stage": 10,
+      "player": "sunflower-opener",
+      "enemy": "long-garden",
+      "seed": 920000,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 200,
+      "enemyHP": 500
+    },
+    {
+      "stage": 10,
+      "player": "sunflower-opener",
+      "enemy": "long-garden",
+      "seed": 920037,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 200,
+      "enemyHP": 500
+    },
+    {
+      "stage": 10,
+      "player": "sunflower-opener",
+      "enemy": "long-garden",
+      "seed": 920074,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 200,
+      "enemyHP": 500
+    },
+    {
+      "stage": 10,
+      "player": "sunflower-opener",
+      "enemy": "long-garden",
+      "seed": 920111,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 200,
+      "enemyHP": 500
+    },
+    {
+      "stage": 10,
+      "player": "sunflower-opener",
+      "enemy": "long-garden",
+      "seed": 920148,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 200,
+      "enemyHP": 500
+    },
+    {
+      "stage": 10,
+      "player": "pig-punish",
+      "enemy": "long-garden",
+      "seed": 920000,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 200,
+      "enemyHP": 500
+    },
+    {
+      "stage": 10,
+      "player": "pig-punish",
+      "enemy": "long-garden",
+      "seed": 920037,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 200,
+      "enemyHP": 500
+    },
+    {
+      "stage": 10,
+      "player": "pig-punish",
+      "enemy": "long-garden",
+      "seed": 920074,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 200,
+      "enemyHP": 500
+    },
+    {
+      "stage": 10,
+      "player": "pig-punish",
+      "enemy": "long-garden",
+      "seed": 920111,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 200,
+      "enemyHP": 500
+    },
+    {
+      "stage": 10,
+      "player": "pig-punish",
+      "enemy": "long-garden",
+      "seed": 920148,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 200,
+      "enemyHP": 500
+    },
+    {
+      "stage": 10,
+      "player": "pressure-offense",
+      "enemy": "long-garden",
+      "seed": 920000,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 200,
+      "enemyHP": 500
+    },
+    {
+      "stage": 10,
+      "player": "pressure-offense",
+      "enemy": "long-garden",
+      "seed": 920037,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 200,
+      "enemyHP": 500
+    },
+    {
+      "stage": 10,
+      "player": "pressure-offense",
+      "enemy": "long-garden",
+      "seed": 920074,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 200,
+      "enemyHP": 500
+    },
+    {
+      "stage": 10,
+      "player": "pressure-offense",
+      "enemy": "long-garden",
+      "seed": 920111,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 200,
+      "enemyHP": 500
+    },
+    {
+      "stage": 10,
+      "player": "pressure-offense",
+      "enemy": "long-garden",
+      "seed": 920148,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 200,
+      "enemyHP": 500
+    },
+    {
+      "stage": 10,
+      "player": "bramble-screen",
+      "enemy": "long-garden",
+      "seed": 920000,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 200,
+      "enemyHP": 500
+    },
+    {
+      "stage": 10,
+      "player": "bramble-screen",
+      "enemy": "long-garden",
+      "seed": 920037,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 200,
+      "enemyHP": 500
+    },
+    {
+      "stage": 10,
+      "player": "bramble-screen",
+      "enemy": "long-garden",
+      "seed": 920074,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 200,
+      "enemyHP": 500
+    },
+    {
+      "stage": 10,
+      "player": "bramble-screen",
+      "enemy": "long-garden",
+      "seed": 920111,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 200,
+      "enemyHP": 500
+    },
+    {
+      "stage": 10,
+      "player": "bramble-screen",
+      "enemy": "long-garden",
+      "seed": 920148,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 200,
+      "enemyHP": 500
+    },
+    {
+      "stage": 10,
+      "player": "long-garden",
+      "enemy": "long-garden",
+      "seed": 920000,
+      "result": "lose",
+      "ticks": 395,
+      "playerHP": 0,
+      "enemyHP": 500
+    },
+    {
+      "stage": 10,
+      "player": "long-garden",
+      "enemy": "long-garden",
+      "seed": 920037,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 8,
+      "enemyHP": 500
+    },
+    {
+      "stage": 10,
+      "player": "long-garden",
+      "enemy": "long-garden",
+      "seed": 920074,
+      "result": "lose",
+      "ticks": 395,
+      "playerHP": 0,
+      "enemyHP": 500
+    },
+    {
+      "stage": 10,
+      "player": "long-garden",
+      "enemy": "long-garden",
+      "seed": 920111,
+      "result": "lose",
+      "ticks": 392,
+      "playerHP": 0,
+      "enemyHP": 500
+    },
+    {
+      "stage": 10,
+      "player": "long-garden",
+      "enemy": "long-garden",
+      "seed": 920148,
+      "result": "lose",
+      "ticks": 395,
+      "playerHP": 0,
+      "enemyHP": 500
+    },
+    {
+      "stage": 10,
+      "player": "adaptive",
+      "enemy": "long-garden",
+      "seed": 920000,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 200,
+      "enemyHP": 500
+    },
+    {
+      "stage": 10,
+      "player": "adaptive",
+      "enemy": "long-garden",
+      "seed": 920037,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 200,
+      "enemyHP": 500
+    },
+    {
+      "stage": 10,
+      "player": "adaptive",
+      "enemy": "long-garden",
+      "seed": 920074,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 200,
+      "enemyHP": 500
+    },
+    {
+      "stage": 10,
+      "player": "adaptive",
+      "enemy": "long-garden",
+      "seed": 920111,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 200,
+      "enemyHP": 500
+    },
+    {
+      "stage": 10,
+      "player": "adaptive",
+      "enemy": "long-garden",
+      "seed": 920148,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 200,
+      "enemyHP": 500
+    },
+    {
+      "stage": 10,
+      "player": "row-sweep",
+      "enemy": "long-garden",
+      "seed": 920000,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 200,
+      "enemyHP": 500
+    },
+    {
+      "stage": 10,
+      "player": "row-sweep",
+      "enemy": "long-garden",
+      "seed": 920037,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 200,
+      "enemyHP": 500
+    },
+    {
+      "stage": 10,
+      "player": "row-sweep",
+      "enemy": "long-garden",
+      "seed": 920074,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 200,
+      "enemyHP": 500
+    },
+    {
+      "stage": 10,
+      "player": "row-sweep",
+      "enemy": "long-garden",
+      "seed": 920111,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 200,
+      "enemyHP": 500
+    },
+    {
+      "stage": 10,
+      "player": "row-sweep",
+      "enemy": "long-garden",
+      "seed": 920148,
+      "result": "timeout",
+      "ticks": 3600,
+      "playerHP": 200,
+      "enemyHP": 500
+    },
+    {
+      "stage": 10,
+      "player": "play-rush",
+      "enemy": "long-garden",
+      "seed": 920000,
+      "result": "lose",
+      "ticks": 346,
+      "playerHP": 0,
+      "enemyHP": 500
+    },
+    {
+      "stage": 10,
+      "player": "play-rush",
+      "enemy": "long-garden",
+      "seed": 920037,
+      "result": "lose",
+      "ticks": 260,
+      "playerHP": 0,
+      "enemyHP": 500
+    },
+    {
+      "stage": 10,
+      "player": "play-rush",
+      "enemy": "long-garden",
+      "seed": 920074,
+      "result": "lose",
+      "ticks": 346,
+      "playerHP": 0,
+      "enemyHP": 500
+    },
+    {
+      "stage": 10,
+      "player": "play-rush",
+      "enemy": "long-garden",
+      "seed": 920111,
+      "result": "lose",
+      "ticks": 260,
+      "playerHP": 0,
+      "enemyHP": 500
+    },
+    {
+      "stage": 10,
+      "player": "play-rush",
+      "enemy": "long-garden",
+      "seed": 920148,
+      "result": "lose",
+      "ticks": 253,
+      "playerHP": 0,
+      "enemyHP": 500
+    },
+    {
+      "stage": 11,
+      "player": "baseline-ai",
+      "enemy": "long-garden",
+      "seed": 921000,
+      "result": "lose",
+      "ticks": 213,
+      "playerHP": 0,
+      "enemyHP": 550
+    },
+    {
+      "stage": 11,
+      "player": "baseline-ai",
+      "enemy": "long-garden",
+      "seed": 921037,
+      "result": "lose",
+      "ticks": 213,
+      "playerHP": 0,
+      "enemyHP": 531
+    },
+    {
+      "stage": 11,
+      "player": "baseline-ai",
+      "enemy": "long-garden",
+      "seed": 921074,
+      "result": "lose",
+      "ticks": 207,
+      "playerHP": 0,
+      "enemyHP": 531
+    },
+    {
+      "stage": 11,
+      "player": "baseline-ai",
+      "enemy": "long-garden",
+      "seed": 921111,
+      "result": "lose",
+      "ticks": 211,
+      "playerHP": 0,
+      "enemyHP": 550
+    },
+    {
+      "stage": 11,
+      "player": "baseline-ai",
+      "enemy": "long-garden",
+      "seed": 921148,
+      "result": "lose",
+      "ticks": 212,
+      "playerHP": 0,
+      "enemyHP": 550
+    },
+    {
+      "stage": 11,
+      "player": "sunflower-opener",
+      "enemy": "long-garden",
+      "seed": 921000,
+      "result": "lose",
+      "ticks": 215,
+      "playerHP": 0,
+      "enemyHP": 550
+    },
+    {
+      "stage": 11,
+      "player": "sunflower-opener",
+      "enemy": "long-garden",
+      "seed": 921037,
+      "result": "lose",
+      "ticks": 219,
+      "playerHP": 0,
+      "enemyHP": 550
+    },
+    {
+      "stage": 11,
+      "player": "sunflower-opener",
+      "enemy": "long-garden",
+      "seed": 921074,
+      "result": "lose",
+      "ticks": 223,
+      "playerHP": 0,
+      "enemyHP": 550
+    },
+    {
+      "stage": 11,
+      "player": "sunflower-opener",
+      "enemy": "long-garden",
+      "seed": 921111,
+      "result": "lose",
+      "ticks": 219,
+      "playerHP": 0,
+      "enemyHP": 550
+    },
+    {
+      "stage": 11,
+      "player": "sunflower-opener",
+      "enemy": "long-garden",
+      "seed": 921148,
+      "result": "lose",
+      "ticks": 218,
+      "playerHP": 0,
+      "enemyHP": 550
+    },
+    {
+      "stage": 11,
+      "player": "pig-punish",
+      "enemy": "long-garden",
+      "seed": 921000,
+      "result": "lose",
+      "ticks": 201,
+      "playerHP": 0,
+      "enemyHP": 550
+    },
+    {
+      "stage": 11,
+      "player": "pig-punish",
+      "enemy": "long-garden",
+      "seed": 921037,
+      "result": "lose",
+      "ticks": 206,
+      "playerHP": 0,
+      "enemyHP": 550
+    },
+    {
+      "stage": 11,
+      "player": "pig-punish",
+      "enemy": "long-garden",
+      "seed": 921074,
+      "result": "lose",
+      "ticks": 204,
+      "playerHP": 0,
+      "enemyHP": 550
+    },
+    {
+      "stage": 11,
+      "player": "pig-punish",
+      "enemy": "long-garden",
+      "seed": 921111,
+      "result": "lose",
+      "ticks": 202,
+      "playerHP": 0,
+      "enemyHP": 550
+    },
+    {
+      "stage": 11,
+      "player": "pig-punish",
+      "enemy": "long-garden",
+      "seed": 921148,
+      "result": "lose",
+      "ticks": 202,
+      "playerHP": 0,
+      "enemyHP": 550
+    },
+    {
+      "stage": 11,
+      "player": "pressure-offense",
+      "enemy": "long-garden",
+      "seed": 921000,
+      "result": "lose",
+      "ticks": 210,
+      "playerHP": 0,
+      "enemyHP": 516
+    },
+    {
+      "stage": 11,
+      "player": "pressure-offense",
+      "enemy": "long-garden",
+      "seed": 921037,
+      "result": "lose",
+      "ticks": 215,
+      "playerHP": 0,
+      "enemyHP": 521
+    },
+    {
+      "stage": 11,
+      "player": "pressure-offense",
+      "enemy": "long-garden",
+      "seed": 921074,
+      "result": "lose",
+      "ticks": 210,
+      "playerHP": 0,
+      "enemyHP": 516
+    },
+    {
+      "stage": 11,
+      "player": "pressure-offense",
+      "enemy": "long-garden",
+      "seed": 921111,
+      "result": "lose",
+      "ticks": 211,
+      "playerHP": 0,
+      "enemyHP": 517
+    },
+    {
+      "stage": 11,
+      "player": "pressure-offense",
+      "enemy": "long-garden",
+      "seed": 921148,
+      "result": "lose",
+      "ticks": 215,
+      "playerHP": 0,
+      "enemyHP": 521
+    },
+    {
+      "stage": 11,
+      "player": "bramble-screen",
+      "enemy": "long-garden",
+      "seed": 921000,
+      "result": "lose",
+      "ticks": 215,
+      "playerHP": 0,
+      "enemyHP": 550
+    },
+    {
+      "stage": 11,
+      "player": "bramble-screen",
+      "enemy": "long-garden",
+      "seed": 921037,
+      "result": "lose",
+      "ticks": 211,
+      "playerHP": 0,
+      "enemyHP": 550
+    },
+    {
+      "stage": 11,
+      "player": "bramble-screen",
+      "enemy": "long-garden",
+      "seed": 921074,
+      "result": "lose",
+      "ticks": 212,
+      "playerHP": 0,
+      "enemyHP": 550
+    },
+    {
+      "stage": 11,
+      "player": "bramble-screen",
+      "enemy": "long-garden",
+      "seed": 921111,
+      "result": "lose",
+      "ticks": 211,
+      "playerHP": 0,
+      "enemyHP": 550
+    },
+    {
+      "stage": 11,
+      "player": "bramble-screen",
+      "enemy": "long-garden",
+      "seed": 921148,
+      "result": "lose",
+      "ticks": 211,
+      "playerHP": 0,
+      "enemyHP": 550
+    },
+    {
+      "stage": 11,
+      "player": "long-garden",
+      "enemy": "long-garden",
+      "seed": 921000,
+      "result": "lose",
+      "ticks": 218,
+      "playerHP": 0,
+      "enemyHP": 550
+    },
+    {
+      "stage": 11,
+      "player": "long-garden",
+      "enemy": "long-garden",
+      "seed": 921037,
+      "result": "lose",
+      "ticks": 223,
+      "playerHP": 0,
+      "enemyHP": 550
+    },
+    {
+      "stage": 11,
+      "player": "long-garden",
+      "enemy": "long-garden",
+      "seed": 921074,
+      "result": "lose",
+      "ticks": 216,
+      "playerHP": 0,
+      "enemyHP": 550
+    },
+    {
+      "stage": 11,
+      "player": "long-garden",
+      "enemy": "long-garden",
+      "seed": 921111,
+      "result": "lose",
+      "ticks": 219,
+      "playerHP": 0,
+      "enemyHP": 550
+    },
+    {
+      "stage": 11,
+      "player": "long-garden",
+      "enemy": "long-garden",
+      "seed": 921148,
+      "result": "lose",
+      "ticks": 218,
+      "playerHP": 0,
+      "enemyHP": 550
+    },
+    {
+      "stage": 11,
+      "player": "adaptive",
+      "enemy": "long-garden",
+      "seed": 921000,
+      "result": "lose",
+      "ticks": 213,
+      "playerHP": 0,
+      "enemyHP": 550
+    },
+    {
+      "stage": 11,
+      "player": "adaptive",
+      "enemy": "long-garden",
+      "seed": 921037,
+      "result": "lose",
+      "ticks": 213,
+      "playerHP": 0,
+      "enemyHP": 550
+    },
+    {
+      "stage": 11,
+      "player": "adaptive",
+      "enemy": "long-garden",
+      "seed": 921074,
+      "result": "lose",
+      "ticks": 211,
+      "playerHP": 0,
+      "enemyHP": 550
+    },
+    {
+      "stage": 11,
+      "player": "adaptive",
+      "enemy": "long-garden",
+      "seed": 921111,
+      "result": "lose",
+      "ticks": 211,
+      "playerHP": 0,
+      "enemyHP": 550
+    },
+    {
+      "stage": 11,
+      "player": "adaptive",
+      "enemy": "long-garden",
+      "seed": 921148,
+      "result": "lose",
+      "ticks": 212,
+      "playerHP": 0,
+      "enemyHP": 550
+    },
+    {
+      "stage": 11,
+      "player": "row-sweep",
+      "enemy": "long-garden",
+      "seed": 921000,
+      "result": "lose",
+      "ticks": 204,
+      "playerHP": 0,
+      "enemyHP": 550
+    },
+    {
+      "stage": 11,
+      "player": "row-sweep",
+      "enemy": "long-garden",
+      "seed": 921037,
+      "result": "lose",
+      "ticks": 202,
+      "playerHP": 0,
+      "enemyHP": 550
+    },
+    {
+      "stage": 11,
+      "player": "row-sweep",
+      "enemy": "long-garden",
+      "seed": 921074,
+      "result": "lose",
+      "ticks": 203,
+      "playerHP": 0,
+      "enemyHP": 550
+    },
+    {
+      "stage": 11,
+      "player": "row-sweep",
+      "enemy": "long-garden",
+      "seed": 921111,
+      "result": "lose",
+      "ticks": 204,
+      "playerHP": 0,
+      "enemyHP": 550
+    },
+    {
+      "stage": 11,
+      "player": "row-sweep",
+      "enemy": "long-garden",
+      "seed": 921148,
+      "result": "lose",
+      "ticks": 203,
+      "playerHP": 0,
+      "enemyHP": 550
+    },
+    {
+      "stage": 11,
+      "player": "play-rush",
+      "enemy": "long-garden",
+      "seed": 921000,
+      "result": "lose",
+      "ticks": 211,
+      "playerHP": 0,
+      "enemyHP": 550
+    },
+    {
+      "stage": 11,
+      "player": "play-rush",
+      "enemy": "long-garden",
+      "seed": 921037,
+      "result": "lose",
+      "ticks": 212,
+      "playerHP": 0,
+      "enemyHP": 550
+    },
+    {
+      "stage": 11,
+      "player": "play-rush",
+      "enemy": "long-garden",
+      "seed": 921074,
+      "result": "lose",
+      "ticks": 212,
+      "playerHP": 0,
+      "enemyHP": 550
+    },
+    {
+      "stage": 11,
+      "player": "play-rush",
+      "enemy": "long-garden",
+      "seed": 921111,
+      "result": "lose",
+      "ticks": 213,
+      "playerHP": 0,
+      "enemyHP": 550
+    },
+    {
+      "stage": 11,
+      "player": "play-rush",
+      "enemy": "long-garden",
+      "seed": 921148,
+      "result": "lose",
+      "ticks": 209,
+      "playerHP": 0,
+      "enemyHP": 550
+    },
+    {
+      "stage": 12,
+      "player": "baseline-ai",
+      "enemy": "long-garden",
+      "seed": 922000,
+      "result": "lose",
+      "ticks": 143,
+      "playerHP": 0,
+      "enemyHP": 600
+    },
+    {
+      "stage": 12,
+      "player": "baseline-ai",
+      "enemy": "long-garden",
+      "seed": 922037,
+      "result": "lose",
+      "ticks": 138,
+      "playerHP": 0,
+      "enemyHP": 600
+    },
+    {
+      "stage": 12,
+      "player": "baseline-ai",
+      "enemy": "long-garden",
+      "seed": 922074,
+      "result": "lose",
+      "ticks": 138,
+      "playerHP": 0,
+      "enemyHP": 600
+    },
+    {
+      "stage": 12,
+      "player": "baseline-ai",
+      "enemy": "long-garden",
+      "seed": 922111,
+      "result": "lose",
+      "ticks": 149,
+      "playerHP": 0,
+      "enemyHP": 600
+    },
+    {
+      "stage": 12,
+      "player": "baseline-ai",
+      "enemy": "long-garden",
+      "seed": 922148,
+      "result": "lose",
+      "ticks": 141,
+      "playerHP": 0,
+      "enemyHP": 600
+    },
+    {
+      "stage": 12,
+      "player": "sunflower-opener",
+      "enemy": "long-garden",
+      "seed": 922000,
+      "result": "lose",
+      "ticks": 137,
+      "playerHP": 0,
+      "enemyHP": 600
+    },
+    {
+      "stage": 12,
+      "player": "sunflower-opener",
+      "enemy": "long-garden",
+      "seed": 922037,
+      "result": "lose",
+      "ticks": 143,
+      "playerHP": 0,
+      "enemyHP": 600
+    },
+    {
+      "stage": 12,
+      "player": "sunflower-opener",
+      "enemy": "long-garden",
+      "seed": 922074,
+      "result": "lose",
+      "ticks": 138,
+      "playerHP": 0,
+      "enemyHP": 600
+    },
+    {
+      "stage": 12,
+      "player": "sunflower-opener",
+      "enemy": "long-garden",
+      "seed": 922111,
+      "result": "lose",
+      "ticks": 135,
+      "playerHP": 0,
+      "enemyHP": 600
+    },
+    {
+      "stage": 12,
+      "player": "sunflower-opener",
+      "enemy": "long-garden",
+      "seed": 922148,
+      "result": "lose",
+      "ticks": 140,
+      "playerHP": 0,
+      "enemyHP": 600
+    },
+    {
+      "stage": 12,
+      "player": "pig-punish",
+      "enemy": "long-garden",
+      "seed": 922000,
+      "result": "lose",
+      "ticks": 147,
+      "playerHP": 0,
+      "enemyHP": 600
+    },
+    {
+      "stage": 12,
+      "player": "pig-punish",
+      "enemy": "long-garden",
+      "seed": 922037,
+      "result": "lose",
+      "ticks": 143,
+      "playerHP": 0,
+      "enemyHP": 600
+    },
+    {
+      "stage": 12,
+      "player": "pig-punish",
+      "enemy": "long-garden",
+      "seed": 922074,
+      "result": "lose",
+      "ticks": 142,
+      "playerHP": 0,
+      "enemyHP": 600
+    },
+    {
+      "stage": 12,
+      "player": "pig-punish",
+      "enemy": "long-garden",
+      "seed": 922111,
+      "result": "lose",
+      "ticks": 143,
+      "playerHP": 0,
+      "enemyHP": 600
+    },
+    {
+      "stage": 12,
+      "player": "pig-punish",
+      "enemy": "long-garden",
+      "seed": 922148,
+      "result": "lose",
+      "ticks": 149,
+      "playerHP": 0,
+      "enemyHP": 600
+    },
+    {
+      "stage": 12,
+      "player": "pressure-offense",
+      "enemy": "long-garden",
+      "seed": 922000,
+      "result": "lose",
+      "ticks": 140,
+      "playerHP": 0,
+      "enemyHP": 575
+    },
+    {
+      "stage": 12,
+      "player": "pressure-offense",
+      "enemy": "long-garden",
+      "seed": 922037,
+      "result": "lose",
+      "ticks": 149,
+      "playerHP": 0,
+      "enemyHP": 584
+    },
+    {
+      "stage": 12,
+      "player": "pressure-offense",
+      "enemy": "long-garden",
+      "seed": 922074,
+      "result": "lose",
+      "ticks": 138,
+      "playerHP": 0,
+      "enemyHP": 574
+    },
+    {
+      "stage": 12,
+      "player": "pressure-offense",
+      "enemy": "long-garden",
+      "seed": 922111,
+      "result": "lose",
+      "ticks": 139,
+      "playerHP": 0,
+      "enemyHP": 574
+    },
+    {
+      "stage": 12,
+      "player": "pressure-offense",
+      "enemy": "long-garden",
+      "seed": 922148,
+      "result": "lose",
+      "ticks": 139,
+      "playerHP": 0,
+      "enemyHP": 574
+    },
+    {
+      "stage": 12,
+      "player": "bramble-screen",
+      "enemy": "long-garden",
+      "seed": 922000,
+      "result": "lose",
+      "ticks": 144,
+      "playerHP": 0,
+      "enemyHP": 600
+    },
+    {
+      "stage": 12,
+      "player": "bramble-screen",
+      "enemy": "long-garden",
+      "seed": 922037,
+      "result": "lose",
+      "ticks": 147,
+      "playerHP": 0,
+      "enemyHP": 600
+    },
+    {
+      "stage": 12,
+      "player": "bramble-screen",
+      "enemy": "long-garden",
+      "seed": 922074,
+      "result": "lose",
+      "ticks": 143,
+      "playerHP": 0,
+      "enemyHP": 600
+    },
+    {
+      "stage": 12,
+      "player": "bramble-screen",
+      "enemy": "long-garden",
+      "seed": 922111,
+      "result": "lose",
+      "ticks": 143,
+      "playerHP": 0,
+      "enemyHP": 600
+    },
+    {
+      "stage": 12,
+      "player": "bramble-screen",
+      "enemy": "long-garden",
+      "seed": 922148,
+      "result": "lose",
+      "ticks": 143,
+      "playerHP": 0,
+      "enemyHP": 600
+    },
+    {
+      "stage": 12,
+      "player": "long-garden",
+      "enemy": "long-garden",
+      "seed": 922000,
+      "result": "lose",
+      "ticks": 140,
+      "playerHP": 0,
+      "enemyHP": 600
+    },
+    {
+      "stage": 12,
+      "player": "long-garden",
+      "enemy": "long-garden",
+      "seed": 922037,
+      "result": "lose",
+      "ticks": 146,
+      "playerHP": 0,
+      "enemyHP": 600
+    },
+    {
+      "stage": 12,
+      "player": "long-garden",
+      "enemy": "long-garden",
+      "seed": 922074,
+      "result": "lose",
+      "ticks": 138,
+      "playerHP": 0,
+      "enemyHP": 600
+    },
+    {
+      "stage": 12,
+      "player": "long-garden",
+      "enemy": "long-garden",
+      "seed": 922111,
+      "result": "lose",
+      "ticks": 139,
+      "playerHP": 0,
+      "enemyHP": 600
+    },
+    {
+      "stage": 12,
+      "player": "long-garden",
+      "enemy": "long-garden",
+      "seed": 922148,
+      "result": "lose",
+      "ticks": 139,
+      "playerHP": 0,
+      "enemyHP": 600
+    },
+    {
+      "stage": 12,
+      "player": "adaptive",
+      "enemy": "long-garden",
+      "seed": 922000,
+      "result": "lose",
+      "ticks": 144,
+      "playerHP": 0,
+      "enemyHP": 600
+    },
+    {
+      "stage": 12,
+      "player": "adaptive",
+      "enemy": "long-garden",
+      "seed": 922037,
+      "result": "lose",
+      "ticks": 147,
+      "playerHP": 0,
+      "enemyHP": 600
+    },
+    {
+      "stage": 12,
+      "player": "adaptive",
+      "enemy": "long-garden",
+      "seed": 922074,
+      "result": "lose",
+      "ticks": 143,
+      "playerHP": 0,
+      "enemyHP": 600
+    },
+    {
+      "stage": 12,
+      "player": "adaptive",
+      "enemy": "long-garden",
+      "seed": 922111,
+      "result": "lose",
+      "ticks": 143,
+      "playerHP": 0,
+      "enemyHP": 600
+    },
+    {
+      "stage": 12,
+      "player": "adaptive",
+      "enemy": "long-garden",
+      "seed": 922148,
+      "result": "lose",
+      "ticks": 143,
+      "playerHP": 0,
+      "enemyHP": 600
+    },
+    {
+      "stage": 12,
+      "player": "row-sweep",
+      "enemy": "long-garden",
+      "seed": 922000,
+      "result": "lose",
+      "ticks": 200,
+      "playerHP": 0,
+      "enemyHP": 600
+    },
+    {
+      "stage": 12,
+      "player": "row-sweep",
+      "enemy": "long-garden",
+      "seed": 922037,
+      "result": "lose",
+      "ticks": 139,
+      "playerHP": 0,
+      "enemyHP": 600
+    },
+    {
+      "stage": 12,
+      "player": "row-sweep",
+      "enemy": "long-garden",
+      "seed": 922074,
+      "result": "lose",
+      "ticks": 200,
+      "playerHP": 0,
+      "enemyHP": 600
+    },
+    {
+      "stage": 12,
+      "player": "row-sweep",
+      "enemy": "long-garden",
+      "seed": 922111,
+      "result": "lose",
+      "ticks": 200,
+      "playerHP": 0,
+      "enemyHP": 600
+    },
+    {
+      "stage": 12,
+      "player": "row-sweep",
+      "enemy": "long-garden",
+      "seed": 922148,
+      "result": "lose",
+      "ticks": 200,
+      "playerHP": 0,
+      "enemyHP": 600
+    },
+    {
+      "stage": 12,
+      "player": "play-rush",
+      "enemy": "long-garden",
+      "seed": 922000,
+      "result": "lose",
+      "ticks": 135,
+      "playerHP": 0,
+      "enemyHP": 600
+    },
+    {
+      "stage": 12,
+      "player": "play-rush",
+      "enemy": "long-garden",
+      "seed": 922037,
+      "result": "lose",
+      "ticks": 136,
+      "playerHP": 0,
+      "enemyHP": 600
+    },
+    {
+      "stage": 12,
+      "player": "play-rush",
+      "enemy": "long-garden",
+      "seed": 922074,
+      "result": "lose",
+      "ticks": 135,
+      "playerHP": 0,
+      "enemyHP": 600
+    },
+    {
+      "stage": 12,
+      "player": "play-rush",
+      "enemy": "long-garden",
+      "seed": 922111,
+      "result": "lose",
+      "ticks": 139,
+      "playerHP": 0,
+      "enemyHP": 600
+    },
+    {
+      "stage": 12,
+      "player": "play-rush",
+      "enemy": "long-garden",
+      "seed": 922148,
+      "result": "lose",
+      "ticks": 135,
+      "playerHP": 0,
+      "enemyHP": 600
+    }
+  ]
+}
